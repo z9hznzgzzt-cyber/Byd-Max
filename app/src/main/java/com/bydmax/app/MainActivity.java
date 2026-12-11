@@ -6,12 +6,6 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.res.ColorStateList;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.RectF;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.hardware.display.DisplayManager;
 import android.location.Location;
 import android.location.LocationListener;
@@ -24,16 +18,13 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Display;
-import android.view.Gravity;
-import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.text.DateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.Locale;
 import org.json.JSONArray;
@@ -41,32 +32,29 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 public final class MainActivity extends Activity implements LocationListener {
-    private static final int BACKGROUND = 0xff091115;
-    private static final int SURFACE = 0xff132127;
-    private static final int TEXT = 0xffedf5f2;
-    private static final int MUTED = 0xffa9bcb9;
-    private static final int ACCENT = 0xff9cecb8;
     private static final int LOCATION_PERMISSION = 37;
     private static final long SAMPLE_MAX_AGE_MS = 5_000;
     private static final String PREFS = "painel";
-    private static final String DIAL = "mostrador_circular";
     private static final String HISTORY = "resumo_gps";
     private static final int HISTORY_LIMIT = 30;
     private static final CatalogApp[] APPS = {
-        new CatalogApp("Waze", "Trânsito e navegação", "com.waze"),
-        new CatalogApp("Google Maps", "Mapas e destinos", "com.google.android.apps.maps"),
-        new CatalogApp("ABRP", "Rotas para elétricos", "com.iat.abrp.abetterrouteplanner"),
-        new CatalogApp("Spotify", "Música e podcasts", "com.spotify.music")
+        new CatalogApp("Waze", "Trânsito e navegação", "com.waze",
+                "https://www.waze.com/live-map"),
+        new CatalogApp("Google Maps", "Mapas e destinos", "com.google.android.apps.maps",
+                "https://www.google.com/maps"),
+        new CatalogApp("ABRP", "Rotas para elétricos", "com.iat.abrp.abetterrouteplanner",
+                "https://abetterrouteplanner.com/"),
+        new CatalogApp("Spotify", "Música e podcasts", "com.spotify.music",
+                "https://open.spotify.com/")
     };
 
     private LocationManager locationManager;
     private TextView status;
     private Button gpsButton;
-    private Button styleButton;
     private Button recordingButton;
-    private SpeedGauge gauge;
+    private DashboardView dashboard;
+    private final EnginePreview engineSound = new EnginePreview();
     private int shownSpeed = -1;
-    private boolean dial;
     private boolean listening;
     private boolean resumed;
     private boolean demo;
@@ -87,101 +75,55 @@ public final class MainActivity extends Activity implements LocationListener {
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(BACKGROUND);
-        getWindow().setNavigationBarColor(BACKGROUND);
+        getWindow().setStatusBarColor(DashboardView.BACKGROUND);
+        getWindow().setNavigationBarColor(DashboardView.BACKGROUND);
         locationManager = getSystemService(LocationManager.class);
-        dial = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(DIAL, true);
-        buildScreen();
-    }
-
-    private void buildScreen() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(BACKGROUND);
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(24), dp(20), dp(24), dp(24));
-        scroll.addView(content);
-
-        LinearLayout header = row();
-        TextView title = label("BYD Max", 28, TEXT, true);
-        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-        header.addView(button("Diagnóstico", this::showDisplays));
-        content.addView(header);
-
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setGravity(Gravity.CENTER_HORIZONTAL);
-        panel.setPadding(dp(12), dp(14), dp(12), dp(12));
-        panel.setBackground(shape(SURFACE, 22));
-        LinearLayout.LayoutParams panelParams = new LinearLayout.LayoutParams(-1, -2);
-        panelParams.topMargin = dp(12);
-        content.addView(panel, panelParams);
-
-        status = label("", 15, MUTED, false);
-        status.setGravity(Gravity.CENTER);
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        panel.addView(status);
-        gauge = new SpeedGauge();
-        panel.addView(gauge, new LinearLayout.LayoutParams(-1, dp(182)));
-
-        LinearLayout toggles = row();
-        styleButton = button("", () -> {
-            dial = !dial;
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(DIAL, dial).apply();
-            refreshGauge();
-        });
-        gpsButton = button("", this::enableGps);
-        addWeighted(toggles, styleButton, 0);
-        addWeighted(toggles, gpsButton, 8);
-        panel.addView(toggles, new LinearLayout.LayoutParams(-1, -2));
-
-        LinearLayout actions = row();
-        Button demoButton = button("Simular", () -> toggleDemo());
-        recordingButton = button("Registrar trecho", this::toggleRecording);
-        addWeighted(actions, demoButton, 0);
-        addWeighted(actions, recordingButton, 8);
-        addWeighted(actions, button("Histórico", this::showHistory), 8);
-        content.addView(actions);
-
-        demoSpeed = new SeekBar(this);
-        demoSpeed.setMax(180);
-        demoSpeed.setProgress(50);
-        demoSpeed.setContentDescription("Velocidade simulada em quilômetros por hora");
-        demoSpeed.setVisibility(View.GONE);
+        dashboard = new DashboardView(this, this::showDisplays, this::toggleDemo,
+                this::enableGps, this::toggleRecording, this::previewEngine);
+        status = dashboard.status;
+        gpsButton = dashboard.gpsButton;
+        recordingButton = dashboard.recordingButton;
+        demoSpeed = dashboard.demoSpeed;
         demoSpeed.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}
             @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
-                if (demo) {
-                    shownSpeed = value;
-                    refreshGauge();
-                }
+                if (!demo) return;
+                shownSpeed = value;
+                refreshGauge();
             }
         });
-        content.addView(demoSpeed);
 
-        TextView section = label("Apps", 21, TEXT, true);
-        section.setPadding(0, dp(18), 0, dp(8));
-        content.addView(section);
-        for (int index = 0; index < APPS.length; index += 2) {
-            LinearLayout appsRow = row();
-            for (int offset = 0; offset < 2; offset++) {
-                CatalogApp app = APPS[index + offset];
-                addWeighted(appsRow, button(app.name + "\n" + app.description,
-                        () -> openCatalogApp(app)), offset * 8);
-            }
-            content.addView(appsRow);
+        String[] names = new String[APPS.length];
+        String[] descriptions = new String[APPS.length];
+        Runnable[] actions = new Runnable[APPS.length];
+        for (int index = 0; index < APPS.length; index++) {
+            CatalogApp app = APPS[index];
+            names[index] = app.name;
+            descriptions[index] = app.description;
+            actions[index] = () -> openCatalogApp(app);
         }
-        setContentView(scroll);
-        refreshGauge();
+        dashboard.addApps(names, descriptions, actions);
+        setContentView(dashboard.root);
+
+        if (state != null) {
+            demo = state.getBoolean("demo");
+            demoSpeed.setProgress(state.getInt("demoSpeed", 50));
+            dashboard.selectTab(state.getInt("tab"));
+        }
+        updateTrips();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean("demo", demo);
+        state.putInt("demoSpeed", demoSpeed.getProgress());
+        state.putInt("tab", dashboard.selectedTab());
+        super.onSaveInstanceState(state);
     }
 
     private void refreshGauge() {
-        styleButton.setText(dial ? "Visual digital" : "Visual circular");
-        gauge.setContentDescription(shownSpeed < 0 ? "Velocidade GPS indisponível"
-                : shownSpeed + " quilômetros por hora" + (demo ? ", simulação" : ", GPS"));
-        gauge.invalidate();
+        dashboard.updateSpeed(shownSpeed, demo);
     }
 
     @Override
@@ -195,6 +137,7 @@ public final class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onPause() {
         resumed = false;
+        engineSound.stop();
         finishTrip();
         stopGps();
         super.onPause();
@@ -240,7 +183,7 @@ public final class MainActivity extends Activity implements LocationListener {
             gpsButton.setEnabled(false);
         } else if (!hasLocation()) {
             status.setText("Velocidade por GPS");
-            gpsButton.setText("Permitir localização");
+            gpsButton.setText("Permitir GPS");
         } else if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
             status.setText("A localização está desligada");
             gpsButton.setText("Ativar GPS");
@@ -307,27 +250,32 @@ public final class MainActivity extends Activity implements LocationListener {
 
     private void toggleDemo() {
         finishTrip();
+        engineSound.stop();
         demo = !demo;
         if (demo) {
             stopGps();
             showDemo();
         } else {
-            demoSpeed.setVisibility(View.GONE);
-            recordingButton.setEnabled(true);
+            dashboard.showMode(false);
             shownSpeed = -1;
             refreshGauge();
+            updateTrips();
             startGps();
         }
     }
 
     private void showDemo() {
-        demoSpeed.setVisibility(View.VISIBLE);
-        recordingButton.setEnabled(false);
-        gpsButton.setText("GPS pausado");
-        gpsButton.setEnabled(false);
-        status.setText("Simulação · toque em Simular para sair");
+        dashboard.showMode(true);
+        status.setText("Arraste para simular a velocidade");
         shownSpeed = demoSpeed.getProgress();
         refreshGauge();
+        updateTrips();
+    }
+
+    private void previewEngine() {
+        if (demo && !engineSound.play()) {
+            Toast.makeText(this, "Áudio indisponível", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void toggleRecording() {
@@ -375,7 +323,7 @@ public final class MainActivity extends Activity implements LocationListener {
         long seconds = (SystemClock.elapsedRealtime() - tripStart) / 1_000L;
         tripStart = 0;
         previousTripFix = null;
-        recordingButton.setText("Registrar trecho");
+        recordingButton.setText("Registrar trecho GPS");
         if (tripSamples < 2 || seconds < 2) {
             Toast.makeText(this, "Trecho sem leituras suficientes", Toast.LENGTH_SHORT).show();
             return;
@@ -390,43 +338,54 @@ public final class MainActivity extends Activity implements LocationListener {
                 if (previous != null) history.put(previous);
             }
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(HISTORY, history.toString()).apply();
+            updateTrips();
             Toast.makeText(this, "Trecho salvo", Toast.LENGTH_SHORT).show();
         } catch (JSONException error) {
             Toast.makeText(this, "Não foi possível salvar o trecho", Toast.LENGTH_SHORT).show();
         }
     }
 
-    private void showHistory() {
+    private void updateTrips() {
+        if (demo) {
+            dashboard.showTrips("Viagens de demonstração · custos ilustrativos",
+                    new String[]{"Percurso urbano", "Rodovia", "Percurso misto"},
+                    new String[]{"18,4 km · 36 min · 2,6 kWh · 0,4 L · R$ 5,00",
+                            "62,8 km · 58 min · 4,1 kWh · 3,5 L · R$ 25,10",
+                            "27,1 km · 42 min · 3,2 kWh · 0,7 L · R$ 7,40"});
+            return;
+        }
         JSONArray history = loadHistory();
-        StringBuilder summary = new StringBuilder();
+        ArrayList<String> names = new ArrayList<>();
+        ArrayList<String> details = new ArrayList<>();
         DateFormat dates = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT);
         for (int index = 0; index < history.length(); index++) {
             JSONObject entry = history.optJSONObject(index);
             if (entry == null) continue;
-            if (summary.length() > 0) summary.append("\n\n");
             long seconds = entry.optLong("seconds");
-            summary.append(dates.format(new Date(entry.optLong("date")))).append('\n');
-            summary.append(String.format(Locale.getDefault(), "%.2f km · %d min %02d s · pico %d km/h",
-                    entry.optDouble("meters", 0) / 1_000.0, seconds / 60, seconds % 60, entry.optInt("top")));
+            names.add(dates.format(new Date(entry.optLong("date"))));
+            details.add(String.format(Locale.getDefault(), "%.2f km · %d min %02d s · pico %d km/h",
+                    entry.optDouble("meters", 0) / 1_000.0, seconds / 60,
+                    seconds % 60, entry.optInt("top")));
         }
-        if (summary.length() == 0) summary.append("Nenhum trecho GPS registrado.");
-        new AlertDialog.Builder(this).setTitle("Histórico GPS").setMessage(summary)
-                .setPositiveButton("Fechar", null).show();
+        dashboard.showTrips(history.length() == 0 ? "Nenhum trecho GPS registrado" : "Histórico GPS",
+                names.toArray(new String[0]), details.toArray(new String[0]));
     }
 
     private void openCatalogApp(CatalogApp app) {
         Intent installed = getPackageManager().getLaunchIntentForPackage(app.packageName);
         if (installed != null && open(installed)) return;
 
-        Intent store = new Intent(Intent.ACTION_VIEW,
-                Uri.parse("market://details?id=" + app.packageName));
-        store.setPackage("com.android.vending");
-        if (open(store)) return;
-
-        if (!open(new Intent(Intent.ACTION_VIEW, Uri.parse(
-                "https://play.google.com/store/apps/details?id=" + app.packageName)))) {
-            Toast.makeText(this, "Nenhuma loja ou navegador disponível", Toast.LENGTH_LONG).show();
-        }
+        new AlertDialog.Builder(this)
+                .setTitle(app.name)
+                .setMessage(installed == null ? "App não instalado neste dispositivo."
+                        : "Não foi possível abrir o app instalado.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Abrir no navegador", (dialog, button) -> {
+                    if (!open(new Intent(Intent.ACTION_VIEW, Uri.parse(app.webUrl)))) {
+                        Toast.makeText(this, "Nenhum navegador disponível", Toast.LENGTH_LONG).show();
+                    }
+                })
+                .show();
     }
 
     private boolean open(Intent intent) {
@@ -460,103 +419,17 @@ public final class MainActivity extends Activity implements LocationListener {
                 .setMessage(summary).setPositiveButton("Fechar", null).show();
     }
 
-    private LinearLayout row() {
-        LinearLayout layout = new LinearLayout(this);
-        layout.setGravity(Gravity.CENTER_VERTICAL);
-        return layout;
-    }
-
-    private void addWeighted(LinearLayout layout, Button button, int margin) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1f);
-        params.setMargins(dp(margin), dp(3), 0, dp(3));
-        layout.addView(button, params);
-    }
-
-    private TextView label(String value, int size, int color, boolean bold) {
-        TextView label = new TextView(this);
-        label.setText(value);
-        label.setTextSize(size);
-        label.setTextColor(color);
-        if (bold) label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        return label;
-    }
-
-    private Button button(String name, Runnable clicked) {
-        Button button = new Button(this);
-        button.setText(name);
-        button.setAllCaps(false);
-        button.setTextSize(16);
-        button.setTextColor(TEXT);
-        button.setMinHeight(dp(52));
-        button.setBackgroundTintList(ColorStateList.valueOf(SURFACE));
-        button.setOnClickListener(view -> clicked.run());
-        return button;
-    }
-
-    private GradientDrawable shape(int color, int radius) {
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(color);
-        background.setCornerRadius(dp(radius));
-        return background;
-    }
-
-    private int dp(float value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
-    }
-
     private static final class CatalogApp {
         final String name;
         final String description;
         final String packageName;
+        final String webUrl;
 
-        CatalogApp(String name, String description, String packageName) {
+        CatalogApp(String name, String description, String packageName, String webUrl) {
             this.name = name;
             this.description = description;
             this.packageName = packageName;
-        }
-    }
-
-    private final class SpeedGauge extends View {
-        private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF bounds = new RectF();
-
-        SpeedGauge() {
-            super(MainActivity.this);
-            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float x = getWidth() / 2f;
-            float y = getHeight() / 2f + dp(10);
-            if (dial) {
-                float radius = Math.min(getWidth() / 2f - dp(12), dp(77));
-                if (radius > 0) {
-                    bounds.set(x - radius, y - radius, x + radius, y + radius);
-                    ink.setStyle(Paint.Style.STROKE);
-                    ink.setStrokeWidth(dp(7));
-                    ink.setStrokeCap(Paint.Cap.ROUND);
-                    ink.setColor(0xff32464b);
-                    canvas.drawArc(bounds, 150, 240, false, ink);
-                    if (shownSpeed > 0) {
-                        ink.setColor(ACCENT);
-                        canvas.drawArc(bounds, 150, Math.min(1f, shownSpeed / 180f) * 240,
-                                false, ink);
-                    }
-                }
-            }
-            ink.setStyle(Paint.Style.FILL);
-            ink.setTextAlign(Paint.Align.CENTER);
-            ink.setTypeface(Typeface.create(dial ? "sans-serif-medium" : "monospace",
-                    Typeface.NORMAL));
-            ink.setTextSize(dp(dial ? 52 : 72));
-            ink.setColor(shownSpeed < 0 ? MUTED : TEXT);
-            canvas.drawText(shownSpeed < 0 ? "—" : Integer.toString(shownSpeed), x, y, ink);
-            ink.setTypeface(Typeface.DEFAULT);
-            ink.setTextSize(dp(14));
-            ink.setColor(MUTED);
-            canvas.drawText("km/h", x, y + dp(24), ink);
+            this.webUrl = webUrl;
         }
     }
 }
