@@ -8,6 +8,9 @@ import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.content.pm.PermissionInfo;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
 import android.hardware.display.DisplayManager;
 import android.location.Location;
 import android.location.LocationListener;
@@ -17,6 +20,8 @@ import android.os.Bundle;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Environment;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Display;
@@ -35,6 +40,10 @@ import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Locale;
+import java.text.SimpleDateFormat;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -176,6 +185,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     protected void onResume() {
         super.onResume();
+        if (!DockOverlayService.active) DockOverlayService.recoverNavigationPolicy(this);
         resumed = true;
         if (demo) showDemo();
         else startGps();
@@ -441,9 +451,13 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     private void configureDock() {
         boolean active = DockOverlayService.active;
+        String message = "A barra aparece sobre outros apps e pode cobrir controles. Feche-a pelo botão ×. Para usar Voltar, Início e Recentes, habilite BYD Max em Acessibilidade.";
+        if (checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") != PackageManager.PERMISSION_GRANTED) {
+            message += "\n\nPara ocultar a barra nativa, conecte por ADB e execute:\nadb shell pm grant com.bydmax.app android.permission.WRITE_SECURE_SETTINGS";
+        }
         new AlertDialog.Builder(this)
                 .setTitle("Barra global")
-                .setMessage("A barra aparece sobre outros apps e pode cobrir controles. Feche-a pelo botão ×. Para usar Voltar, Início e Recentes, habilite BYD Max em Acessibilidade. Se o DiLink encerrar a barra, confira Disable background Apps.")
+                .setMessage(message)
                 .setPositiveButton(active ? "Desligar" : "Ativar", (dialog, which) -> {
                     Intent service = new Intent(this, DockOverlayService.class);
                     if (active) {
@@ -500,7 +514,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     }
 
     private void showDisplays() {
-        String summary = describeCentral();
+        String summary = fullDiagnostic();
         new AlertDialog.Builder(this).setTitle("Diagnóstico da central")
                 .setMessage(summary)
                 .setNeutralButton("Teste DiLink", (dialog, which) -> startBydTelemetryProbe())
@@ -509,13 +523,95 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                 .setNegativeButton("Fechar", null).show();
     }
 
-    private void startBydTelemetryProbe() {
-        String[] missing = BydTelemetryProbe.missingRuntimePermissions(this);
-        if (missing.length > 0) {
-            requestPermissions(missing, BYD_TELEMETRY_PERMISSION);
-        } else {
-            readBydTelemetry();
+    private String fullDiagnostic() {
+        StringBuilder report = new StringBuilder("BYD Max ");
+        try {
+            android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            report.append(info.versionName).append(" (").append(info.versionCode).append(")");
+        } catch (PackageManager.NameNotFoundException error) {
+            report.append("versão indisponível");
         }
+        report
+                .append("\nData local: ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new Date()))
+                .append("\n\n").append(describeCentral())
+                .append("\n\nWRITE_SECURE_SETTINGS: ")
+                .append(checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == PackageManager.PERMISSION_GRANTED
+                        ? "concedida" : "não concedida");
+        PowerManager power = getSystemService(PowerManager.class);
+        report.append("\nBateria sem restrição: ")
+                .append(power != null && power.isIgnoringBatteryOptimizations(getPackageName()) ? "sim" : "não");
+        String enabled = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        report.append("\nAcessibilidade BYD Max: ")
+                .append(enabled != null && enabled.contains(getPackageName() + "/.DockAccessibilityService")
+                        ? "ativada" : "desativada");
+        report.append("\nPacotes BYD:");
+        for (String pkg : new String[]{"com.byd.containerservice", "com.byd.data.collect", "com.byd.vehiclesettings"}) {
+            try {
+                getPackageManager().getApplicationInfo(pkg, 0);
+                report.append("\n").append(pkg).append(": presente");
+            } catch (PackageManager.NameNotFoundException error) {
+                report.append("\n").append(pkg).append(": ausente ou oculto");
+            }
+        }
+        appendPermissionLevels(report);
+        appendCameras(report);
+        return report.toString();
+    }
+
+    private void appendPermissionLevels(StringBuilder report) {
+        report.append("\n\nProteção BYDAUTO GET/SET:");
+        for (String domain : new String[]{"STATISTIC", "SPEED", "CHARGING", "GEARBOX", "BODYWORK",
+                "AC", "INSTRUMENT", "PANORAMA", "SETTING", "DOOR_LOCK"}) {
+            report.append("\n").append(domain).append(" GET ")
+                    .append(permissionProtection("android.permission.BYDAUTO_" + domain + "_GET"))
+                    .append(" · SET ").append(permissionProtection("android.permission.BYDAUTO_" + domain + "_SET"));
+        }
+    }
+
+    private String permissionProtection(String name) {
+        try {
+            PermissionInfo info = getPackageManager().getPermissionInfo(name, 0);
+            int base = info.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE;
+            String level = base == PermissionInfo.PROTECTION_NORMAL ? "normal"
+                    : base == PermissionInfo.PROTECTION_DANGEROUS ? "dangerous"
+                    : base == PermissionInfo.PROTECTION_SIGNATURE ? "signature" : "nível " + base;
+            if ((info.protectionLevel & PermissionInfo.PROTECTION_FLAG_PRIVILEGED) != 0) level += "|privileged";
+            return level + (checkSelfPermission(name) == PackageManager.PERMISSION_GRANTED
+                    ? ", concedida" : ", não concedida");
+        } catch (PackageManager.NameNotFoundException error) {
+            return "não definida";
+        } catch (RuntimeException error) {
+            return "falha na consulta";
+        }
+    }
+
+    private void appendCameras(StringBuilder report) {
+        report.append("\n\nCâmeras visíveis ao Android:");
+        try {
+            CameraManager manager = getSystemService(CameraManager.class);
+            for (String id : manager.getCameraIdList()) {
+                CameraCharacteristics chars = manager.getCameraCharacteristics(id);
+                Integer facing = chars.get(CameraCharacteristics.LENS_FACING);
+                android.util.Size largest = null;
+                android.hardware.camera2.params.StreamConfigurationMap map =
+                        chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+                if (map != null) {
+                    android.util.Size[] outputs = map.getOutputSizes(android.graphics.SurfaceTexture.class);
+                    if (outputs != null) for (android.util.Size size : outputs) {
+                        if (largest == null || (long) size.getWidth() * size.getHeight()
+                                > (long) largest.getWidth() * largest.getHeight()) largest = size;
+                    }
+                }
+                report.append("\nID ").append(id).append(" · facing ")
+                        .append(facing == null ? "?" : facing).append(" · maior ").append(largest);
+            }
+        } catch (Exception error) {
+            report.append("\nFalha: ").append(error.getClass().getSimpleName());
+        }
+    }
+
+    private void startBydTelemetryProbe() {
+        readBydTelemetry();
     }
 
     private void readBydTelemetry() {
@@ -525,16 +621,19 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                 .setTitle("Telemetria do carro")
                 .setMessage("Consultando a central DiLink…")
                 .setNeutralButton("Copiar relatório", null)
+                .setNegativeButton("Salvar .txt", null)
                 .setPositiveButton("Fechar", null)
                 .show();
         Button copyReport = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        Button saveReport = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
         copyReport.setEnabled(false);
+        saveReport.setEnabled(false);
         Runnable timeout = () -> {
             if (dialog.isShowing()) dialog.setMessage("A central ainda não respondeu à leitura.");
         };
         handler.postDelayed(timeout, 5_000);
         Context context = getApplicationContext();
-        String central = describeCentral();
+        String central = fullDiagnostic();
         new Thread(() -> {
             String result = central + "\n\n" + BydTelemetryProbe.read(context);
             runOnUiThread(() -> {
@@ -543,6 +642,8 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                 if (!isFinishing() && !isDestroyed() && dialog.isShowing()) {
                     dialog.setMessage(result);
                     copyReport.setEnabled(true);
+                    saveReport.setEnabled(true);
+                    saveReport.setOnClickListener(view -> saveDiagnostic(result));
                     copyReport.setOnClickListener(view -> {
                         ClipboardManager clipboard = getSystemService(ClipboardManager.class);
                         clipboard.setPrimaryClip(ClipData.newPlainText("Diagnóstico DiLink", result));
@@ -551,6 +652,23 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                 }
             });
         }, "byd-telemetry-probe").start();
+    }
+
+    private void saveDiagnostic(String report) {
+        File documents = getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS);
+        if (documents == null || (!documents.exists() && !documents.mkdirs())) {
+            Toast.makeText(this, "Pasta Documents indisponível", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String time = new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date());
+        File output = new File(documents, "bydmax-diagnostico-" + time + ".txt");
+        try (FileOutputStream stream = new FileOutputStream(output)) {
+            stream.write(report.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            Toast.makeText(this, output.getAbsolutePath(), Toast.LENGTH_LONG).show();
+        } catch (IOException error) {
+            Toast.makeText(this, "Falha ao salvar " + error.getClass().getSimpleName(),
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private static final class CatalogApp {

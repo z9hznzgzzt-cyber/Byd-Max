@@ -1,163 +1,185 @@
 package com.bydmax.app;
 
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.pm.PackageManager;
 import android.content.pm.PermissionInfo;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Locale;
 
 final class BydTelemetryProbe {
-    private static final String STATISTICS = "android.hardware.bydauto.statistic.BYDAutoStatisticDevice";
-    private static final String COMMON = "android.permission.BYDAUTO_STATISTIC_COMMON";
-    private static final String READ = "android.permission.BYDAUTO_STATISTIC_GET";
-
-    private static final String[] PERMISSIONS = {
-        COMMON, READ,
-        "android.permission.BYDAUTO_BODYWORK_COMMON",
-        "android.permission.BYDAUTO_SPEED_COMMON",
-        "android.permission.BYDAUTO_ENERGY_COMMON",
-        "android.permission.BYDAUTO_CHARGING_COMMON",
-        "android.permission.BYDAUTO_GEARBOX_COMMON",
-        "android.permission.BYDAUTO_INSTRUMENT_COMMON",
-        "android.permission.BYDAUTO_AC_COMMON",
-        "android.permission.BYDAUTO_DOOR_LOCK_COMMON",
-        "android.permission.BYDAUTO_SETTING_COMMON",
-        "android.permission.BYDAUTO_PANORAMA_COMMON"
+    private static final String ROOT = "android.permission.BYDAUTO_";
+    private static final String[] DOMAINS = {
+        "STATISTIC", "SPEED", "ENERGY", "CHARGING", "GEARBOX", "BODYWORK",
+        "AC", "DOOR_LOCK", "SETTING", "PANORAMA", "INSTRUMENT"
+    };
+    private static final String[] CLASSES = {
+        "android.hardware.bydauto.statistic.BYDAutoStatisticDevice",
+        "android.hardware.bydauto.speed.BYDAutoSpeedDevice",
+        "android.hardware.bydauto.energy.BYDAutoEnergyDevice",
+        "android.hardware.bydauto.charging.BYDAutoChargingDevice",
+        "android.hardware.bydauto.gearbox.BYDAutoGearboxDevice",
+        "android.hardware.bydauto.bodywork.BYDAutoBodyworkDevice",
+        "android.hardware.bydauto.ac.BYDAutoAcDevice",
+        "android.hardware.bydauto.doorlock.BYDAutoDoorLockDevice",
+        "android.hardware.bydauto.setting.BYDAutoSettingDevice",
+        "android.hardware.bydauto.panorama.BYDAutoPanoramaDevice",
+        "android.hardware.bydauto.instrument.BYDAutoInstrumentDevice"
+    };
+    private static final String[][] READERS = {
+        {"getElecPercentageValue", "getFuelPercentageValue", "getElecDrivingRangeValue",
+            "getFuelDrivingRangeValue", "getTotalMileageValue"},
+        {"getCurrentSpeed"},
+        {},
+        {"getChargingState"},
+        {"getGearboxAutoModeType"},
+        {"getAutoVIN"},
+        {"getAcStartState"},
+        {},
+        {},
+        {},
+        {"getBacklightBrightness"}
     };
 
     private BydTelemetryProbe() {}
 
-    static String[] missingRuntimePermissions(Context context) {
-        ArrayList<String> missing = new ArrayList<>();
-        for (String permission : PERMISSIONS) {
-            try {
-                PermissionInfo info = context.getPackageManager().getPermissionInfo(permission, 0);
-                if ((info.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE)
-                        == PermissionInfo.PROTECTION_DANGEROUS
-                        && context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
-                    missing.add(permission);
-                }
-            } catch (PackageManager.NameNotFoundException | SecurityException ignored) {
-                // Ordinary Android images do not define these vendor permissions.
-            }
-        }
-        return missing.toArray(new String[0]);
-    }
-
     static String read(Context context) {
-        return read(context, context.getClassLoader());
-    }
-
-    static String read(Context context, ClassLoader loader) {
-        StringBuilder report = new StringBuilder("Permissões da telemetria para o BYD Max");
-        for (String permission : PERMISSIONS) {
-            report.append("\n").append(permission.substring("android.permission.".length()))
-                    .append(": ").append(permissionStatus(context, permission));
+        StringBuilder report = new StringBuilder("Checagens locais BYDAUTO_* respondem concedida dentro do BydPermissionContext.");
+        for (String domain : DOMAINS) {
+            report.append("\n").append(domain).append(" GET: ")
+                    .append(permissionLevel(context, ROOT + domain + "_GET"))
+                    .append(" · SET: ")
+                    .append(permissionLevel(context, ROOT + domain + "_SET"));
         }
-        report.append("\n\n");
-
-        report.append("Confira Configurações → Apps → BYD Max → Permissões.\n");
-        probe(report, context, loader, STATISTICS, null);
-        probe(report, context, loader, "android.hardware.bydauto.speed.BYDAutoSpeedDevice", "getCurrentSpeed");
-        probe(report, context, loader, "android.hardware.bydauto.energy.BYDAutoEnergyDevice", "getElecPercentageValue");
-        probe(report, context, loader, "android.hardware.bydauto.charging.BYDAutoChargingDevice", "getChargingState");
-        probe(report, context, loader, "android.hardware.bydauto.gearbox.BYDAutoGearboxDevice", "getGearboxAutoModeType");
-        probe(report, context, loader, "android.hardware.bydauto.bodywork.BYDAutoBodyworkDevice", "getAutoVIN");
-        probe(report, context, loader, "android.hardware.bydauto.ac.BYDAutoAcDevice", "getAcStartState");
-        probe(report, context, loader, "android.hardware.bydauto.instrument.BYDAutoInstrumentDevice", "getBacklightBrightness");
+        Context diagnosticContext = new BydPermissionContext(context.getApplicationContext());
+        for (int i = 0; i < CLASSES.length; i++) {
+            probeDomain(report, diagnosticContext, CLASSES[i], READERS[i], i == 2);
+        }
         return report.toString();
     }
 
-    private static void probe(StringBuilder report, Context context, ClassLoader loader,
-                              String className, String getter) {
-        report.append("\n\n");
-        String stage = "Carregar " + className.substring(className.lastIndexOf('.') + 1);
-        Class<?> type;
-        Object device;
+    private static String permissionLevel(Context context, String permission) {
         try {
-            type = Class.forName(className, false, loader);
-            report.append(stage).append(": OK\n");
-
-            stage = "Localizar getInstance(Context)";
-            Method factory = type.getMethod("getInstance", Context.class);
-            report.append(stage).append(": OK\n");
-
-            stage = "Executar getInstance(Context)";
-            device = factory.invoke(null, context);
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-            report.append(stage).append(": ").append(failure(error));
-            return;
-        }
-        report.append(stage).append(device == null ? ": retornou null" : ": OK");
-        if (device == null) return;
-        if (getter != null) {
-            report.append("\n").append(sample(type, device, "Leitura", getter, "", Integer.MAX_VALUE));
-            return;
-        }
-
-        report.append("\n\n")
-                .append(sample(type, device, "Bateria de tração", "getElecPercentageValue", "%", 100))
-                .append("\n").append(sample(type, device, "Combustível", "getFuelPercentageValue", "%", 100))
-                .append("\n").append(sample(type, device, "Autonomia elétrica", "getElecDrivingRangeValue", " km", 511));
-    }
-
-    private static String permissionStatus(Context context, String permission) {
-        try {
-            context.getPackageManager().getPermissionInfo(permission, 0);
-            return context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
-                    ? "concedida" : "não concedida";
+            PermissionInfo info = context.getPackageManager().getPermissionInfo(permission, 0);
+            int base = info.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE;
+            String level;
+            if (base == PermissionInfo.PROTECTION_NORMAL) level = "normal";
+            else if (base == PermissionInfo.PROTECTION_DANGEROUS) level = "dangerous";
+            else if (base == PermissionInfo.PROTECTION_SIGNATURE) level = "signature";
+            else level = "nível " + base;
+            if ((info.protectionLevel & PermissionInfo.PROTECTION_FLAG_PRIVILEGED) != 0) {
+                level += "|privileged";
+            }
+            return level + (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+                    ? " · concedida" : " · não concedida");
         } catch (PackageManager.NameNotFoundException error) {
-            return "não definida pelo sistema";
+            return "não definida";
         } catch (RuntimeException error) {
-            return "falha ao consultar (" + failure(error) + ")";
+            return "consulta falhou (" + error.getClass().getSimpleName() + ")";
         }
     }
 
-    private static String sample(Class<?> type, Object device, String label, String method,
-                                 String unit, int max) {
-        String prefix = label + " (" + method + "()): ";
+    private static void probeDomain(StringBuilder report, Context context, String className,
+                                    String[] getters, boolean enumerateGetters) {
+        report.append("\n\n").append(className.substring(className.lastIndexOf('.') + 1));
+        try {
+            Class<?> type = Class.forName(className, false, context.getClassLoader());
+            report.append("\nCarregar classe: OK");
+            Method factory = type.getMethod("getInstance", Context.class);
+            report.append("\nLocalizar getInstance(Context): OK");
+            Object device;
+            try {
+                device = factory.invoke(null, context);
+                report.append("\nExecutar getInstance(Context): ")
+                        .append(device == null ? "retornou null" : "OK");
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                report.append("\nExecutar getInstance(Context): ").append(failure(error));
+                return;
+            }
+            if (device == null) return;
+            for (String getter : getters) {
+                report.append("\n").append(sample(type, device, getter));
+            }
+            if (enumerateGetters) appendAvailableGetters(report, type);
+        } catch (ClassNotFoundException error) {
+            report.append("\nCarregar classe: API indisponível");
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            report.append("\nInicializar domínio: ").append(failure(error));
+        }
+    }
+
+    private static void appendAvailableGetters(StringBuilder report, Class<?> type) {
+        report.append("\nMétodos públicos get*() sem parâmetros");
+        Method[] methods = type.getMethods();
+        Arrays.sort(methods, Comparator.comparing(Method::getName));
+        int count = 0;
+        for (Method method : methods) {
+            if (method.getName().startsWith("get") && method.getParameterCount() == 0
+                    && method.getReturnType() != Void.TYPE) {
+                report.append("\n").append(method.getName()).append("() → ")
+                        .append(method.getReturnType().getSimpleName());
+                count++;
+            }
+        }
+        if (count == 0) report.append("\nNenhum encontrado");
+    }
+
+    private static String sample(Class<?> type, Object device, String name) {
         String stage = "localizar método";
         try {
-            Method getter = type.getMethod(method);
+            Method method = type.getMethod(name);
             stage = "executar método";
-            Object result = getter.invoke(device);
-            if (method.equals("getAutoVIN")) {
-                return prefix + (result instanceof String && !((String) result).trim().isEmpty()
+            Object value = method.invoke(device);
+            if (name.equals("getAutoVIN")) {
+                return name + "(): " + (value instanceof String && !((String) value).isEmpty()
                         ? "VIN recebido (oculto)" : "sem leitura");
             }
-            if (result instanceof Boolean) return prefix + result;
-            if (!(result instanceof Number)) return prefix + "sem leitura";
-            double value = ((Number) result).doubleValue();
-            if (!Double.isFinite(value) || value < 0 || value > max) {
-                return prefix + "valor fora da faixa documentada (" + value + ")";
+            if (value == null) return name + "(): null";
+            if (value instanceof Number || value instanceof Boolean || value instanceof CharSequence) {
+                return name + "(): " + value;
             }
-            String format = value == Math.rint(value) ? "%.0f" : "%.1f";
-            return prefix + String.format(Locale.getDefault(), format, value) + unit;
+            return name + "(): retorno " + value.getClass().getSimpleName();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-            return prefix + stage + " — " + failure(error);
+            return name + "(): " + stage + " — " + failure(error);
         }
     }
 
     private static String failure(Throwable error) {
-        String status = "falha";
-        StringBuilder details = new StringBuilder();
         Throwable cause = error;
-        for (int depth = 0; cause != null && depth < 8; depth++) {
-            if (cause instanceof SecurityException || cause instanceof IllegalAccessException) {
-                status = "acesso negado";
-            } else if (cause instanceof ClassNotFoundException || cause instanceof NoSuchMethodException) {
-                if (!status.equals("acesso negado")) status = "API indisponível";
-            }
-            if (depth > 0) details.append(" → ");
-            details.append(cause.getClass().getSimpleName());
-            String message = cause.getMessage();
-            if (message != null && !message.isEmpty() && !(cause instanceof InvocationTargetException)) {
-                details.append(": ").append(message);
-            }
+        for (int i = 0; cause instanceof InvocationTargetException && i < 8; i++) {
             cause = cause.getCause();
         }
-        return status + "\n" + details;
+        if (cause == null) return "erro desconhecido";
+        return (cause instanceof SecurityException || cause instanceof IllegalAccessException
+                ? "acesso negado" : cause instanceof NoSuchMethodException
+                || cause instanceof ClassNotFoundException ? "API indisponível" : "falha")
+                + " (" + cause.getClass().getSimpleName()
+                + (cause.getMessage() == null ? "" : ": " + cause.getMessage()) + ")";
+    }
+
+    static final class BydPermissionContext extends ContextWrapper {
+        BydPermissionContext(Context base) { super(base); }
+        private static boolean isByd(String permission) {
+            return permission != null && permission.startsWith(ROOT);
+        }
+        @Override public void enforceCallingOrSelfPermission(String p, String m) {
+            if (!isByd(p)) super.enforceCallingOrSelfPermission(p, m);
+        }
+        @Override public void enforceCallingPermission(String p, String m) {
+            if (!isByd(p)) super.enforceCallingPermission(p, m);
+        }
+        @Override public void enforcePermission(String p, int pid, int uid, String m) {
+            if (!isByd(p)) super.enforcePermission(p, pid, uid, m);
+        }
+        @Override public int checkCallingOrSelfPermission(String p) {
+            return isByd(p) ? PackageManager.PERMISSION_GRANTED : super.checkCallingOrSelfPermission(p);
+        }
+        @Override public int checkSelfPermission(String p) {
+            return isByd(p) ? PackageManager.PERMISSION_GRANTED : super.checkSelfPermission(p);
+        }
     }
 }
