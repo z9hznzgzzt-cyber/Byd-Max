@@ -5,6 +5,7 @@ plugins {
 android {
     namespace 'com.bydmax.app'
     compileSdk 35
+    buildToolsVersion '35.0.0'
 
     defaultConfig {
         applicationId 'com.bydmax.app'

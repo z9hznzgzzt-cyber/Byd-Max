@@ -19,9 +19,10 @@ Com as ferramentas portáteis em `../.android-dev`, execute no PowerShell:
 ```powershell
 .\android-dev.ps1 build
 .\android-dev.ps1 devices
+.\android-dev.ps1 studio
 ```
 
-O APK sai em `app/build/outputs/apk/debug/app-debug.apk`. Para testar no Android Studio, crie um dispositivo virtual Android no Device Manager ou selecione um celular conectado com depuração USB. Abra **Simular** para revisar o painel e mova o controle da velocidade. Alterne os dois mostradores e confira o retorno ao GPS. Dados simulados não entram no histórico.
+O APK sai em `app/build/outputs/apk/debug/app-debug.apk`. Para abrir o dispositivo virtual local `BydMaxApi35`, execute `.\android-dev.ps1 emulator`. Em outro PC, crie o dispositivo no Device Manager ou selecione um celular conectado com depuração USB. Abra **Simular** para revisar o painel e mova o controle da velocidade. Alterne os dois mostradores e confira o retorno ao GPS. Dados simulados não entram no histórico.
 
 Para diagnosticar a central do Song Pro, abra **Diagnóstico** no BYD Max e compare o campo **Build** com a versão completa da multimídia no menu do carro. O Android Emulator serve para a interface e o GPS simulado. A integração física precisa de validação no veículo.
 
