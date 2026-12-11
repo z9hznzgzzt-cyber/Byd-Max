@@ -1,10 +1,12 @@
 package com.bydmax.app;
 
 import android.Manifest;
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.Context;
 import android.content.pm.PackageManager;
 import android.hardware.display.DisplayManager;
 import android.location.Location;
@@ -18,11 +20,20 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Display;
+import android.view.Gravity;
+import android.view.View;
+import android.graphics.PixelFormat;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import com.bydmax.app.flags.DashboardFeatureFlags;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -31,8 +42,9 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-public final class MainActivity extends Activity implements LocationListener {
+public final class MainActivity extends ComponentActivity implements LocationListener {
     private static final int LOCATION_PERMISSION = 37;
+    private static final int BYD_TELEMETRY_PERMISSION = 38;
     private static final long SAMPLE_MAX_AGE_MS = 5_000;
     private static final String PREFS = "painel";
     private static final String HISTORY = "resumo_gps";
@@ -53,10 +65,19 @@ public final class MainActivity extends Activity implements LocationListener {
     private Button gpsButton;
     private Button recordingButton;
     private DashboardView dashboard;
+    private View wazeOverlay;
     private final EnginePreview engineSound = new EnginePreview();
     private int shownSpeed = -1;
     private boolean listening;
     private boolean resumed;
+    private boolean telemetryProbeRunning;
+    private boolean immersive;
+    private final OnBackPressedCallback exitImmersive = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            setDashboardImmersive(false);
+        }
+    };
     private boolean demo;
     private SeekBar demoSpeed;
     private long tripStart;
@@ -79,7 +100,8 @@ public final class MainActivity extends Activity implements LocationListener {
         getWindow().setNavigationBarColor(getColor(R.color.dash_background));
         locationManager = getSystemService(LocationManager.class);
         dashboard = new DashboardView(this, this::showDisplays, this::toggleDemo,
-                this::enableGps, this::toggleRecording, this::previewEngine);
+                this::enableGps, this::toggleRecording, this::previewEngine,
+                index -> openCatalogApp(APPS[index]));
         status = dashboard.status;
         gpsButton = dashboard.gpsButton;
         recordingButton = dashboard.recordingButton;
@@ -94,18 +116,24 @@ public final class MainActivity extends Activity implements LocationListener {
             }
         });
 
-        int[] appButtons = {R.id.app_waze, R.id.app_maps, R.id.app_abrp, R.id.app_spotify};
-        for (int index = 0; index < APPS.length; index++) {
-            CatalogApp app = APPS[index];
-            dashboard.root.findViewById(appButtons[index])
-                    .setOnClickListener(view -> openCatalogApp(app));
+        if (!DashboardFeatureFlags.isAppsComposeEnabled()) {
+            int[] appButtons = {R.id.app_waze, R.id.app_maps, R.id.app_abrp, R.id.app_spotify};
+            for (int index = 0; index < APPS.length; index++) {
+                CatalogApp app = APPS[index];
+                dashboard.root.findViewById(appButtons[index])
+                        .setOnClickListener(view -> openCatalogApp(app));
+            }
         }
         setContentView(dashboard.root);
+        findViewById(R.id.enter_immersive).setOnClickListener(view -> setDashboardImmersive(true));
+        findViewById(R.id.exit_immersive).setOnClickListener(view -> setDashboardImmersive(false));
+        getOnBackPressedDispatcher().addCallback(this, exitImmersive);
 
         if (state != null) {
             demo = state.getBoolean("demo");
             demoSpeed.setProgress(state.getInt("demoSpeed", 50));
             dashboard.selectTab(state.getInt("tab"));
+            if (state.getBoolean("immersive")) setDashboardImmersive(true);
         }
         updateTrips();
     }
@@ -115,7 +143,33 @@ public final class MainActivity extends Activity implements LocationListener {
         state.putBoolean("demo", demo);
         state.putInt("demoSpeed", demoSpeed.getProgress());
         state.putInt("tab", dashboard.selectedTab());
+        state.putBoolean("immersive", immersive);
         super.onSaveInstanceState(state);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && immersive) updateSystemBars();
+    }
+
+    private void setDashboardImmersive(boolean enabled) {
+        immersive = enabled;
+        exitImmersive.setEnabled(enabled);
+        dashboard.showImmersiveControls(enabled);
+        updateSystemBars();
+    }
+
+    private void updateSystemBars() {
+        WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(
+                getWindow(), getWindow().getDecorView());
+        if (immersive) {
+            bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            bars.hide(WindowInsetsCompat.Type.systemBars());
+        } else {
+            bars.show(WindowInsetsCompat.Type.systemBars());
+            bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_DEFAULT);
+        }
     }
 
     private void refreshGauge() {
@@ -125,6 +179,7 @@ public final class MainActivity extends Activity implements LocationListener {
     @Override
     protected void onResume() {
         super.onResume();
+        removeWazeOverlay();
         resumed = true;
         if (demo) showDemo();
         else startGps();
@@ -137,6 +192,12 @@ public final class MainActivity extends Activity implements LocationListener {
         finishTrip();
         stopGps();
         super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        removeWazeOverlay();
+        super.onDestroy();
     }
 
     private boolean hasLocation() {
@@ -163,6 +224,10 @@ public final class MainActivity extends Activity implements LocationListener {
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == BYD_TELEMETRY_PERMISSION) {
+            readBydTelemetry();
+            return;
+        }
         if (code == LOCATION_PERMISSION && hasLocation() && resumed) {
             startGps();
         } else if (code == LOCATION_PERMISSION && !hasLocation()) {
@@ -369,7 +434,20 @@ public final class MainActivity extends Activity implements LocationListener {
 
     private void openCatalogApp(CatalogApp app) {
         Intent installed = getPackageManager().getLaunchIntentForPackage(app.packageName);
-        if (installed != null && open(installed)) return;
+        if (installed != null) {
+            if (app == APPS[0]) {
+                new AlertDialog.Builder(this)
+                        .setTitle("Abrir Waze")
+                        .setItems(new String[]{"Abrir Waze", "Testar com a barra BYD Max"},
+                                (dialog, option) -> {
+                                    if (option == 1) openWazeWithOverlay(installed);
+                                    else if (!open(installed)) showWazeMessage("Não foi possível abrir o Waze.");
+                                })
+                        .show();
+                return;
+            }
+            if (open(installed)) return;
+        }
 
         new AlertDialog.Builder(this)
                 .setTitle(app.name)
@@ -384,6 +462,54 @@ public final class MainActivity extends Activity implements LocationListener {
                 .show();
     }
 
+    private void openWazeWithOverlay(Intent waze) {
+        if (!Settings.canDrawOverlays(this)) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Permissão para exibir a barra")
+                    .setMessage("Autorize o BYD Max a aparecer sobre outros apps. Depois, volte e toque novamente em Testar com a barra BYD Max.")
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Abrir ajustes", (dialog, which) -> {
+                        Intent settings = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:" + getPackageName()));
+                        if (!open(settings) && !open(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))) {
+                            showWazeMessage("A central não disponibilizou os ajustes de sobreposição.");
+                        }
+                    }).show();
+            return;
+        }
+
+        removeWazeOverlay();
+        View bar = getLayoutInflater().inflate(R.layout.waze_overlay, null);
+        bar.findViewById(R.id.close_waze_overlay).setOnClickListener(view -> removeWazeOverlay());
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+        params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        try {
+            getWindowManager().addView(bar, params);
+            wazeOverlay = bar;
+        } catch (WindowManager.BadTokenException | SecurityException error) {
+            showWazeMessage("A central recusou a sobreposição.");
+            return;
+        }
+        if (!open(waze)) {
+            removeWazeOverlay();
+            showWazeMessage("Não foi possível abrir o Waze.");
+        }
+    }
+
+    private void removeWazeOverlay() {
+        if (wazeOverlay == null) return;
+        View bar = wazeOverlay;
+        wazeOverlay = null;
+        getWindowManager().removeViewImmediate(bar);
+    }
+
+    private void showWazeMessage(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+    }
+
     private boolean open(Intent intent) {
         try {
             startActivity(intent);
@@ -393,26 +519,101 @@ public final class MainActivity extends Activity implements LocationListener {
         }
     }
 
-    private void showDisplays() {
+    private String describeCentral() {
         DisplayManager manager = getSystemService(DisplayManager.class);
-        Display[] displays = manager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
         StringBuilder summary = new StringBuilder()
                 .append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
+                .append(" · ").append(Build.DEVICE)
                 .append("\nAndroid ").append(Build.VERSION.RELEASE)
                 .append(" · API ").append(Build.VERSION.SDK_INT)
                 .append("\nBuild ").append(Build.DISPLAY)
+                .append("\nBuild incremental ").append(Build.VERSION.INCREMENTAL)
+                .append("\nFingerprint ").append(Build.FINGERPRINT)
                 .append("\nGPS ").append(hasGps() ? "disponível" : "indisponível")
-                .append("\n\nTelas de apresentação");
+                .append("\nSobreposição ").append(Settings.canDrawOverlays(this) ? "autorizada" : "sem autorização")
+                .append("\n\nTelas expostas pelo Android");
+        Display[] displays = manager.getDisplays();
         for (Display display : displays) {
-            if (summary.length() > 0) summary.append('\n');
-            summary.append(display.getName()).append(" · ").append(display.getDisplayId());
+            Display.Mode mode = display.getMode();
+            summary.append("\nID ").append(display.getDisplayId()).append(" · ").append(display.getName())
+                    .append(" · ").append(mode.getPhysicalWidth()).append(" × ").append(mode.getPhysicalHeight())
+                    .append(" · flags 0x").append(Integer.toHexString(display.getFlags()));
         }
-        if (displays.length == 0) {
-            summary.append("\nNenhuma tela extra exposta pelo Android.");
-        }
-        summary.append("\n\nO painel de instrumentos pode usar uma interface própria da central.");
+        if (displays.length == 0) summary.append("\nNenhuma.");
+        return summary.toString();
+    }
+
+    private void showDisplays() {
+        String summary = describeCentral();
         new AlertDialog.Builder(this).setTitle("Diagnóstico da central")
-                .setMessage(summary).setPositiveButton("Fechar", null).show();
+                .setMessage(summary)
+                .setNeutralButton("Teste DiLink", (dialog, which) -> startBydTelemetryProbe())
+                .setPositiveButton("Home Assistant", (dialog, which) ->
+                        HomeAssistantDialog.show(this, this::readHomeAssistantTelemetry))
+                .setNegativeButton("Fechar", null).show();
+    }
+
+    private void startBydTelemetryProbe() {
+        String[] missing = BydTelemetryProbe.missingRuntimePermissions(this);
+        if (missing.length > 0) {
+            requestPermissions(missing, BYD_TELEMETRY_PERMISSION);
+        } else {
+            readBydTelemetry();
+        }
+    }
+
+    private void readBydTelemetry() {
+        if (isFinishing() || isDestroyed() || telemetryProbeRunning) return;
+        telemetryProbeRunning = true;
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Telemetria do carro")
+                .setMessage("Consultando a central DiLink…")
+                .setNeutralButton("Copiar relatório", null)
+                .setPositiveButton("Fechar", null)
+                .show();
+        Button copyReport = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        copyReport.setEnabled(false);
+        Runnable timeout = () -> {
+            if (dialog.isShowing()) dialog.setMessage("A central ainda não respondeu à leitura.");
+        };
+        handler.postDelayed(timeout, 5_000);
+        Context context = getApplicationContext();
+        String central = describeCentral();
+        new Thread(() -> {
+            String result = central + "\n\n" + BydTelemetryProbe.read(context);
+            runOnUiThread(() -> {
+                handler.removeCallbacks(timeout);
+                telemetryProbeRunning = false;
+                if (!isFinishing() && !isDestroyed() && dialog.isShowing()) {
+                    dialog.setMessage(result);
+                    copyReport.setEnabled(true);
+                    copyReport.setOnClickListener(view -> {
+                        ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Diagnóstico DiLink", result));
+                        Toast.makeText(this, "Relatório copiado", Toast.LENGTH_SHORT).show();
+                    });
+                }
+            });
+        }, "byd-telemetry-probe").start();
+    }
+
+    private void readHomeAssistantTelemetry(HomeAssistantTelemetry.Request request) {
+        if (isFinishing() || isDestroyed() || telemetryProbeRunning) return;
+        telemetryProbeRunning = true;
+        AlertDialog progress = new AlertDialog.Builder(this)
+                .setTitle("Telemetria via Home Assistant")
+                .setMessage("Consultando os sensores…")
+                .setPositiveButton("Fechar", null)
+                .show();
+        new Thread(() -> {
+            HomeAssistantTelemetry.Snapshot result = HomeAssistantTelemetry.read(request);
+            runOnUiThread(() -> {
+                telemetryProbeRunning = false;
+                if (isFinishing() || isDestroyed()) return;
+                dashboard.setHomeAssistantTelemetry(result, shownSpeed, demo);
+                if (progress.isShowing()) progress.setMessage(result.describe());
+            });
+        }, "byd-home-assistant").start();
     }
 
     private static final class CatalogApp {

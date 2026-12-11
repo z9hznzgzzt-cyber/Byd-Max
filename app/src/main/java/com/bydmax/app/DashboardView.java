@@ -3,10 +3,14 @@ package com.bydmax.app;
 import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import com.bydmax.app.flags.DashboardFeatureFlags;
+import com.bydmax.app.ui.apps.DashboardAppsComposeHost;
+import java.util.function.IntConsumer;
 
 final class DashboardView {
     final View root;
@@ -19,6 +23,7 @@ final class DashboardView {
     private final Button demoButton;
     private final Button soundButton;
     private final View[] tabs;
+    private final View[] dockTabs;
     private final View[] pages;
     private final TextView[] readings;
     private final TextView mode;
@@ -27,9 +32,10 @@ final class DashboardView {
     private final TextView tripStatus;
     private final LinearLayout trips;
     private int selectedTab;
+    private HomeAssistantTelemetry.Snapshot homeAssistant;
 
     DashboardView(MainActivity activity, Runnable diagnose, Runnable toggleDemo, Runnable gps,
-                  Runnable toggleRecording, Runnable playSound) {
+                  Runnable toggleRecording, Runnable playSound, IntConsumer openApp) {
         context = activity;
         inflater = activity.getLayoutInflater();
         root = inflater.inflate(R.layout.activity_dashboard, null);
@@ -46,8 +52,23 @@ final class DashboardView {
         trips = root.findViewById(R.id.trip_rows);
         tabs = new View[]{root.findViewById(R.id.tab_panel), root.findViewById(R.id.tab_trips),
                 root.findViewById(R.id.tab_apps)};
+        dockTabs = new View[]{root.findViewById(R.id.dock_panel), root.findViewById(R.id.dock_trips),
+                root.findViewById(R.id.dock_apps)};
+        View legacyAppsPage = root.findViewById(R.id.page_apps);
+        View appsPage;
+        if (DashboardFeatureFlags.isAppsComposeEnabled()) {
+            legacyAppsPage.setVisibility(View.GONE);
+            ViewGroup parent = (ViewGroup) legacyAppsPage.getParent();
+            int insertIndex = parent.indexOfChild(legacyAppsPage);
+            View composeAppsPage = DashboardAppsComposeHost.createComposeView(context, openApp);
+            composeAppsPage.setVisibility(View.GONE);
+            parent.addView(composeAppsPage, insertIndex, legacyAppsPage.getLayoutParams());
+            appsPage = composeAppsPage;
+        } else {
+            appsPage = legacyAppsPage;
+        }
         pages = new View[]{root.findViewById(R.id.page_panel), root.findViewById(R.id.page_trips),
-                root.findViewById(R.id.page_apps)};
+                appsPage};
         readings = new TextView[]{
                 root.findViewById(R.id.metric_battery), root.findViewById(R.id.metric_fuel),
                 root.findViewById(R.id.metric_range), root.findViewById(R.id.metric_rpm),
@@ -62,6 +83,7 @@ final class DashboardView {
         for (int index = 0; index < tabs.length; index++) {
             final int position = index;
             tabs[index].setOnClickListener(view -> selectTab(position));
+            dockTabs[index].setOnClickListener(view -> selectTab(position));
         }
         selectTab(0);
         showMode(false);
@@ -84,7 +106,6 @@ final class DashboardView {
     void showMode(boolean demo) {
         mode.setText(demo ? "DEMONSTRAÇÃO" : "GPS");
         mode.setTextColor(context.getColor(demo ? R.color.dash_demo : R.color.dash_accent));
-        telemetrySubtitle.setText(demo ? "Dados simulados do veículo" : "Dados do veículo indisponíveis");
         demoButton.setText(demo ? "Sair da simulação" : "Simular");
         demoSpeed.setVisibility(demo ? View.VISIBLE : View.GONE);
         soundButton.setVisibility(demo ? View.VISIBLE : View.GONE);
@@ -97,12 +118,36 @@ final class DashboardView {
                 : speed + " quilômetros por hora" + (demo ? ", simulação" : ", GPS"));
         gauge.setSpeed(speed);
 
+        boolean hasExternalReadings = homeAssistant != null && homeAssistant.hasReadings();
+        telemetrySubtitle.setText(demo ? "Dados simulados do veículo" : hasExternalReadings
+                ? "Home Assistant · última consulta" : "Dados do veículo indisponíveis");
         int rpm = speed == 0 ? 0 : 800 + speed * 19;
         String[] values = demo ? new String[]{"68%", "54%", "416 km", rpm + " rpm", "24 °C", "12,6 V"}
                 : new String[]{"—", "—", "—", "—", "—", "—"};
+        if (!demo && hasExternalReadings) {
+            values[0] = valueOrDash(homeAssistant.battery.value);
+            values[1] = valueOrDash(homeAssistant.fuel.value);
+            values[2] = valueOrDash(homeAssistant.range.value);
+        }
         for (int index = 0; index < readings.length; index++) {
             readings[index].setText(values[index]);
         }
+    }
+
+    void setHomeAssistantTelemetry(HomeAssistantTelemetry.Snapshot snapshot, int speed, boolean demo) {
+        homeAssistant = snapshot;
+        updateSpeed(speed, demo);
+    }
+
+    private static String valueOrDash(String value) {
+        return value == null ? "—" : value;
+    }
+
+    void showImmersiveControls(boolean immersive) {
+        int standardVisibility = immersive ? View.GONE : View.VISIBLE;
+        root.findViewById(R.id.standard_tabs).setVisibility(standardVisibility);
+        root.findViewById(R.id.enter_immersive).setVisibility(standardVisibility);
+        root.findViewById(R.id.dashboard_dock).setVisibility(immersive ? View.VISIBLE : View.GONE);
     }
 
     void selectTab(int index) {
@@ -111,6 +156,7 @@ final class DashboardView {
             boolean selected = item == index;
             pages[item].setVisibility(selected ? View.VISIBLE : View.GONE);
             tabs[item].setSelected(selected);
+            dockTabs[item].setSelected(selected);
         }
     }
 

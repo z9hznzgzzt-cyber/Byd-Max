@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal">
+
+    <Button
+        android:id="@+id/dock_panel"
+        style="@style/DashTab"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:paddingHorizontal="6dp"
+        android:text="@string/dock_panel" />
+    <Button
+        android:id="@+id/dock_trips"
+        style="@style/DashTab"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:layout_weight="1"
+        android:paddingHorizontal="6dp"
+        android:text="@string/dock_trips" />
+    <Button
+        android:id="@+id/dock_apps"
+        style="@style/DashTab"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:layout_weight="1"
+        android:paddingHorizontal="6dp"
+        android:text="@string/dock_apps" />
+    <Button
+        android:id="@+id/exit_immersive"
+        style="@style/DashButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:contentDescription="@string/exit_immersive_description"
+        android:text="@string/exit_immersive" />
+</LinearLayout>

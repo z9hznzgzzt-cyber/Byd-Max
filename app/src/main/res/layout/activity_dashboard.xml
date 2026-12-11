@@ -32,6 +32,13 @@
             android:paddingVertical="7dp"
             tools:text="DEMONSTRAÇÃO" />
         <Button
+            android:id="@+id/enter_immersive"
+            style="@style/DashButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="@string/enter_immersive" />
+        <Button
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             style="@style/DashButton"
@@ -41,6 +48,7 @@
             android:contentDescription="Diagnóstico da central" />
     </LinearLayout>
     <LinearLayout
+        android:id="@+id/standard_tabs"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingHorizontal="16dp"
@@ -90,4 +98,5 @@
                 android:visibility="gone" />
         </LinearLayout>
     </ScrollView>
+    <include layout="@layout/dashboard_dock" />
 </LinearLayout>

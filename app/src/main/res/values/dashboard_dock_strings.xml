@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="enter_immersive">Tela cheia</string>
+    <string name="exit_immersive">Ver barras</string>
+    <string name="exit_immersive_description">Sair da tela cheia e restaurar as barras do sistema</string>
+    <string name="dock_panel">Painel</string>
+    <string name="dock_trips">Viagens</string>
+    <string name="dock_apps">Apps</string>
+    <string name="climate_unavailable">Ar indisponível</string>
+    <string name="climate_cooler">Diminuir temperatura, indisponível</string>
+    <string name="climate_warmer">Aumentar temperatura, indisponível</string>
+    <string name="close_waze_overlay">Fechar barra</string>
+</resources>

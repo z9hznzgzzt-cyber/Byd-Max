@@ -31,28 +31,41 @@
             android:paddingHorizontal="10dp"
             android:paddingVertical="7dp"
             tools:text="DEMONSTRAÇÃO" />
-        <Button
+        <LinearLayout
+            android:id="@+id/standard_tabs"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            style="@style/DashTab"
-            android:text="Painel"
-            android:id="@+id/tab_panel"
+            android:orientation="horizontal">
+            <Button
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                style="@style/DashTab"
+                android:text="Painel"
+                android:id="@+id/tab_panel"
+                android:layout_marginStart="8dp"
+                tools:selected="true" />
+            <Button
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                style="@style/DashTab"
+                android:text="Viagens"
+                android:id="@+id/tab_trips"
+                android:layout_marginStart="8dp" />
+            <Button
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                style="@style/DashTab"
+                android:text="Apps"
+                android:id="@+id/tab_apps"
+                android:layout_marginStart="8dp" />
+        </LinearLayout>
+        <Button
+            android:id="@+id/enter_immersive"
+            style="@style/DashButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            tools:selected="true" />
-        <Button
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            style="@style/DashTab"
-            android:text="Viagens"
-            android:id="@+id/tab_trips"
-            android:layout_marginStart="8dp" />
-        <Button
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            style="@style/DashTab"
-            android:text="Apps"
-            android:id="@+id/tab_apps"
-            android:layout_marginStart="8dp" />
+            android:text="@string/enter_immersive" />
         <Button
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -84,4 +97,5 @@
                 android:visibility="gone" />
         </LinearLayout>
     </ScrollView>
+    <include layout="@layout/dashboard_dock" />
 </LinearLayout>
