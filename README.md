@@ -28,4 +28,3 @@ Para diagnosticar a central do Song Pro, abra **Diagnóstico** no BYD Max e comp
 ## Integrações com o veículo
 
 O projeto acompanha como frentes separadas o painel de instrumentos e a navegação CarPlay, câmeras e sentinela, telemetria de combustível e recarga, climatização, launcher, automações, voz, portal remoto e funções de chave. A investigação usa interfaces disponibilizadas e documentadas para a central, o veículo e o CarPlay. O diagnóstico da versão instalada e das telas disponíveis é a primeira verificação para o Song Pro.
-

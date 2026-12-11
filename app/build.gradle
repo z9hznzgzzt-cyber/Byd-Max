@@ -1,0 +1,16 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'com.bydmax.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.bydmax.app'
+        minSdk 26
+        targetSdk 32
+        versionCode 1
+        versionName '0.2.0'
+    }
+}
