@@ -44,17 +44,11 @@ import java.text.SimpleDateFormat;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import org.json.JSONArray;
-import org.json.JSONException;
-import org.json.JSONObject;
 
 public final class MainActivity extends ComponentActivity implements LocationListener {
     private static final int LOCATION_PERMISSION = 37;
     private static final int BYD_TELEMETRY_PERMISSION = 38;
     private static final long SAMPLE_MAX_AGE_MS = 5_000;
-    private static final String PREFS = "painel";
-    private static final String HISTORY = "resumo_gps";
-    private static final int HISTORY_LIMIT = 30;
     private static final CatalogApp[] APPS = {
         new CatalogApp("Waze", "com.waze",
                 "https://www.waze.com/live-map"),
@@ -85,12 +79,35 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     };
     private boolean demo;
     private SeekBar demoSpeed;
-    private long tripStart;
-    private long tripStartWall;
-    private Location previousTripFix;
-    private double tripMeters;
-    private int tripTopSpeed;
-    private int tripSamples;
+    private VehicleRepository vehicleRepository;
+    private final VehicleRepository mockRepository = new MockVehicleRepository(() -> shownSpeed);
+    private final java.util.concurrent.ExecutorService telemetryExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private VehicleSnapshot latestVehicle;
+    private boolean telemetryInFlight;
+    private final Runnable telemetryTick = new Runnable() {
+        @Override public void run() {
+            refreshGauge();
+            boolean recording = TelemetryService.recording;
+            String label = recording ? "Encerrar trecho" : "Registrar trecho GPS";
+            if (!label.contentEquals(recordingButton.getText())) {
+                recordingButton.setText(label);
+                if (!recording) updateTrips();
+            }
+            if (!demo && !telemetryInFlight) {
+                telemetryInFlight = true;
+                telemetryExecutor.execute(() -> {
+                    VehicleSnapshot read = vehicleRepository.read();
+                    runOnUiThread(() -> {
+                        telemetryInFlight = false;
+                        if (read.hasReadings()) latestVehicle = read;
+                        if (resumed) refreshGauge();
+                    });
+                });
+            }
+            handler.postDelayed(this, 1500);
+        }
+    };
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable expireReading = () -> {
         shownSpeed = -1;
@@ -101,6 +118,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
+        vehicleRepository = new BydVehicleRepository(getApplicationContext());
         getWindow().setStatusBarColor(getColor(R.color.dash_background));
         getWindow().setNavigationBarColor(getColor(R.color.dash_background));
         locationManager = getSystemService(LocationManager.class);
@@ -179,7 +197,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     }
 
     private void refreshGauge() {
-        dashboard.updateSpeed(shownSpeed, demo);
+        dashboard.updateLiveSpeed(shownSpeed, demo ? mockRepository.read() : latestVehicle, demo);
     }
 
     @Override
@@ -187,6 +205,8 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         super.onResume();
         if (!DockOverlayService.active) DockOverlayService.recoverNavigationPolicy(this);
         resumed = true;
+        handler.post(telemetryTick);
+        updateTrips();
         if (demo) showDemo();
         else startGps();
     }
@@ -195,7 +215,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     protected void onPause() {
         resumed = false;
         engineSound.stop();
-        finishTrip();
+        handler.removeCallbacks(telemetryTick);
         stopGps();
         super.onPause();
     }
@@ -287,7 +307,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         if (ageMs < 0 || ageMs >= SAMPLE_MAX_AGE_MS || !Float.isFinite(metersPerSecond)
                 || metersPerSecond < 0) return;
         shownSpeed = Math.round(metersPerSecond * 3.6f);
-        recordFix(location);
         status.setText("Velocidade por GPS");
         refreshGauge();
         handler.removeCallbacks(expireReading);
@@ -310,7 +329,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     public void onStatusChanged(String provider, int state, Bundle extras) {}
 
     private void toggleDemo() {
-        finishTrip();
         engineSound.stop();
         demo = !demo;
         if (demo) {
@@ -339,70 +357,20 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         }
     }
 
+    @Override
+    protected void onDestroy() {
+        telemetryExecutor.shutdownNow();
+        super.onDestroy();
+    }
+
     private void toggleRecording() {
-        if (tripStart != 0) {
-            finishTrip();
+        Intent service = new Intent(this, TelemetryService.class);
+        if (TelemetryService.recording) {
+            stopService(service);
         } else if (listening && shownSpeed >= 0) {
-            tripStart = SystemClock.elapsedRealtime();
-            tripStartWall = System.currentTimeMillis();
-            previousTripFix = null;
-            tripMeters = 0;
-            tripTopSpeed = 0;
-            tripSamples = 0;
-            recordingButton.setText("Encerrar trecho");
+            startForegroundService(service);
         } else {
             Toast.makeText(this, "Aguarde uma leitura válida do GPS", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void recordFix(Location fix) {
-        if (tripStart == 0 || !fix.hasAccuracy() || fix.getAccuracy() > 30f) return;
-        long captured = fix.getElapsedRealtimeNanos();
-        if (previousTripFix != null) {
-            long interval = captured - previousTripFix.getElapsedRealtimeNanos();
-            if (interval <= 0) return;
-            if (interval <= SAMPLE_MAX_AGE_MS * 1_000_000L &&
-                    fix.getSpeed() >= 1f && previousTripFix.getSpeed() >= 1f) {
-                tripMeters += previousTripFix.distanceTo(fix);
-            }
-        }
-        previousTripFix = fix;
-        tripTopSpeed = Math.max(tripTopSpeed, shownSpeed);
-        tripSamples++;
-    }
-
-    private JSONArray loadHistory() {
-        try {
-            return new JSONArray(getSharedPreferences(PREFS, MODE_PRIVATE).getString(HISTORY, "[]"));
-        } catch (JSONException error) {
-            return new JSONArray();
-        }
-    }
-
-    private void finishTrip() {
-        if (tripStart == 0) return;
-        long seconds = (SystemClock.elapsedRealtime() - tripStart) / 1_000L;
-        tripStart = 0;
-        previousTripFix = null;
-        recordingButton.setText("Registrar trecho GPS");
-        if (tripSamples < 2 || seconds < 2) {
-            Toast.makeText(this, "Trecho sem leituras suficientes", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        try {
-            JSONObject entry = new JSONObject().put("date", tripStartWall).put("seconds", seconds)
-                    .put("meters", tripMeters).put("top", tripTopSpeed);
-            JSONArray history = new JSONArray().put(entry);
-            JSONArray saved = loadHistory();
-            for (int index = 0; index < Math.min(saved.length(), HISTORY_LIMIT - 1); index++) {
-                JSONObject previous = saved.optJSONObject(index);
-                if (previous != null) history.put(previous);
-            }
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(HISTORY, history.toString()).apply();
-            updateTrips();
-            Toast.makeText(this, "Trecho salvo", Toast.LENGTH_SHORT).show();
-        } catch (JSONException error) {
-            Toast.makeText(this, "Não foi possível salvar o trecho", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -415,20 +383,21 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                             "27,1 km · 42 min · 3,2 kWh · 0,7 L · R$ 7,40"});
             return;
         }
-        JSONArray history = loadHistory();
         ArrayList<String> names = new ArrayList<>();
         ArrayList<String> details = new ArrayList<>();
         DateFormat dates = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT);
-        for (int index = 0; index < history.length(); index++) {
-            JSONObject entry = history.optJSONObject(index);
-            if (entry == null) continue;
-            long seconds = entry.optLong("seconds");
-            names.add(dates.format(new Date(entry.optLong("date"))));
-            details.add(String.format(Locale.getDefault(), "%.2f km · %d min %02d s · pico %d km/h",
-                    entry.optDouble("meters", 0) / 1_000.0, seconds / 60,
-                    seconds % 60, entry.optInt("top")));
+        try (BydMaxDatabase database = new BydMaxDatabase(this)) {
+            if (!TelemetryService.recording) database.recoverInterruptedTrip();
+            try (android.database.Cursor rows = database.history()) {
+                while (rows.moveToNext()) {
+                    long seconds = rows.getLong(1);
+                    names.add(dates.format(new Date(rows.getLong(0))));
+                    details.add(String.format(Locale.getDefault(), "%.2f km · %d min %02d s · pico %d km/h",
+                            rows.getDouble(2) / 1_000.0, seconds / 60, seconds % 60, rows.getInt(3)));
+                }
+            }
         }
-        dashboard.showTrips(history.length() == 0 ? "Nenhum trecho GPS registrado" : "Histórico GPS",
+        dashboard.showTrips(names.isEmpty() ? "Nenhum trecho GPS registrado" : "Histórico GPS",
                 names.toArray(new String[0]), details.toArray(new String[0]));
     }
 
@@ -451,10 +420,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     private void configureDock() {
         boolean active = DockOverlayService.active;
-        String message = "A barra aparece sobre outros apps e pode cobrir controles. Feche-a pelo botão ×. Para usar Voltar, Início e Recentes, habilite BYD Max em Acessibilidade.";
-        if (checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") != PackageManager.PERMISSION_GRANTED) {
-            message += "\n\nPara ocultar a barra nativa, conecte por ADB e execute:\nadb shell pm grant com.bydmax.app android.permission.WRITE_SECURE_SETTINGS";
-        }
+        String message = "A barra aparece sobre outros apps e pode cobrir controles. Feche-a pelo botão Fechar ou pela notificação. Para usar Voltar, Início e Recentes, abra o BYD Max antes de habilitar BYD Max • Navegação em Acessibilidade.";
         new AlertDialog.Builder(this)
                 .setTitle("Barra global")
                 .setMessage(message)

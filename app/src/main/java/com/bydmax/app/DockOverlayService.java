@@ -10,7 +10,6 @@ import android.content.Intent;
 import android.graphics.PixelFormat;
 import android.os.IBinder;
 import android.provider.Settings;
-import android.content.ContentResolver;
 import android.content.pm.PackageManager;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -70,7 +69,7 @@ public final class DockOverlayService extends Service {
         bind(bar, R.id.dock_trips, "Início", AccessibilityService.GLOBAL_ACTION_HOME);
         bind(bar, R.id.dock_apps, "Recentes", AccessibilityService.GLOBAL_ACTION_RECENTS);
         Button close = bar.findViewById(R.id.exit_immersive);
-        close.setText("×");
+        close.setText("Fechar");
         close.setContentDescription("Desligar barra global");
         close.setMinWidth(Math.round(48 * getResources().getDisplayMetrics().density));
         close.setOnClickListener(view -> stopSelf());
@@ -85,39 +84,11 @@ public final class DockOverlayService extends Service {
             getSystemService(WindowManager.class).addView(bar, params);
             dock = bar;
             active = true;
-            applyNavigationPolicy();
             return START_STICKY;
         } catch (WindowManager.BadTokenException | SecurityException error) {
             Toast.makeText(this, "A central recusou a barra global", Toast.LENGTH_LONG).show();
             stopSelf();
             return START_NOT_STICKY;
-        }
-    }
-
-    private void applyNavigationPolicy() {
-        if (checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS")
-                != PackageManager.PERMISSION_GRANTED) {
-            Toast.makeText(this, "A barra original pode continuar visível", Toast.LENGTH_LONG).show();
-            return;
-        }
-        android.content.SharedPreferences prefs = getSharedPreferences(POLICY_PREFS, MODE_PRIVATE);
-        ContentResolver resolver = getContentResolver();
-        try {
-            if (!prefs.getBoolean(PENDING, false)) {
-                String previous = Settings.Global.getString(resolver, POLICY_CONTROL);
-                android.content.SharedPreferences.Editor editor = prefs.edit().putBoolean(PENDING, true);
-                if (previous == null) editor.remove(PREVIOUS);
-                else editor.putString(PREVIOUS, previous);
-                if (!editor.commit()) {
-                    Toast.makeText(this, "Não foi possível guardar a configuração anterior", Toast.LENGTH_LONG).show();
-                    return;
-                }
-            }
-            if (!Settings.Global.putString(resolver, POLICY_CONTROL, IMMERSIVE_POLICY)) {
-                recoverNavigationPolicy(this);
-            }
-        } catch (SecurityException | IllegalArgumentException error) {
-            Toast.makeText(this, "Não foi possível ocultar a barra original", Toast.LENGTH_LONG).show();
         }
     }
 

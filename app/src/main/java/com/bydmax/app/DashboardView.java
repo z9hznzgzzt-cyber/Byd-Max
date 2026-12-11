@@ -126,6 +126,37 @@ final class DashboardView {
         }
     }
 
+    void updateLiveSpeed(int gps, VehicleSnapshot snapshot, boolean demo) {
+        long age = snapshot == null ? Long.MAX_VALUE
+                : android.os.SystemClock.elapsedRealtime() - snapshot.capturedAt;
+        boolean fresh = age >= 0 && age <= 5000;
+        Double bydSpeed = fresh && snapshot != null ? snapshot.speed : null;
+        int speed = bydSpeed == null ? gps : (int) Math.round(bydSpeed);
+        updateSpeed(speed, demo);
+        mode.setText(demo ? "SIMULAÇÃO" : bydSpeed != null ? "BYD" : gps >= 0 ? "GPS" : "SEM VELOCIDADE");
+        if (demo) return;
+        gauge.setContentDescription(speed < 0 ? "Velocidade indisponível"
+                : speed + " quilômetros por hora, " + (bydSpeed != null ? "BYD" : "GPS"));
+        if (!fresh) {
+            if (snapshot != null) telemetrySubtitle.setText("Dados BYD desatualizados");
+            return;
+        }
+        String detail = "Leitura BYD · " + age / 1000 + " s";
+        if (snapshot.gear != null) detail += " · Marcha (código) " + snapshot.gear.intValue();
+        if (snapshot.charging != null) detail += " · Recarga (código) " + snapshot.charging.intValue();
+        if (snapshot.odometer != null) detail += " · Odômetro " + formatReading(snapshot.odometer, " km");
+        telemetrySubtitle.setText(detail);
+        readings[0].setText(formatReading(snapshot.battery, "%"));
+        readings[1].setText(formatReading(snapshot.fuel, "%"));
+        String range = formatReading(snapshot.electricRange, " km EV");
+        if (snapshot.fuelRange != null) range += " / " + formatReading(snapshot.fuelRange, " km combustível");
+        readings[2].setText(range);
+    }
+
+    private static String formatReading(Double value, String unit) {
+        return value == null ? "—" : String.format(java.util.Locale.getDefault(), "%.0f%s", value, unit);
+    }
+
     void showImmersiveControls(boolean immersive) {
         int standardVisibility = immersive ? View.GONE : View.VISIBLE;
         root.findViewById(R.id.standard_tabs).setVisibility(standardVisibility);

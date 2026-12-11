@@ -21,6 +21,7 @@
     <uses-permission android:name="android.permission.BYDAUTO_PANORAMA_COMMON" />
     <uses-permission android:name="android.permission.BYDAUTO_PANORAMA_GET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
@@ -43,6 +44,7 @@
         android:icon="@drawable/ic_via_central"
         android:label="BYD Max"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <service android:name=".TelemetryService" android:exported="false" android:foregroundServiceType="location" />
         <service android:name=".DockOverlayService" android:exported="false"
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"

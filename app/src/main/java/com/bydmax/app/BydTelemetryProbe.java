@@ -1,22 +1,12 @@
 package com.bydmax.app;
 
 import android.content.Context;
-import android.content.ContextWrapper;
-import android.content.pm.PackageManager;
-import android.content.pm.PermissionInfo;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.Locale;
 
 final class BydTelemetryProbe {
-    private static final String ROOT = "android.permission.BYDAUTO_";
-    private static final String[] DOMAINS = {
-        "STATISTIC", "SPEED", "ENERGY", "CHARGING", "GEARBOX", "BODYWORK",
-        "AC", "DOOR_LOCK", "SETTING", "PANORAMA", "INSTRUMENT"
-    };
     private static final String[] CLASSES = {
         "android.hardware.bydauto.statistic.BYDAutoStatisticDevice",
         "android.hardware.bydauto.speed.BYDAutoSpeedDevice",
@@ -48,38 +38,34 @@ final class BydTelemetryProbe {
     private BydTelemetryProbe() {}
 
     static String read(Context context) {
-        StringBuilder report = new StringBuilder("Checagens locais BYDAUTO_* respondem concedida dentro do BydPermissionContext.");
-        for (String domain : DOMAINS) {
-            report.append("\n").append(domain).append(" GET: ")
-                    .append(permissionLevel(context, ROOT + domain + "_GET"))
-                    .append(" · SET: ")
-                    .append(permissionLevel(context, ROOT + domain + "_SET"));
-        }
-        Context diagnosticContext = new BydPermissionContext(context.getApplicationContext());
+        StringBuilder report = new StringBuilder("Sondagem DiLink com as permissões do aplicativo");
         for (int i = 0; i < CLASSES.length; i++) {
-            probeDomain(report, diagnosticContext, CLASSES[i], READERS[i], i == 2);
+            probeDomain(report, context, CLASSES[i], READERS[i], i == 2);
         }
+        appendCameraMetadata(report, context.getClassLoader());
         return report.toString();
     }
 
-    private static String permissionLevel(Context context, String permission) {
+    private static void appendCameraMetadata(StringBuilder report, ClassLoader loader) {
+        report.append("\n\nMetadados de câmeras DiLink");
         try {
-            PermissionInfo info = context.getPackageManager().getPermissionInfo(permission, 0);
-            int base = info.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE;
-            String level;
-            if (base == PermissionInfo.PROTECTION_NORMAL) level = "normal";
-            else if (base == PermissionInfo.PROTECTION_DANGEROUS) level = "dangerous";
-            else if (base == PermissionInfo.PROTECTION_SIGNATURE) level = "signature";
-            else level = "nível " + base;
-            if ((info.protectionLevel & PermissionInfo.PROTECTION_FLAG_PRIVILEGED) != 0) {
-                level += "|privileged";
+            Class<?> info = Class.forName("android.hardware.BmmCameraInfo", false, loader);
+            Method getId = info.getMethod("getCameraId", String.class);
+            if (!java.lang.reflect.Modifier.isStatic(getId.getModifiers())) {
+                report.append("\nConsulta estática de IDs indisponível");
+                return;
             }
-            return level + (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
-                    ? " · concedida" : " · não concedida");
-        } catch (PackageManager.NameNotFoundException error) {
-            return "não definida";
-        } catch (RuntimeException error) {
-            return "consulta falhou (" + error.getClass().getSimpleName() + ")";
+            for (String tag : new String[]{"pano_h", "pano_l", "byd_apa", "apa"}) {
+                report.append("\n").append(tag).append(": ");
+                try {
+                    Object value = getId.invoke(null, tag);
+                    report.append(value instanceof Number ? value : "indisponível");
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                    report.append(failure(error));
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            report.append("\n").append(failure(error));
         }
     }
 
@@ -161,25 +147,4 @@ final class BydTelemetryProbe {
                 + (cause.getMessage() == null ? "" : ": " + cause.getMessage()) + ")";
     }
 
-    static final class BydPermissionContext extends ContextWrapper {
-        BydPermissionContext(Context base) { super(base); }
-        private static boolean isByd(String permission) {
-            return permission != null && permission.startsWith(ROOT);
-        }
-        @Override public void enforceCallingOrSelfPermission(String p, String m) {
-            if (!isByd(p)) super.enforceCallingOrSelfPermission(p, m);
-        }
-        @Override public void enforceCallingPermission(String p, String m) {
-            if (!isByd(p)) super.enforceCallingPermission(p, m);
-        }
-        @Override public void enforcePermission(String p, int pid, int uid, String m) {
-            if (!isByd(p)) super.enforcePermission(p, pid, uid, m);
-        }
-        @Override public int checkCallingOrSelfPermission(String p) {
-            return isByd(p) ? PackageManager.PERMISSION_GRANTED : super.checkCallingOrSelfPermission(p);
-        }
-        @Override public int checkSelfPermission(String p) {
-            return isByd(p) ? PackageManager.PERMISSION_GRANTED : super.checkSelfPermission(p);
-        }
-    }
 }
