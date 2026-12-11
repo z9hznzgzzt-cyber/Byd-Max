@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="DashText" parent="@android:style/Widget.Material.TextView">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textColor">@color/dash_muted</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+    <style name="DashTitle" parent="DashText">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/dash_text</item>
+        <item name="android:textSize">24sp</item>
+    </style>
+    <style name="DashButton" parent="@android:style/Widget.Material.Button">
+        <item name="android:background">@drawable/dash_button</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/dash_text</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingHorizontal">12dp</item>
+        <item name="android:paddingVertical">5dp</item>
+    </style>
+    <style name="DashTab" parent="DashButton">
+        <item name="android:background">@drawable/dash_tab</item>
+        <item name="android:textColor">@color/dash_tab_text</item>
+    </style>
+    <style name="DashCard">
+        <item name="android:paddingHorizontal">18dp</item>
+        <item name="android:paddingVertical">16dp</item>
+        <item name="android:background">@drawable/dash_card</item>
+    </style>
+    <style name="DashMetric">
+        <item name="android:paddingHorizontal">12dp</item>
+        <item name="android:paddingVertical">9dp</item>
+        <item name="android:background">@drawable/dash_metric</item>
+    </style>
+</resources>

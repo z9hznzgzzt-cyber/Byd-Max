@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="dash_background">#0C141B</color>
+    <color name="dash_surface">#16242E</color>
+    <color name="dash_button">#243641</color>
+    <color name="dash_border">#314754</color>
+    <color name="dash_text">#F3F7FA</color>
+    <color name="dash_muted">#AFC2CE</color>
+    <color name="dash_accent">#87E5DC</color>
+    <color name="dash_demo">#FFD28B</color>
+    <color name="dash_ripple">#30FFFFFF</color>
+</resources>

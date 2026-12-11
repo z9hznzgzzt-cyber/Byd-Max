@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    style="@style/DashCard"
+    android:orientation="vertical">
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        style="@style/DashText"
+        android:text="Velocidade"
+        android:fontFamily="sans-serif-medium"
+        android:textSize="15sp" />
+    <com.bydmax.app.SpeedGaugeView
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/dash_gauge_height"
+        android:id="@+id/speed_gauge"
+        android:importantForAccessibility="yes" />
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        style="@style/DashText"
+        android:id="@+id/gps_status"
+        android:gravity="center"
+        android:accessibilityLiveRegion="polite"
+        tools:text="Arraste para simular a velocidade" />
+    <SeekBar
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:id="@+id/demo_speed"
+        android:max="180"
+        android:progress="50"
+        android:minHeight="48dp"
+        android:layout_marginTop="5dp"
+        android:contentDescription="Velocidade simulada em quilômetros por hora"
+        android:visibility="gone"
+        android:progressTint="@color/dash_accent"
+        android:thumbTint="@color/dash_accent"
+        tools:visibility="visible" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp">
+        <Button
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            style="@style/DashButton"
+            android:id="@+id/toggle_demo"
+            android:text="Simular"
+            android:layout_weight="1"
+            android:layout_marginStart="0dp" />
+        <Button
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            style="@style/DashButton"
+            android:id="@+id/enable_gps"
+            android:text="Permitir GPS"
+            android:layout_weight="1"
+            android:layout_marginStart="9dp" />
+    </LinearLayout>
+</LinearLayout>

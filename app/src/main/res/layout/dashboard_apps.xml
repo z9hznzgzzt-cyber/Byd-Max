@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    style="@style/DashCard"
+    android:orientation="vertical"
+    android:id="@+id/page_apps">
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        style="@style/DashTitle"
+        android:text="Seus apps" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp">
+        <Button
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            style="@style/DashButton"
+            android:id="@+id/app_waze"
+            android:text="Waze\nTrânsito e navegação"
+            android:layout_weight="1"
+            android:gravity="start|center_vertical"
+            android:minHeight="78dp"
+            android:layout_marginStart="0dp"
+            android:paddingStart="16dp"
+            android:paddingVertical="10dp" />
+        <Button
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            style="@style/DashButton"
+            android:id="@+id/app_maps"
+            android:text="Google Maps\nMapas e destinos"
+            android:layout_weight="1"
+            android:gravity="start|center_vertical"
+            android:minHeight="78dp"
+            android:layout_marginStart="9dp"
+            android:paddingStart="16dp"
+            android:paddingVertical="10dp" />
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp">
+        <Button
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            style="@style/DashButton"
+            android:id="@+id/app_abrp"
+            android:text="ABRP\nRotas para elétricos"
+            android:layout_weight="1"
+            android:gravity="start|center_vertical"
+            android:minHeight="78dp"
+            android:layout_marginStart="0dp"
+            android:paddingStart="16dp"
+            android:paddingVertical="10dp" />
+        <Button
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            style="@style/DashButton"
+            android:id="@+id/app_spotify"
+            android:text="Spotify\nMúsica e podcasts"
+            android:layout_weight="1"
+            android:gravity="start|center_vertical"
+            android:minHeight="78dp"
+            android:layout_marginStart="9dp"
+            android:paddingStart="16dp"
+            android:paddingVertical="10dp" />
+    </LinearLayout>
+</LinearLayout>

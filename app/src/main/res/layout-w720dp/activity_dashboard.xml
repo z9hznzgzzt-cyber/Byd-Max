@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/dash_background"
+    tools:context=".MainActivity">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="32dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="10dp">
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            style="@style/DashTitle"
+            android:text="BYD Max"
+            android:layout_weight="1"
+            android:textSize="27sp" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            style="@style/DashText"
+            android:id="@+id/source_mode"
+            android:text="GPS"
+            android:background="@drawable/dash_chip"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="7dp"
+            tools:text="DEMONSTRAÇÃO" />
+        <Button
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            style="@style/DashTab"
+            android:text="Painel"
+            android:id="@+id/tab_panel"
+            android:layout_marginStart="8dp"
+            tools:selected="true" />
+        <Button
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            style="@style/DashTab"
+            android:text="Viagens"
+            android:id="@+id/tab_trips"
+            android:layout_marginStart="8dp" />
+        <Button
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            style="@style/DashTab"
+            android:text="Apps"
+            android:id="@+id/tab_apps"
+            android:layout_marginStart="8dp" />
+        <Button
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            style="@style/DashButton"
+            android:id="@+id/open_diagnostics"
+            android:text="Diagnóstico"
+            android:layout_marginStart="8dp"
+            android:contentDescription="Diagnóstico da central" />
+    </LinearLayout>
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="32dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="20dp">
+            <include
+                layout="@layout/dashboard_panel" />
+            <include
+                layout="@layout/dashboard_trips"
+                android:visibility="gone" />
+            <include
+                layout="@layout/dashboard_apps"
+                android:visibility="gone" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

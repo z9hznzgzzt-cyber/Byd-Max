@@ -38,13 +38,13 @@ public final class MainActivity extends Activity implements LocationListener {
     private static final String HISTORY = "resumo_gps";
     private static final int HISTORY_LIMIT = 30;
     private static final CatalogApp[] APPS = {
-        new CatalogApp("Waze", "Trânsito e navegação", "com.waze",
+        new CatalogApp("Waze", "com.waze",
                 "https://www.waze.com/live-map"),
-        new CatalogApp("Google Maps", "Mapas e destinos", "com.google.android.apps.maps",
+        new CatalogApp("Google Maps", "com.google.android.apps.maps",
                 "https://www.google.com/maps"),
-        new CatalogApp("ABRP", "Rotas para elétricos", "com.iat.abrp.abetterrouteplanner",
+        new CatalogApp("ABRP", "com.iat.abrp.abetterrouteplanner",
                 "https://abetterrouteplanner.com/"),
-        new CatalogApp("Spotify", "Música e podcasts", "com.spotify.music",
+        new CatalogApp("Spotify", "com.spotify.music",
                 "https://open.spotify.com/")
     };
 
@@ -75,8 +75,8 @@ public final class MainActivity extends Activity implements LocationListener {
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(DashboardView.BACKGROUND);
-        getWindow().setNavigationBarColor(DashboardView.BACKGROUND);
+        getWindow().setStatusBarColor(getColor(R.color.dash_background));
+        getWindow().setNavigationBarColor(getColor(R.color.dash_background));
         locationManager = getSystemService(LocationManager.class);
         dashboard = new DashboardView(this, this::showDisplays, this::toggleDemo,
                 this::enableGps, this::toggleRecording, this::previewEngine);
@@ -94,16 +94,12 @@ public final class MainActivity extends Activity implements LocationListener {
             }
         });
 
-        String[] names = new String[APPS.length];
-        String[] descriptions = new String[APPS.length];
-        Runnable[] actions = new Runnable[APPS.length];
+        int[] appButtons = {R.id.app_waze, R.id.app_maps, R.id.app_abrp, R.id.app_spotify};
         for (int index = 0; index < APPS.length; index++) {
             CatalogApp app = APPS[index];
-            names[index] = app.name;
-            descriptions[index] = app.description;
-            actions[index] = () -> openCatalogApp(app);
+            dashboard.root.findViewById(appButtons[index])
+                    .setOnClickListener(view -> openCatalogApp(app));
         }
-        dashboard.addApps(names, descriptions, actions);
         setContentView(dashboard.root);
 
         if (state != null) {
@@ -421,13 +417,11 @@ public final class MainActivity extends Activity implements LocationListener {
 
     private static final class CatalogApp {
         final String name;
-        final String description;
         final String packageName;
         final String webUrl;
 
-        CatalogApp(String name, String description, String packageName, String webUrl) {
+        CatalogApp(String name, String packageName, String webUrl) {
             this.name = name;
-            this.description = description;
             this.packageName = packageName;
             this.webUrl = webUrl;
         }

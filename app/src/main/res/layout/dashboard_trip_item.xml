@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:layout_marginTop="8dp"
+    android:paddingHorizontal="13dp"
+    android:paddingVertical="12dp"
+    android:background="@drawable/dash_tile">
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        style="@style/DashTitle"
+        android:textSize="16sp"
+        android:id="@+id/trip_name"
+        tools:text="Percurso urbano" />
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        style="@style/DashText"
+        android:id="@+id/trip_details"
+        android:layout_marginTop="3dp"
+        tools:text="18,4 km · 36 min · 2,6 kWh · 0,4 L" />
+</LinearLayout>
