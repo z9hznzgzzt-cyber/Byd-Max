@@ -9,5 +9,4 @@
     <string name="climate_unavailable">Ar indisponível</string>
     <string name="climate_cooler">Diminuir temperatura, indisponível</string>
     <string name="climate_warmer">Aumentar temperatura, indisponível</string>
-    <string name="close_waze_overlay">Fechar barra</string>
 </resources>

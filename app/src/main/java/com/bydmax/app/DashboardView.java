@@ -32,7 +32,6 @@ final class DashboardView {
     private final TextView tripStatus;
     private final LinearLayout trips;
     private int selectedTab;
-    private HomeAssistantTelemetry.Snapshot homeAssistant;
 
     DashboardView(MainActivity activity, Runnable diagnose, Runnable toggleDemo, Runnable gps,
                   Runnable toggleRecording, Runnable playSound, IntConsumer openApp) {
@@ -118,29 +117,13 @@ final class DashboardView {
                 : speed + " quilômetros por hora" + (demo ? ", simulação" : ", GPS"));
         gauge.setSpeed(speed);
 
-        boolean hasExternalReadings = homeAssistant != null && homeAssistant.hasReadings();
-        telemetrySubtitle.setText(demo ? "Dados simulados do veículo" : hasExternalReadings
-                ? "Home Assistant · última consulta" : "Dados do veículo indisponíveis");
+        telemetrySubtitle.setText(demo ? "Dados simulados do veículo" : "Dados do veículo indisponíveis");
         int rpm = speed == 0 ? 0 : 800 + speed * 19;
         String[] values = demo ? new String[]{"68%", "54%", "416 km", rpm + " rpm", "24 °C", "12,6 V"}
                 : new String[]{"—", "—", "—", "—", "—", "—"};
-        if (!demo && hasExternalReadings) {
-            values[0] = valueOrDash(homeAssistant.battery.value);
-            values[1] = valueOrDash(homeAssistant.fuel.value);
-            values[2] = valueOrDash(homeAssistant.range.value);
-        }
         for (int index = 0; index < readings.length; index++) {
             readings[index].setText(values[index]);
         }
-    }
-
-    void setHomeAssistantTelemetry(HomeAssistantTelemetry.Snapshot snapshot, int speed, boolean demo) {
-        homeAssistant = snapshot;
-        updateSpeed(speed, demo);
-    }
-
-    private static String valueOrDash(String value) {
-        return value == null ? "—" : value;
     }
 
     void showImmersiveControls(boolean immersive) {

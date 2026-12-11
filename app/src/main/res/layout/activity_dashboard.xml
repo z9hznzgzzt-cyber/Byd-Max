@@ -32,6 +32,13 @@
             android:paddingVertical="7dp"
             tools:text="DEMONSTRAÇÃO" />
         <Button
+            android:id="@+id/global_dock"
+            style="@style/DashButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Barra"
+            android:contentDescription="Barra global" />
+        <Button
             android:id="@+id/enter_immersive"
             style="@style/DashButton"
             android:layout_width="wrap_content"

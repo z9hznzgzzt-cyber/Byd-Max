@@ -20,9 +20,6 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Display;
-import android.view.Gravity;
-import android.view.View;
-import android.graphics.PixelFormat;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.SeekBar;
@@ -65,7 +62,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     private Button gpsButton;
     private Button recordingButton;
     private DashboardView dashboard;
-    private View wazeOverlay;
     private final EnginePreview engineSound = new EnginePreview();
     private int shownSpeed = -1;
     private boolean listening;
@@ -125,6 +121,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             }
         }
         setContentView(dashboard.root);
+        findViewById(R.id.global_dock).setOnClickListener(view -> configureDock());
         findViewById(R.id.enter_immersive).setOnClickListener(view -> setDashboardImmersive(true));
         findViewById(R.id.exit_immersive).setOnClickListener(view -> setDashboardImmersive(false));
         getOnBackPressedDispatcher().addCallback(this, exitImmersive);
@@ -179,7 +176,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     protected void onResume() {
         super.onResume();
-        removeWazeOverlay();
         resumed = true;
         if (demo) showDemo();
         else startGps();
@@ -192,12 +188,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         finishTrip();
         stopGps();
         super.onPause();
-    }
-
-    @Override
-    protected void onDestroy() {
-        removeWazeOverlay();
-        super.onDestroy();
     }
 
     private boolean hasLocation() {
@@ -434,20 +424,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     private void openCatalogApp(CatalogApp app) {
         Intent installed = getPackageManager().getLaunchIntentForPackage(app.packageName);
-        if (installed != null) {
-            if (app == APPS[0]) {
-                new AlertDialog.Builder(this)
-                        .setTitle("Abrir Waze")
-                        .setItems(new String[]{"Abrir Waze", "Testar com a barra BYD Max"},
-                                (dialog, option) -> {
-                                    if (option == 1) openWazeWithOverlay(installed);
-                                    else if (!open(installed)) showWazeMessage("Não foi possível abrir o Waze.");
-                                })
-                        .show();
-                return;
-            }
-            if (open(installed)) return;
-        }
+        if (installed != null && open(installed)) return;
 
         new AlertDialog.Builder(this)
                 .setTitle(app.name)
@@ -462,52 +439,31 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                 .show();
     }
 
-    private void openWazeWithOverlay(Intent waze) {
-        if (!Settings.canDrawOverlays(this)) {
-            new AlertDialog.Builder(this)
-                    .setTitle("Permissão para exibir a barra")
-                    .setMessage("Autorize o BYD Max a aparecer sobre outros apps. Depois, volte e toque novamente em Testar com a barra BYD Max.")
-                    .setNegativeButton("Cancelar", null)
-                    .setPositiveButton("Abrir ajustes", (dialog, which) -> {
+    private void configureDock() {
+        boolean active = DockOverlayService.active;
+        new AlertDialog.Builder(this)
+                .setTitle("Barra global")
+                .setMessage("A barra aparece sobre outros apps e pode cobrir controles. Feche-a pelo botão ×. Para usar Voltar, Início e Recentes, habilite BYD Max em Acessibilidade. Se o DiLink encerrar a barra, confira Disable background Apps.")
+                .setPositiveButton(active ? "Desligar" : "Ativar", (dialog, which) -> {
+                    Intent service = new Intent(this, DockOverlayService.class);
+                    if (active) {
+                        stopService(service);
+                    } else if (Settings.canDrawOverlays(this)) {
+                        startForegroundService(service);
+                    } else {
                         Intent settings = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                                 Uri.parse("package:" + getPackageName()));
-                        if (!open(settings) && !open(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))) {
-                            showWazeMessage("A central não disponibilizou os ajustes de sobreposição.");
-                        }
-                    }).show();
-            return;
-        }
-
-        removeWazeOverlay();
-        View bar = getLayoutInflater().inflate(R.layout.waze_overlay, null);
-        bar.findViewById(R.id.close_waze_overlay).setOnClickListener(view -> removeWazeOverlay());
-        WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
-        params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        try {
-            getWindowManager().addView(bar, params);
-            wazeOverlay = bar;
-        } catch (WindowManager.BadTokenException | SecurityException error) {
-            showWazeMessage("A central recusou a sobreposição.");
-            return;
-        }
-        if (!open(waze)) {
-            removeWazeOverlay();
-            showWazeMessage("Não foi possível abrir o Waze.");
-        }
-    }
-
-    private void removeWazeOverlay() {
-        if (wazeOverlay == null) return;
-        View bar = wazeOverlay;
-        wazeOverlay = null;
-        getWindowManager().removeViewImmediate(bar);
-    }
-
-    private void showWazeMessage(String message) {
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                        boolean opened = open(settings) || open(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION));
+                        Toast.makeText(this, opened ? "Autorize e volte para ativar a barra"
+                                : "Ajustes de sobreposição indisponíveis", Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNeutralButton("Acessibilidade", (dialog, which) -> {
+                    if (!open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))) {
+                        Toast.makeText(this, "Acessibilidade indisponível", Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("Cancelar", null).show();
     }
 
     private boolean open(Intent intent) {
@@ -548,8 +504,8 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         new AlertDialog.Builder(this).setTitle("Diagnóstico da central")
                 .setMessage(summary)
                 .setNeutralButton("Teste DiLink", (dialog, which) -> startBydTelemetryProbe())
-                .setPositiveButton("Home Assistant", (dialog, which) ->
-                        HomeAssistantDialog.show(this, this::readHomeAssistantTelemetry))
+                .setPositiveButton("Permissões", (dialog, which) ->
+                        open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))))
                 .setNegativeButton("Fechar", null).show();
     }
 
@@ -595,25 +551,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                 }
             });
         }, "byd-telemetry-probe").start();
-    }
-
-    private void readHomeAssistantTelemetry(HomeAssistantTelemetry.Request request) {
-        if (isFinishing() || isDestroyed() || telemetryProbeRunning) return;
-        telemetryProbeRunning = true;
-        AlertDialog progress = new AlertDialog.Builder(this)
-                .setTitle("Telemetria via Home Assistant")
-                .setMessage("Consultando os sensores…")
-                .setPositiveButton("Fechar", null)
-                .show();
-        new Thread(() -> {
-            HomeAssistantTelemetry.Snapshot result = HomeAssistantTelemetry.read(request);
-            runOnUiThread(() -> {
-                telemetryProbeRunning = false;
-                if (isFinishing() || isDestroyed()) return;
-                dashboard.setHomeAssistantTelemetry(result, shownSpeed, demo);
-                if (progress.isShowing()) progress.setMessage(result.describe());
-            });
-        }, "byd-home-assistant").start();
     }
 
     private static final class CatalogApp {
