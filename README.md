@@ -6,7 +6,7 @@ Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **
 
 Abra **Apps** para ver os componentes lançáveis que a central disponibiliza ao Android. O BYD Max não aparece na própria grade. Toque em um ícone para abrir o app. Com o veículo estacionado, mantenha o dedo sobre um ícone por cerca de 700 ms. Toque no ícone com × para fixar ou desafixar, ocultar, abrir informações ou solicitar a desinstalação. A confirmação é do Android. Apps de sistema, inclusive atualizados, não oferecem desinstalação. Para mudar a ordem, mantenha o ícone pressionado novamente e arraste até outro do mesmo grupo. Toque no ✓ verde para sair. Feche a dica com **Entendi** para dispensá-la permanentemente.
 
-Uma leitura real recente acima de zero encerra a edição e bloqueia as ações. Sem velocidade disponível, a edição continua acessível. A simulação não comanda esse bloqueio. Ocultar afeta só esta grade. Em **Configurações → Apps ocultos**, restaure um app ou todos. A preferência de favorito é preservada.
+Uma leitura real recente acima de zero encerra a edição e bloqueia as ações. Sem velocidade disponível, a edição continua acessível. A simulação não comanda esse bloqueio. Ocultar afeta só esta grade. Em **Configurações → Aplicativos**, restaure um app ou todos. A preferência de favorito é preservada.
 
 Os favoritos aparecem primeiro, marcados com uma estrela. Cada grupo começa em ordem alfabética e guarda a organização personalizada no aparelho.
 
@@ -19,7 +19,7 @@ Em paisagem, a pílula fica à esquerda. Em retrato, fica no topo. Entrar e sair
 - Ajuste a transparência da pílula separadamente da Barra global. O padrão é Suave e passa a Opaca no OLED se ainda não houver escolha explícita. A opção Vidro usa 50% de opacidade ou 60% em OLED.
 - Toque em Wi-Fi para abrir o painel ou as configurações do sistema. Bluetooth mostra dispositivos pareados quando autorizado. O estado dos perfis de áudio e viva-voz é geral. Para conectar um dispositivo ou desligar o Bluetooth, use **Gerenciar no sistema**. Alguns firmwares restringem essas telas.
 
-- No primeiro grupo, o relógio usa a hora da central. Selecione **Configurações → Personalização → Relógio** para alternar entre 24h e 12h AM/PM.
+- No primeiro grupo, o relógio usa a hora da central. Selecione **Configurações → Barra Lateral → Relógio** para alternar entre 24h e 12h AM/PM.
 - Com localização autorizada e internet, o app envia ao [Open-Meteo](https://open-meteo.com/en/docs) a latitude e a longitude arredondadas a duas casas decimais. Usa a última posição válida de até uma hora e consulta temperatura em °C e código meteorológico WMO. Não exige conta, chave ou GMS.
 - O app conserva localmente o último resultado, a hora e a posição da última tentativa para limitar as consultas a uma por 20 minutos, salvo deslocamento superior a 5 km. Sem conexão, os dados podem estar desatualizados. Sem cache, aparece um ícone neutro e --°.
 - No último grupo, os ícones indicam provedor GPS habilitado, rede Wi-Fi, Bluetooth ligado e rede celular. Somente indicadores ativos aparecem. No modo avião, o avião substitui a rede celular. Em demonstração, o Bluetooth aparece simulado fora do modo avião. A presença de rede não garante internet. O GPS habilitado não garante posição válida.
@@ -27,10 +27,10 @@ Em paisagem, a pílula fica à esquerda. Em retrato, fica no topo. Entrar e sair
 
 ## Personalizar o painel
 
-Abra **Configurações → Personalização**. Em paisagem ou com largura de pelo menos 720 dp, o menu e a seção aberta rolam separadamente sob os títulos. Em retrato estreito, use Voltar para retornar ao menu. Cada escolha é salva no dispositivo e aparece imediatamente. O mostrador de 72 km/h é apenas uma prévia. Toque em **Concluir** para fechar.
+Abra **Configurações → Tela e Tema**. Em paisagem ou com largura de pelo menos 720 dp, o menu e a seção aberta rolam separadamente sob os títulos. Em retrato estreito, use Voltar para retornar ao menu. Cada escolha é salva no dispositivo e aparece imediatamente. Em **Painel e Velocímetro**, o mostrador de 72 km/h é uma prévia. **Sistema** reúne Tela cheia, Diagnóstico e Sobre.
 
 - **Aparência** — Automático acompanha o modo dia/noite do Android no DiLink. Claro, Escuro e OLED são manuais. Para preto puro (#000000), use OLED com fundo sólido.
-- **Destaque** — Azul BYD, Ciano Elétrico, Âmbar Esportivo ou Esmeralda Eco.
+- **Destaque** — Azul BYD, Ciano Elétrico, Âmbar Esportivo, Esmeralda Eco, Vermelho Performance, Roxo Aurora, Grafite Prata ou Rosa Coral.
 - **Velocímetro** — Digital, Analógico ou Minimalista.
 - **Fundo** — Sólido, Oceano, Crepúsculo ou Imagem local. Escolha uma imagem pela galeria da central. Se não houver galeria compatível, o app abre o seletor local do Android. O app importa a foto uma vez e aplica uma camada de contraste. A cópia privada em filesDir/wallpaper.jpg tem até 1280 px no maior lado, em JPEG com qualidade 85. O original pode ser removido após a importação. Se a cópia estiver ausente ou inválida, o app avisa e aplica o fundo sólido. Ao atualizar da 0.5.2, escolha a foto novamente.
 
@@ -40,8 +40,10 @@ Para validar na central estacionada, alterne o modo dia/noite em Automático, gi
 
 1. Após instalar ou atualizar o APK, abra o BYD Max antes de reativar **BYD Max • Navegação** em Acessibilidade. Entre em **Configurações → Barra global → Acessibilidade** e depois volte a **Barra global → Ativar**.
 2. Com o serviço conectado, Voltar, Início e Recentes usam ações do Android e a janela de acessibilidade dispensa ADB. Sem ele, autorize a sobreposição comum. Essa alternativa não fornece navegação nem eventos de tela prioritária.
-3. Em **Personalização**, escolha Compacta ou Expandida e transparência Opaca, Suave ou Vidro. A compacta reduz as margens e esconde o atalho BYD Max. Em telas estreitas, navegação e mídia ficam em linhas separadas. Os botões de mídia dependem do player ativo. O indicador A/C mostra o código informado pela central ou um traço quando indisponível. Não há comandos de climatização.
-4. Toque em **Fechar** ou **Desligar** na notificação para encerrar a barra.
+3. Escolha Opaca, Suave ou Vidro em **Barra Global**. A faixa horizontal tem navegação, simulação do clima e mídia. Em telas estreitas, deslize horizontalmente. O botão de fechar fica fixo.
+4. Os ajustes de temperatura, ventilação, desembaçadores e circulação são apenas uma simulação local. Não indicam o estado real nem alteram o veículo. Toque fora para fechar as opções.
+5. Anterior, reprodução e próxima usam a sessão disponível ou as teclas de mídia do Android. Para permitir título, artista e capa, use **Gerenciar acesso à mídia** e escolha **BYD Max • Mídia**. A autorização de notificações dá acesso amplo no Android. O app consulta as sessões de mídia e não lê o conteúdo das notificações. Revogue o acesso na mesma tela. Repetir e Aleatório dependem das ações oferecidas pelo player.
+6. Toque no **×** ou em **Desligar** na notificação para encerrar a barra. A exibição da notificação depende das permissões do Android.
 
 A detecção de câmera e AVM é experimental. Usa somente pacote e classe dos eventos de janela, sem consultar o conteúdo da tela. Os nomes e os eventos variam com o firmware. Se a barra cobrir a câmera, desative-a. Verifique na central, com o carro estacionado, o botão Fechar nas duas orientações, a reconexão do serviço e a entrada e saída da tela AVM. Não presuma ocultação garantida.
 

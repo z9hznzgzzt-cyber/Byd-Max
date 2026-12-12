@@ -122,7 +122,6 @@ public class ThemeManagerTest {
 
     @Test public void restoreAlsoClearsPhoto() {
         theme.set(Background.IMAGE);
-        theme.set(DockSize.COMPACT);
         theme.set(Transparency.GLASS);
         theme.set(Mode.OLED);
         theme.set(Accent.AMBER);
@@ -133,7 +132,6 @@ public class ThemeManagerTest {
         assertEquals(Accent.CYAN, result.accent());
         assertEquals(Gauge.DIGITAL, result.gauge());
         assertEquals(Background.SOLID, result.background());
-        assertEquals(DockSize.EXPANDED, result.dockSize());
         assertEquals(Transparency.SOFT, result.transparency());
         assertTrue(result.image().isEmpty());
     }
@@ -168,14 +166,21 @@ public class ThemeManagerTest {
                 for (Mode mode : new Mode[]{Mode.DARK,Mode.OLED}) {
                     right.findViewWithTag(mode).performClick();
                     Palette p = theme.resolve(0);
-                    android.widget.Button menu = a.findViewById(R.id.personalize);
-                    assertEquals(p.ink,menu.getCurrentTextColor());
+                    View menu = a.findViewById(R.id.personalize);
+                    assertEquals(p.ink,((android.widget.TextView)menu.findViewById(R.id.category_title)).getCurrentTextColor());
                     assertEquals(p.accent,((android.graphics.drawable.GradientDrawable)
                             menu.getBackground()).getColor().getDefaultColor());
-                    View preview = right.findViewWithTag("gauge_preview");
-                    assertTrue(preview.getHeight() >= ThemeViews.dp(preview,90));
-                    for (Enum<?> tag : new Enum<?>[]{mode,theme.accent(),theme.gauge(),theme.background(),
-                            theme.clock(),theme.railOpacity(),theme.dockSize(),theme.transparency(),Mode.LIGHT}) {
+                    assertEquals(8,Accent.values().length);
+                    for (Accent color : Accent.values()) {
+                        android.widget.Button choice = right.findViewWithTag(color);
+                        assertNull(choice.getCompoundDrawables()[0]);
+                        assertEquals(4,((ViewGroup)choice.getParent()).getChildCount());
+                    }
+                    for (Enum<?> tag : new Enum<?>[]{mode,theme.accent(),theme.background(),Mode.LIGHT,
+                            theme.gauge(),theme.clock(),theme.railOpacity(),theme.transparency()}) {
+                        if (tag instanceof Gauge) a.findViewById(R.id.gauge_settings).performClick();
+                        if (tag instanceof Clock) a.findViewById(R.id.rail_settings).performClick();
+                        if (tag instanceof Transparency) a.findViewById(R.id.global_dock).performClick();
                         android.widget.Button b = right.findViewWithTag(tag);
                         boolean chosen = tag != Mode.LIGHT;
                         assertEquals(chosen,b.isSelected());
@@ -184,6 +189,7 @@ public class ThemeManagerTest {
                                 (android.graphics.drawable.GradientDrawable)b.getBackground();
                         assertEquals(chosen ? p.accent : p.button,bg.getColor().getDefaultColor());
                     }
+                    a.findViewById(R.id.personalize).performClick();
                 }
                 a.findViewById(R.id.hidden_apps).performClick();
                 assertTrue(left.isShown() && right.isShown());
@@ -215,6 +221,7 @@ public class ThemeManagerTest {
                 a.findViewById(R.id.tab_settings).performClick();
                 a.findViewById(R.id.personalize).performClick();
                 View decor = a.findViewById(R.id.settings_detail);
+                a.findViewById(R.id.gauge_settings).performClick();
                 decor.findViewWithTag(Gauge.MINIMAL).performClick();
                 assertEquals(Gauge.MINIMAL, theme.gauge());
             });
@@ -229,6 +236,7 @@ public class ThemeManagerTest {
                 a.findViewById(R.id.personalize).performClick();
                 ViewGroup decor = (ViewGroup)a.findViewById(R.id.settings_detail);
                 decor.findViewWithTag(Mode.OLED).performClick();
+                a.findViewById(R.id.gauge_settings).performClick();
                 decor.findViewWithTag(Gauge.ANALOG).performClick();
                 assertEquals(Color.BLACK, a.getWindow().getStatusBarColor());
             });
@@ -237,6 +245,8 @@ public class ThemeManagerTest {
                 assertTrue(a.findViewById(R.id.settings_detail).isShown());
                 View decor = a.findViewById(R.id.settings_detail);
                 assertTrue(decor.findViewWithTag(Gauge.ANALOG).isSelected());
+                assertTrue(decor.findViewWithTag("gauge_preview").getHeight() >= ThemeViews.dp(decor,90));
+                a.findViewById(R.id.personalize).performClick();
                 assertTrue(decor.findViewWithTag(Mode.OLED).isSelected());
             });
         }

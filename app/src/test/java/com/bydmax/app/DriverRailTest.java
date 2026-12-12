@@ -34,6 +34,27 @@ public class DriverRailTest {
         assertEquals(android.view.View.GONE,root.findViewById(R.id.status_airplane).getVisibility());
     }
 
+    @Test public void compactClock() {
+        Calendar time = Calendar.getInstance();
+        time.set(2026,0,1,12,59);
+        android.text.Spanned label = (android.text.Spanned)DriverRail.clockLabel(time.getTime(),ThemeManager.Clock.H12);
+        assertEquals("12:59 PM",label.toString());
+        android.text.style.RelativeSizeSpan span = label.getSpans(0,label.length(),android.text.style.RelativeSizeSpan.class)[0];
+        assertEquals(.68f,span.getSizeChange(),.001f);
+        assertEquals(6,label.getSpanStart(span));
+        assertEquals(8,label.getSpanEnd(span));
+        android.view.View root = android.view.LayoutInflater.from(app).inflate(R.layout.driver_rail,null);
+        android.widget.TextView clock = root.findViewById(R.id.rail_time);
+        clock.setText(label);
+        int exact = android.view.View.MeasureSpec.EXACTLY;
+        clock.measure(android.view.View.MeasureSpec.makeMeasureSpec(clock.getLayoutParams().width,exact),
+                android.view.View.MeasureSpec.makeMeasureSpec(clock.getLayoutParams().height,exact));
+        clock.layout(0,0,clock.getMeasuredWidth(),clock.getMeasuredHeight());
+        assertEquals(1,clock.getLineCount());
+        assertEquals(label.length(),clock.getLayout().getLineEnd(0));
+        assertTrue(clock.getLayout().getLineWidth(0) <= clock.getWidth());
+    }
+
     @Test public void midnightNoonAndPreferences() {
         ThemeManager theme = new ThemeManager(app);
         theme.reset();

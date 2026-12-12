@@ -29,13 +29,11 @@ public final class ThemeManager {
 
     public enum Clock { H24, H12 }
     Clock clock() { return read(Clock.H24); }
-    public enum DockSize { COMPACT, EXPANDED }
     public enum Transparency { OPAQUE, SOFT, GLASS }
-    DockSize dockSize() { return read(DockSize.EXPANDED); }
     Transparency transparency() { return read(Transparency.SOFT); }
 
     public enum Mode { AUTO, LIGHT, DARK, OLED }
-    public enum Accent { BLUE, CYAN, AMBER, GREEN }
+    public enum Accent { BLUE, CYAN, AMBER, GREEN, RED, PURPLE, GRAPHITE, CORAL }
     public enum Background { SOLID, OCEAN, DUSK, IMAGE }
     public enum Gauge { DIGITAL, ANALOG, MINIMAL }
     public final SharedPreferences prefs;
@@ -97,8 +95,10 @@ public final class ThemeManager {
     public static final class Palette {
         public final boolean light;
         public final int base, surface, button, border, text, muted, accent, demo, ink;
-        private static final int[] DAY = {0xff1354ae, 0xff00656d, 0xff894000, 0xff006347};
-        private static final int[] NIGHT = {0xff83baff, 0xff87e5dc, 0xffffbf62, 0xff60e5ad};
+        private static final int[] DAY = {0xff1354ae, 0xff00656d, 0xff894000, 0xff006347,
+                0xffad1c31, 0xff6336a4, 0xff465263, 0xffa12a58};
+        private static final int[] NIGHT = {0xff83baff, 0xff87e5dc, 0xffffbf62, 0xff60e5ad,
+                0xffff8989, 0xffc9a4ff, 0xffc5cfde, 0xffff99b9};
 
         Palette(Mode mode, Accent choice) {
             light = mode == Mode.LIGHT;

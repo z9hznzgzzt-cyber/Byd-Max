@@ -57,9 +57,11 @@ final class DashboardView {
         if (view.getId() == R.id.driver_rail || view.getId() == R.id.launcher_grid) return;
         if (view instanceof androidx.compose.ui.platform.ComposeView) return;
         if (view instanceof Button) {
-            if (view.getId() == R.id.personalize || view.getId() == R.id.hidden_apps ||
-                    view.getId() == R.id.enter_immersive) ThemeViews.choice((Button)view, palette);
-            else ThemeViews.button((Button)view, palette, false);
+            if (view instanceof android.widget.Switch) {
+                ((TextView)view).setTextColor(palette.text);
+                ((android.widget.Switch)view).setThumbTintList(new android.content.res.ColorStateList(
+                        new int[][]{{android.R.attr.state_checked},{}},new int[]{palette.accent,palette.muted}));
+            } else ThemeViews.button((Button)view, palette, false);
         } else if (view instanceof TextView) {
             TextView label = (TextView)view;
             boolean subtle = secondary.computeIfAbsent(label,
@@ -203,10 +205,9 @@ final class DashboardView {
     }
 
     void showImmersiveControls(boolean immersive) {
-        Button toggle = root.findViewById(R.id.enter_immersive);
-        toggle.setText(immersive ? "Sair da tela cheia" : "Ativar tela cheia");
+        android.widget.Switch toggle = root.findViewById(R.id.enter_immersive);
+        toggle.setChecked(immersive);
         toggle.setSelected(immersive);
-        if (palette != null) ThemeViews.choice(toggle,palette);
     }
 
     void selectTab(int index) {

@@ -78,6 +78,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     private final Runnable telemetryTick = new Runnable() {
         @Override public void run() {
             refreshGauge();
+            if (detail == 5 && customization != null) customization.refreshDock();
             boolean recording = TelemetryService.recording;
             String label = recording ? "Encerrar trecho" : "Registrar trecho GPS";
             if (!label.contentEquals(recordingButton.getText())) {
@@ -140,6 +141,37 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     }
 
     private int detail;
+    private static final int[] SECTIONS = {0, R.id.personalize, R.id.hidden_apps, R.id.gauge_settings,
+            R.id.rail_settings, R.id.global_dock, R.id.about, R.id.open_diagnostics};
+    private static final String[] TITLES = {"", "Tela e Tema", "Aplicativos", "Painel e Velocímetro",
+            "Barra Lateral", "Barra Global", "Sobre", "Diagnóstico"};
+    private static final String[] HINTS = {"", "Aparência, cor e fundo", "Apps ocultos", "Prévia e estilo",
+            "Relógio e transparência", "Navegação, clima e mídia", "BYD Max", "Teste DiLink"};
+    private static final int[] ICONS = {0,R.drawable.dock_theme,R.drawable.rail_apps,R.drawable.rail_panel,
+            R.drawable.dock_rail,R.drawable.dock_bar,R.drawable.dock_info,R.drawable.rail_settings};
+
+    private void paintCategories(ThemeManager.Palette p) {
+        for (int i=1; i<SECTIONS.length; i++) {
+            View row = findViewById(SECTIONS[i]);
+            boolean selected = i == detail;
+            row.setSelected(selected);
+            row.setBackground(ThemeViews.shape(row,selected ? p.accent : 0,0,12));
+            android.widget.ImageView icon = row.findViewById(R.id.category_icon);
+            icon.setImageResource(ICONS[i]);
+            icon.setColorFilter(selected ? p.ink : p.accent);
+            TextView title = row.findViewById(R.id.category_title);
+            title.setText(TITLES[i]);
+            title.setTextColor(selected ? p.ink : p.text);
+            TextView hint = row.findViewById(R.id.category_hint);
+            hint.setText(HINTS[i]);
+            hint.setTextColor(selected ? p.ink : p.muted);
+            TextView arrow = row.findViewById(R.id.category_arrow);
+            arrow.setTextColor(selected ? p.ink : p.muted);
+            if (i == 6) { arrow.setText("0.5.6"); arrow.setTextSize(12); }
+            row.findViewById(R.id.category_line).setBackgroundColor((p.text & 0xffffff) | 0x20000000);
+        }
+    }
+
     private long gpsMovingUntil;
     private final OnBackPressedCallback backDetail = new OnBackPressedCallback(false) {
         @Override public void handleOnBackPressed() { settingsHome(); }
@@ -167,15 +199,14 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         params.setMarginStart(split ? ThemeViews.dp(dashboard.root,12) : 0);
         findViewById(R.id.settings_detail).setLayoutParams(params);
         findViewById(R.id.settings_back).setVisibility(split ? View.GONE : View.VISIBLE);
-        findViewById(R.id.personalize).setSelected(page == 1);
-        findViewById(R.id.hidden_apps).setSelected(page == 2);
-        ((TextView)findViewById(R.id.detail_title)).setText(page == 2 ? "Apps ocultos" : "Personalização");
+        ((TextView)findViewById(R.id.detail_title)).setText(TITLES[page]);
         findViewById(R.id.detail_scroll).scrollTo(0,0);
         LinearLayout body = findViewById(R.id.settings_body);
         dashboard.launcher.hiddenPage(null);
         body.removeAllViews();
-        if (page == 1) {
-            if (customization == null) customization = new Personalization(this, theme);
+        customization = null;
+        if (page == 1 || page >= 3) {
+            customization = new Personalization(this, theme, page);
             body.addView(customization.sheet);
         }
         if (page == 2) dashboard.launcher.hiddenPage(body);
@@ -217,6 +248,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         }
         dashboard.root.setBackground(theme.backdrop(p, wallpaper));
         dashboard.applyTheme(p, theme.gauge());
+        paintCategories(p);
         if (resumed) dashboard.rail.refreshStatus();
         getWindow().setStatusBarColor(p.base);
         getWindow().setNavigationBarColor(p.base);
@@ -262,13 +294,14 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             return insets;
         });
         setContentView(content);
-        findViewById(R.id.personalize).setOnClickListener(v -> showDetail(1));
-        findViewById(R.id.hidden_apps).setOnClickListener(v -> showDetail(2));
+        for (int i=1; i<=6; i++) {
+            int section = i;
+            findViewById(SECTIONS[i]).setOnClickListener(v -> showDetail(section));
+        }
         findViewById(R.id.settings_back).setOnClickListener(v -> settingsHome());
         QuickSettings quick = new QuickSettings(this, theme);
         findViewById(R.id.status_wifi).setOnClickListener(v -> quick.wifi());
         findViewById(R.id.status_bluetooth).setOnClickListener(v -> quick.bluetooth());
-        findViewById(R.id.global_dock).setOnClickListener(view -> configureDock());
         findViewById(R.id.enter_immersive).setOnClickListener(view -> setDashboardImmersive(!immersive));
         getOnBackPressedDispatcher().addCallback(this, exitImmersive);
         getOnBackPressedDispatcher().addCallback(this, backDetail);
@@ -544,7 +577,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                 names.toArray(new String[0]), details.toArray(new String[0]));
     }
 
-    private void configureDock() {
+    void configureDock() {
         boolean active = DockOverlayService.active;
         String message = "Após atualizar o APK, abra o BYD Max antes de reativar BYD Max • Navegação em Acessibilidade. "
                 + "Com o serviço conectado, use Voltar, Início e Recentes sem ADB. Sem ele, autorize a sobreposição. "
@@ -558,6 +591,10 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                     if (active) {
                         stopService(service);
                     } else if (DockAccessibilityService.current() != null || Settings.canDrawOverlays(this)) {
+                        if (Build.VERSION.SDK_INT >= 33 &&
+                                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 47);
+                        }
                         startForegroundService(service);
                     } else {
                         Intent settings = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,

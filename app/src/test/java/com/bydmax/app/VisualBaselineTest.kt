@@ -109,7 +109,20 @@ class VisualBaselineTest {
                 it.findViewById<View>(R.id.tab_settings).performClick()
             }
             ShadowLooper.idleMainLooper()
-            scenario.onActivity { captureRootView(it,screenshotDir,"056-configuracoes") }
+            scenario.onActivity { activity ->
+                captureRootView(activity,screenshotDir,"056-configuracoes")
+                val bar = activity.layoutInflater.inflate(R.layout.global_dock,null) as android.widget.LinearLayout
+                DockOverlayService.styleBar(bar,theme,activity.resources.configuration)
+                val climate = DockClimate()
+                climate.attach(bar,null,0,theme.resolve(0))
+                bar.measure(View.MeasureSpec.makeMeasureSpec(root.width,View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+                bar.layout(0,0,root.width,bar.measuredHeight)
+                val bitmap = Bitmap.createBitmap(root.width,bar.height,Bitmap.Config.ARGB_8888)
+                bar.draw(Canvas(bitmap))
+                saveScreenshot(bitmap,screenshotDir,"056-barra")
+                climate.detach()
+            }
         }
         theme.reset()
     }

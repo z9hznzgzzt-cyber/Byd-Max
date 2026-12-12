@@ -97,8 +97,17 @@ final class DriverRail {
         }));
     }
 
+    static CharSequence clockLabel(Date now, ThemeManager.Clock mode) {
+        String time = clock(now,mode);
+        if (mode == ThemeManager.Clock.H24) return time;
+        android.text.SpannableString label = new android.text.SpannableString(time);
+        label.setSpan(new android.text.style.RelativeSizeSpan(.68f), time.length()-2, time.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return label;
+    }
+
     private void display() {
-        ((TextView)root.findViewById(R.id.rail_time)).setText(clock(new Date(),theme.clock()));
+        ((TextView)root.findViewById(R.id.rail_time)).setText(clockLabel(new Date(),theme.clock()));
         ((TextView)root.findViewById(R.id.rail_temp)).setText(weather.degrees());
         ((ImageView)root.findViewById(R.id.rail_sky)).setImageResource(weather.icon());
     }
