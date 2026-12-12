@@ -30,6 +30,81 @@ class DashboardAppsHostFunctionalTest {
     @Before fun setup() { LauncherFixtures.setup() }
     @After fun reset() { DashboardFeatureFlags.reset() }
 
+    private fun choosePin() {
+        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        assertTrue(dialog.isShowing)
+        val list = dialog.listView
+        list.performItemClick(list.adapter.getView(0,null,list),0,0)
+    }
+
+    @Test fun hiddenSurvivesRestoreWithFavorite() {
+        val rows = listOf(DashboardAppItem("a/A","A"), DashboardAppItem("b/B","B"))
+        val catalog = LauncherCatalog(app)
+        catalog.toggle("b/B")
+        catalog.hide("b/B",true)
+        assertEquals("a/A", LauncherCatalog(app).ordered(rows).single().id)
+        assertTrue(LauncherCatalog(app).ordered(rows,true).single().pinned)
+        catalog.hide("b/B",false)
+        assertEquals("b/B",catalog.ordered(rows).first().id)
+        catalog.hide("b/B",true)
+        catalog.hide("a/A",true)
+        catalog.restoreAll()
+        assertEquals(2,catalog.ordered(rows).size)
+    }
+
+    @Test fun hiddenPageAndBack() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { a ->
+                a.findViewById<View>(R.id.tab_settings).performClick()
+                a.findViewById<View>(R.id.hidden_apps).performClick()
+            }
+            scenario.recreate()
+            scenario.onActivity { a ->
+                assertTrue(a.findViewById<View>(R.id.settings_detail).isShown)
+                a.onBackPressedDispatcher.onBackPressed()
+                assertTrue(a.findViewById<View>(R.id.settings_home).isShown)
+            }
+        }
+    }
+
+    @Test fun onlyRecentPositiveReadingsBlockEditing() {
+        fun speed(value: Double?, age: Long = 0) = MainActivity.confirmedMotion(
+            VehicleSnapshot(10000-age,value,null,null,null,null,null,null,null,null,null,null),10000)
+        assertFalse(speed(null))
+        assertFalse(speed(0.0))
+        assertFalse(speed(Double.NaN))
+        assertFalse(speed(20.0,5000))
+        assertFalse(speed(20.0,-1))
+        assertTrue(speed(0.01))
+    }
+
+    @Test fun hideUsingMenuAndRestoreInSettings() {
+        val key = LauncherFixtures.id(1)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var root: View
+            scenario.onActivity {
+                root = it.window.decorView
+                it.findViewById<View>(R.id.tab_apps).performClick()
+            }
+            LauncherFixtures.await { root.findViewWithTag<View>(key) != null }
+            scenario.onActivity { a ->
+                root.findViewWithTag<View>(key).performLongClick()
+                root.findViewWithTag<View>(key).performClick()
+                val list = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().listView
+                assertEquals("Ocultar",list.adapter.getItem(1))
+                list.performItemClick(list.adapter.getView(1,null,list),1,1)
+                assertNull(root.findViewWithTag<View>(key))
+                a.findViewById<View>(R.id.tab_settings).performClick()
+                a.findViewById<View>(R.id.hidden_apps).performClick()
+                val body = a.findViewById<android.widget.LinearLayout>(R.id.settings_body)
+                val restore = body.getChildAt(2) as TextView
+                assertTrue(restore.text.contains("Câmera"))
+                restore.performClick()
+                assertNotNull(root.findViewWithTag<View>(key))
+            }
+        }
+    }
+
     @Test fun orderFilterAndPersistentPins() {
         val catalog = LauncherCatalog(app)
         val rows = listOf(DashboardAppItem("z/Z","Zulu"), DashboardAppItem("a/A","Água"),
@@ -73,7 +148,11 @@ class DashboardAppsHostFunctionalTest {
             }
             val key = LauncherFixtures.id(3)
             LauncherFixtures.await { root.findViewWithTag<View>(key) != null }
-            scenario.onActivity { root.findViewWithTag<View>(key).performLongClick() }
+            scenario.onActivity {
+                root.findViewWithTag<View>(key).performLongClick()
+                root.findViewWithTag<View>(key).performClick()
+                choosePin()
+            }
             scenario.recreate()
             scenario.onActivity { a ->
                 root = a.window.decorView
@@ -83,6 +162,8 @@ class DashboardAppsHostFunctionalTest {
             val tile = root.findViewWithTag<TextView>(key)
             assertEquals("★ Navegação",tile.text.toString())
             tile.performLongClick()
+            root.findViewWithTag<View>(key).performClick()
+            choosePin()
             assertEquals("Navegação",root.findViewWithTag<TextView>(key).text.toString())
         }
     }
@@ -97,6 +178,8 @@ class DashboardAppsHostFunctionalTest {
             }
             waitForTile()
             compose.onNodeWithTag(key).performSemanticsAction(SemanticsActions.OnLongClick)
+            compose.onNodeWithTag(key).performClick()
+            scenario.onActivity { choosePin() }
             compose.onNodeWithTag(key).assertTextEquals("★ Música")
             scenario.recreate()
             waitForTile()

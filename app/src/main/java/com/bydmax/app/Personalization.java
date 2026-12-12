@@ -1,20 +1,17 @@
 package com.bydmax.app;
 
-import android.app.Dialog;
 import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
 import android.view.Gravity;
-import android.view.Window;
 import android.widget.*;
 import java.util.ArrayList;
 import static android.view.ViewGroup.LayoutParams.*;
 import static com.bydmax.app.ThemeManager.*;
 
 final class Personalization {
-    final Dialog dialog;
     private final MainActivity activity;
     private final ThemeManager manager;
-    private final LinearLayout sheet, options;
+    final LinearLayout sheet;
+    private final LinearLayout options;
     private final SpeedGaugeView sample;
     private final TextView title, caption;
     private final ArrayList<TextView> labels = new ArrayList<>();
@@ -23,8 +20,6 @@ final class Personalization {
     Personalization(MainActivity owner, ThemeManager theme) {
         activity = owner;
         manager = theme;
-        dialog = new Dialog(owner);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         sheet = column();
         sheet.setPadding(dp(18), dp(12), dp(18), dp(16));
         title = label("Personalização", 23);
@@ -37,29 +32,25 @@ final class Personalization {
         sample.setContentDescription("Prévia do velocímetro a 72 km/h");
         int height = owner.getResources().getConfiguration().screenHeightDp;
         sheet.addView(sample, MATCH_PARENT, dp(Math.min(170, Math.max(90, height/5))));
-        ScrollView scroll = new ScrollView(owner);
         options = column();
         options.setPadding(0,0,0,dp(12));
-        scroll.addView(options);
-        sheet.addView(scroll, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
+        sheet.addView(options, MATCH_PARENT, WRAP_CONTENT);
+
         group("Aparência", Mode.values(), new String[]{"Automático (sistema)", "Claro", "Escuro", "OLED"}, 2);
         group("Destaque", Accent.values(), new String[]{"Azul BYD","Ciano Elétrico","Âmbar Esportivo","Esmeralda Eco"}, 2);
         group("Velocímetro", Gauge.values(), new String[]{"Digital","Analógico","Minimalista"}, 3);
         group("Fundo", Background.values(), new String[]{"Sólido","Oceano","Crepúsculo","Imagem local…"}, 2);
         group("Relógio", Clock.values(), new String[]{"24h", "12h AM/PM"}, 2);
+        group("Transparência da pílula", RailOpacity.values(), new String[]{"Opaca","Suave","Vidro"}, 3);
         group("Barra global", DockSize.values(), new String[]{"Compacta","Expandida"}, 2);
         group("Transparência da barra", Transparency.values(), new String[]{"Opaca","Suave","Vidro"}, 3);
         LinearLayout footer = new LinearLayout(owner);
         sheet.addView(footer, MATCH_PARENT, WRAP_CONTENT);
-        action(footer, "Restaurar padrão", () -> { owner.resetTheme(); });
-        action(footer, "Concluir", dialog::dismiss).setSelected(true);
-        dialog.setContentView(sheet);
-        Window window = dialog.getWindow();
-        window.setBackgroundDrawable(new ColorDrawable(0));
-        window.setGravity(Gravity.END);
-        window.setDimAmount(.22f);
-        dialog.setOnShowListener(d -> window.setLayout(Math.min(dp(480),
-                owner.getResources().getDisplayMetrics().widthPixels), MATCH_PARENT));
+        action(footer, "Restaurar padrão", () -> new android.app.AlertDialog.Builder(owner)
+                .setMessage("Restaurar a aparência padrão e remover o papel de parede?")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Restaurar", (d,w) -> owner.resetTheme()).show());
+        action(footer, "Concluir", owner::settingsHome).setSelected(true);
     }
 
     private int dp(int n) { return ThemeViews.dp(sheet, n); }
@@ -130,7 +121,7 @@ final class Personalization {
             Object value = b.getTag();
             if (value != null) b.setSelected(value == manager.mode() || value == manager.gauge()
                     || value == manager.accent() || value == manager.background()
-                    || value == manager.clock() || value == manager.dockSize() || value == manager.transparency());
+                    || value == manager.railOpacity() || value == manager.clock() || value == manager.dockSize() || value == manager.transparency());
             ThemeViews.button(b, p, false);
             if (value instanceof Accent) {
                 int color = p.color((Accent)value);

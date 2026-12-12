@@ -6,7 +6,8 @@ data class DashboardAppItem(
     val id: String,
     val label: String,
     val icon: Bitmap? = null,
-    val pinned: Boolean = false
+    val pinned: Boolean = false,
+    val system: Boolean = true
 )
 
 data class DashboardAppsUiState(
@@ -19,6 +20,6 @@ data class DashboardAppsUiState(
         error -> "Não foi possível consultar os aplicativos. Toque para tentar novamente."
         loading -> "Carregando aplicativos…"
         items.isEmpty() -> "Nenhum aplicativo disponível. Toque para atualizar."
-        else -> "Mantenha pressionado para fixar ou desafixar."
+        else -> "Mantenha um app pressionado para editar."
     }
 }

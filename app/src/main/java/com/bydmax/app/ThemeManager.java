@@ -19,6 +19,13 @@ import java.nio.file.StandardCopyOption;
 import java.io.InputStream;
 
 public final class ThemeManager {
+    public enum RailOpacity { OPAQUE, SOFT, GLASS }
+    RailOpacity railOpacity() { return read(mode() == Mode.OLED ? RailOpacity.OPAQUE : RailOpacity.SOFT); }
+    int railAlpha() {
+        int alpha = railOpacity() == RailOpacity.OPAQUE ? 255 : railOpacity() == RailOpacity.SOFT ? 214 : 184;
+        return mode() == Mode.OLED ? Math.max(225, alpha) : alpha;
+    }
+
     public enum Clock { H24, H12 }
     Clock clock() { return read(Clock.H24); }
     public enum DockSize { COMPACT, EXPANDED }

@@ -51,6 +51,13 @@ public final class DashboardImmersiveTest {
                     assertTrue(axis(rail.findViewById(id),landscape) < axis(rail.findViewById(tabs[0]),landscape));
                 for (int id : new int[]{R.id.status_gps,R.id.status_wifi,R.id.status_bluetooth,R.id.status_cell})
                     assertTrue(axis(rail.findViewById(id),landscape) > axis(rail.findViewById(tabs[3]),landscape));
+                View wifi = rail.findViewById(R.id.status_wifi);
+                View bluetooth = rail.findViewById(R.id.status_bluetooth);
+                assertTrue(axis(wifi,landscape) < axis(bluetooth,landscape));
+                assertEquals(axis(wifi,!landscape),axis(bluetooth,!landscape));
+                assertEquals(ThemeViews.dp(rail,48),wifi.getWidth());
+                assertEquals(ThemeViews.dp(rail,48),bluetooth.getHeight());
+                assertTrue(wifi.hasOnClickListeners() && bluetooth.hasOnClickListeners());
                 for (int i=0; i<tabs.length; i++) {
                     if (i > 0) assertTrue(axis(rail.findViewById(tabs[i]),landscape)
                             > axis(rail.findViewById(tabs[i-1]),landscape));

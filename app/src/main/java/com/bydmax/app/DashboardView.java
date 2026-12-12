@@ -207,10 +207,16 @@ final class DashboardView {
     void selectTab(int index) {
         if (index < 0 || index >= tabs.length) index = 0;
         root.findViewById(R.id.page_scroll).scrollTo(0,0);
+        if (selectedTab == 3 && index != 3) ((MainActivity)context).leavingSettings();
+        if (index != 2) launcher.finishEditing();
         selectedTab = index;
         for (int item = 0; item < tabs.length; item++) {
             boolean selected = item == index;
             pages[item].setVisibility(selected ? View.VISIBLE : View.GONE);
+            if (selected && !tabs[item].isSelected() && tabs[item].isLaidOut()) {
+                tabs[item].setAlpha(.8f);
+                tabs[item].animate().alpha(1f).setDuration(180).start();
+            }
             tabs[item].setSelected(selected);
 
         }

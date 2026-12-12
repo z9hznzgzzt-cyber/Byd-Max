@@ -14,7 +14,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
-import org.robolectric.shadows.ShadowDialog;
 import static com.bydmax.app.ThemeManager.*;
 import static org.junit.Assert.*;
 
@@ -153,6 +152,20 @@ public class ThemeManagerTest {
         }
     }
 
+    @Test public void railIndependentFromGlobal() {
+        theme.reset();
+        assertEquals(214, theme.railAlpha());
+        theme.set(Transparency.OPAQUE);
+        theme.set(RailOpacity.GLASS);
+        assertEquals(184, theme.railAlpha());
+        assertEquals(Transparency.OPAQUE, theme.transparency());
+        theme.set(Mode.OLED);
+        assertEquals(225, theme.railAlpha());
+        theme.reset();
+        theme.set(Mode.OLED);
+        assertEquals(255, theme.railAlpha());
+    }
+
     @Test @Config(qualifiers="w360dp-h800dp-port")
     public void narrowLayoutOpensPersonalization() {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
@@ -161,7 +174,7 @@ public class ThemeManagerTest {
                 assertTrue(info.getRight() <= ((View)info.getParent()).getWidth());
                 a.findViewById(R.id.tab_settings).performClick();
                 a.findViewById(R.id.personalize).performClick();
-                View decor = ShadowDialog.getLatestDialog().getWindow().getDecorView();
+                View decor = a.findViewById(R.id.settings_detail);
                 decor.findViewWithTag(Gauge.MINIMAL).performClick();
                 assertEquals(Gauge.MINIMAL, theme.gauge());
             });
@@ -174,15 +187,15 @@ public class ThemeManagerTest {
             scenario.onActivity(a -> {
                 a.findViewById(R.id.tab_settings).performClick();
                 a.findViewById(R.id.personalize).performClick();
-                ViewGroup decor = (ViewGroup)ShadowDialog.getLatestDialog().getWindow().getDecorView();
+                ViewGroup decor = (ViewGroup)a.findViewById(R.id.settings_detail);
                 decor.findViewWithTag(Mode.OLED).performClick();
                 decor.findViewWithTag(Gauge.ANALOG).performClick();
                 assertEquals(Color.BLACK, a.getWindow().getStatusBarColor());
             });
             scenario.recreate();
             scenario.onActivity(a -> {
-                assertTrue(ShadowDialog.getLatestDialog().isShowing());
-                View decor = ShadowDialog.getLatestDialog().getWindow().getDecorView();
+                assertTrue(a.findViewById(R.id.settings_detail).isShown());
+                View decor = a.findViewById(R.id.settings_detail);
                 assertTrue(decor.findViewWithTag(Gauge.ANALOG).isSelected());
                 assertTrue(decor.findViewWithTag(Mode.OLED).isSelected());
             });

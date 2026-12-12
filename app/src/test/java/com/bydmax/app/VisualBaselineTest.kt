@@ -61,6 +61,21 @@ class VisualBaselineTest {
 
     @After fun tearDown() { DashboardFeatureFlags.reset() }
 
+    @Test @Config(qualifiers="w960dp-h540dp-land-xhdpi")
+    fun songLandscape() = song("paisagem")
+
+    @Test @Config(qualifiers="w540dp-h960dp-port-xhdpi")
+    fun songPortrait() = song("retrato")
+
+    private fun song(orientation: String) {
+        val theme = ThemeManager(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        for (mode in listOf(ThemeManager.Mode.LIGHT, ThemeManager.Mode.DARK, ThemeManager.Mode.OLED)) {
+            theme.set(mode)
+            checkApps(false, "056-$orientation-$mode")
+        }
+        theme.reset()
+    }
+
     @Test fun phone() = checkApps(false, "portrait")
     @Test fun phoneCompose() = checkApps(true, "portrait")
     @Test @Config(qualifiers="w800dp-h480dp-land-xhdpi")

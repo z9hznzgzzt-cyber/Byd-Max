@@ -1,11 +1,19 @@
 # Histórico do BYD Max
 
+## 0.5.6 • Personalização e launcher • código 17
+
+- Pílula adaptativa com transparência independente, conectividade alinhada e atalhos de Wi-Fi e Bluetooth.
+- Personalização e Apps ocultos dentro de Configurações, com retorno e restauração após rotação.
+- Ícones de 76 dp e edição por toque longo. Fixar, desafixar, ocultar, consultar informações e solicitar desinstalação pelo Android. Sem arrastar.
+- Edição disponível com velocidade desconhecida. Leitura positiva recente interrompe a edição. Ações do sistema dependem da DiLink.
+- Mantidos SQLite v2, preferências e bloqueio de comandos físicos. Mapa e energia previstos para 0.5.7 e HOME para 0.5.8.
+
 ## 0.5.5 • Navegação adaptativa e Apps • código 16
 
 - Pílula à esquerda em paisagem e no topo em retrato, inclusive na central larga em modo imersivo.
 - Aba Apps com grade responsiva, nomes e ícones carregados em segundo plano, abertura direta e atualização após mudanças de pacotes.
 - Toque longo para fixar ou desafixar. Favoritos locais primeiro, com ordenação alfabética em cada grupo.
-- Sem mudanças no SQLite v2 ou comandos físicos. Energy Center, mapa de trajetos e SQLite v3 ficam para a 0.5.6.
+- Sem mudanças no SQLite v2 ou comandos físicos. Energy Center, mapa de trajetos e SQLite v3 foram adiados para a 0.5.7.
 
 ## 0.5.4 • Barra lateral e Configurações • código 15
 

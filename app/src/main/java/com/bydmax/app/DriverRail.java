@@ -44,6 +44,15 @@ final class DriverRail {
         app = root.getContext().getApplicationContext();
         locations = app.getSystemService(LocationManager.class);
         weather = new Weather(app);
+        boolean vertical = root instanceof android.widget.ScrollView;
+        View row = ((android.view.ViewGroup) root).getChildAt(0);
+        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
+            int length = vertical ? b-t : r-l;
+            int fixed = ThemeViews.dp(root, vertical ? 400 : 410);
+            int pad = Math.max(0, Math.min((length-fixed)/2, ThemeViews.dp(root, vertical ? 30 : 28)));
+            if (vertical) row.setPadding(0,pad,0,pad);
+            else row.setPadding(pad,0,pad,0);
+        });
     }
 
     static String clock(Date now, ThemeManager.Clock clock) {
@@ -52,13 +61,14 @@ final class DriverRail {
 
     void apply(ThemeManager.Palette p) {
         palette = p;
-        root.setBackground(ThemeViews.shape(root,p.surface,p.border,38));
+        int fill = (p.surface & 0xffffff) | (theme.railAlpha() << 24);
+        root.setBackground(ThemeViews.shape(root,fill,(p.border & 0xffffff) | 0x66000000,32));
         int[][] states = {{android.R.attr.state_selected},{}};
         for (int id : new int[]{R.id.tab_panel,R.id.tab_trips,R.id.tab_apps,R.id.tab_settings}) {
             ImageButton button = root.findViewById(id);
             StateListDrawable faces = new StateListDrawable();
-            faces.addState(states[0],ThemeViews.shape(button,p.accent,0,24));
-            faces.addState(states[1],ThemeViews.shape(button,0,0,24));
+            faces.addState(states[0],ThemeViews.shape(button,p.accent,0,16));
+            faces.addState(states[1],ThemeViews.shape(button,0,0,16));
             button.setBackground(new android.graphics.drawable.RippleDrawable(
                     ColorStateList.valueOf(p.light ? 0x22000000 : 0x33ffffff),faces,null));
             button.setImageTintList(new ColorStateList(states,new int[]{p.ink,p.muted}));

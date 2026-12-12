@@ -1,6 +1,6 @@
 # BYD Max • Guia de desenvolvimento
 
-Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. Base da 0.5.5 em [0.5.4 · 87771dd](https://github.com/z9hznzgzzt-cyber/Byd-Max/tree/87771dd). Verifique a versão em `app/build.gradle` antes de começar.
+Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. Base da 0.5.6 em [0.5.5 · 03bc26d](https://github.com/z9hznzgzzt-cyber/Byd-Max/tree/03bc26d108fd1571383d6b25e945629217ea80d8). Verifique a versão em `app/build.gradle` antes de começar.
 
 ## Como trabalhar
 
@@ -31,10 +31,13 @@ A R3 confirmou recusas por assinatura em SPEED_GET e STATISTIC_GET. Consulte a m
 3. **0.5.3 · Barra global e imagem local (code 14)**. Importar uma vez em background via EXTRA_LOCAL_ONLY, RGB_565, máximo 1280 px e JPEG 85 privado. Reutilizar a foto entre retorno e rotação. Conferir os limites do shader e o fallback sólido. Manter uma janela global com proprietário único, acessibilidade prioritária e alternativa autorizada. Preservar Fechar ≥ 48 dp, navegação, mídia, A/C somente leitura, paleta, transparência e modos compacto/expandido. Abrir BYD Max antes de reativar BYD Max • Navegação após atualizar. Validar rotação, reconexão, Waze, Spotify, CarPlay e Android Auto. Ajustar DockVisibility.priority com evidências locais antes de considerar a ocultação da câmera validada.
 4. **0.5.4 · Barra lateral e Configurações (code 15)**. Preservar a pílula de 76 dp e os três grupos nas duas orientações e em modo imersivo. Configurações concentra personalização, relógio, tela cheia, barra global e diagnóstico. Usar a galeria via ACTION_PICK e somente na ausência dela ACTION_OPEN_DOCUMENT. O clima usa localização válida, Open-Meteo, cache e limite de 20 min ou mais de 5 km. Conectividade somente leitura. Manter SQLite v2. Reservar os atalhos físicos para a entrega futura de Controles, sem ações ou permissões de escrita.
 5. **0.5.5 · Navegação adaptativa e Apps (code 16)**. Pílula vertical à esquerda em paisagem e horizontal no topo em retrato. Manter três grupos, IDs, alvos de 48 dp e posição no modo imersivo. Testar ambas as orientações acima e abaixo de 720 dp. Consultar MAIN/LAUNCHER, nomes e ícones fora da thread principal. Excluir o próprio pacote, ordenar por favoritos e nome, persistir favoritos por componente e reagir a mudanças de pacote. Preservar SQLite v2 e ausência de comandos físicos.
-6. **0.5.6 · Energy Center e SQLite v3**. Consumo, custos, recargas e trajeto no mapa, sem Google Play Services.
+6. **0.5.6 · Personalização e launcher (code 17)**. Mantenha transparência da pílula independente da Barra global. Teste subpáginas, rotação, Wi-Fi e Bluetooth com permissões restritas. Preserve favoritos e ocultos por componente. Edição após 700 ms sem arrastar. Bloqueie edição e ações apenas com velocidade real positiva recente. Não altere SafetyGate. Desinstalação pelo sistema, excluindo apps de sistema e atualizados. Preserve SQLite v2.
+7. **0.5.7 · Energy Center e SQLite v3**. Consumo, custos, recargas e trajeto no mapa, sem Google Play Services.
    - Só nesta versão, migrar o SQLite para incluir `trip_points(trip_id, recorded_at, lat, lng, speed_kmh)`, com referência a trips e índice por viagem e horário. Criar a viagem antes do primeiro ponto e remover os pontos ao descartar ou excluir a viagem.
    - Gravação local desligada por padrão. Após consentimento, o TelemetryService salva o primeiro ponto GPS válido e os seguintes a cada ~5 s ou ~20 m, o que ocorrer primeiro. Não duplicar amostras. Permitir desativar imediatamente e apagar coordenadas por viagem ou em lote sem perder os resumos.
-   - Abrir a viagem no histórico para desenhar os pontos em ordem temporal sobre OpenStreetMap via MapLibre ou osmdroid, com atribuição e provedor compatível. Sem internet, desenhar o traçado vetorial em Canvas. Não enviar o histórico ao provedor. Testar também viagens antigas sem pontos, GPS interrompido e exclusão dos dados.
+   - Abrir a viagem no histórico para desenhar os pontos em ordem temporal sobre OpenStreetMap via MapLibre Native, com atribuição e provedor compatível. Sem internet, desenhar o traçado vetorial em Canvas. Não enviar o histórico ao provedor. Testar também viagens antigas sem pontos, GPS interrompido e exclusão dos dados.
+
+8. **0.5.8 · HOME opcional**. Usar activity-alias desativado por padrão, escolha e reversão pelo Android. Preservar o launcher original, câmera de ré e telas prioritárias da central.
 
 Na entrega futura de Controles, validar cada operação isoladamente com controlador simulado, autorização explícita e SafetyGate antes de habilitar qualquer escrita.
 

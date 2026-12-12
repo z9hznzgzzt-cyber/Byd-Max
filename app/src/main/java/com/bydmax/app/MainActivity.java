@@ -27,6 +27,9 @@ import android.provider.Settings;
 import android.view.Display;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -136,10 +139,45 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         Toast.makeText(this, "Seletor de imagens indisponível.", Toast.LENGTH_LONG).show();
     }
 
-    private void showCustomization() {
-        if (customization == null) customization = new Personalization(this, theme);
-        customization.render(theme.resolve(getResources().getConfiguration().uiMode), photos.current());
-        customization.dialog.show();
+    private int detail, homeScroll;
+    private long gpsMovingUntil;
+    private final OnBackPressedCallback backDetail = new OnBackPressedCallback(false) {
+        @Override public void handleOnBackPressed() { settingsHome(); }
+    };
+
+    void settingsHome() { showDetail(0); }
+
+    private void showDetail(int page) {
+        ScrollView scroll = findViewById(R.id.page_scroll);
+        if (detail == 0 && page != 0) homeScroll = scroll.getScrollY();
+        detail = page;
+        backDetail.setEnabled(page != 0);
+        findViewById(R.id.settings_home).setVisibility(page == 0 ? View.VISIBLE : View.GONE);
+        findViewById(R.id.settings_detail).setVisibility(page == 0 ? View.GONE : View.VISIBLE);
+        LinearLayout body = findViewById(R.id.settings_body);
+        dashboard.launcher.hiddenPage(null);
+        body.removeAllViews();
+        if (page == 1) {
+            if (customization == null) customization = new Personalization(this, theme);
+            body.addView(customization.sheet);
+        }
+        if (page == 2) dashboard.launcher.hiddenPage(body);
+        paintTheme();
+        scroll.post(() -> {
+            if (detail == page && dashboard.selectedTab() == 3) scroll.scrollTo(0,page == 0 ? homeScroll : 0);
+        });
+    }
+
+    void leavingSettings() { if (detail != 0) settingsHome(); }
+
+    public boolean moving() {
+        long now = SystemClock.elapsedRealtime();
+        return now < gpsMovingUntil || confirmedMotion(latestVehicle, now);
+    }
+
+    static boolean confirmedMotion(VehicleSnapshot v, long now) {
+        return v != null && now >= v.capturedAt && now - v.capturedAt < SAMPLE_MAX_AGE_MS
+                && v.speed != null && Double.isFinite(v.speed) && v.speed > 0;
     }
 
     void cancelWallpaper() { photos.cancel(); }
@@ -210,16 +248,27 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             return insets;
         });
         setContentView(content);
-        findViewById(R.id.personalize).setOnClickListener(v -> showCustomization());
+        findViewById(R.id.personalize).setOnClickListener(v -> showDetail(1));
+        findViewById(R.id.hidden_apps).setOnClickListener(v -> showDetail(2));
+        findViewById(R.id.settings_back).setOnClickListener(v -> settingsHome());
+        QuickSettings quick = new QuickSettings(this, theme);
+        findViewById(R.id.status_wifi).setOnClickListener(v -> quick.wifi());
+        findViewById(R.id.status_bluetooth).setOnClickListener(v -> quick.bluetooth());
         findViewById(R.id.global_dock).setOnClickListener(view -> configureDock());
         findViewById(R.id.enter_immersive).setOnClickListener(view -> setDashboardImmersive(!immersive));
         getOnBackPressedDispatcher().addCallback(this, exitImmersive);
+        getOnBackPressedDispatcher().addCallback(this, backDetail);
 
         if (state != null) {
             demo = state.getBoolean("demo");
             demoSpeed.setProgress(state.getInt("demoSpeed", 50));
             dashboard.selectTab(state.getInt("tab"));
-            if (state.getBoolean("personalization")) showCustomization();
+            if (state.getInt("detail") != 0) {
+                showDetail(state.getInt("detail"));
+                homeScroll = state.getInt("homeScroll");
+            }
+            ScrollView scroll = findViewById(R.id.page_scroll);
+            scroll.post(() -> scroll.scrollTo(0,state.getInt("scroll")));
             if (state.getBoolean("immersive")) setDashboardImmersive(true);
         }
         updateTrips();
@@ -227,7 +276,9 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     @Override
     protected void onSaveInstanceState(Bundle state) {
-        state.putBoolean("personalization", customization != null && customization.dialog.isShowing());
+        state.putInt("detail", detail);
+        state.putInt("homeScroll", homeScroll);
+        state.putInt("scroll", findViewById(R.id.page_scroll).getScrollY());
         state.putBoolean("demo", demo);
         state.putInt("demoSpeed", demoSpeed.getProgress());
         state.putInt("tab", dashboard.selectedTab());
@@ -261,6 +312,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     }
 
     private void refreshGauge() {
+        if (moving()) dashboard.launcher.finishEditing();
         dashboard.updateLiveSpeed(shownSpeed, demo ? mockRepository.read() : latestVehicle, demo);
     }
 
@@ -313,6 +365,10 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == QuickSettings.CONNECT) {
+            new QuickSettings(this, theme).showBluetooth();
+            return;
+        }
         if (code == BYD_TELEMETRY_PERMISSION) {
             readBydTelemetry();
             return;
@@ -377,6 +433,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         float metersPerSecond = location.getSpeed();
         if (ageMs < 0 || ageMs >= SAMPLE_MAX_AGE_MS || !Float.isFinite(metersPerSecond)
                 || metersPerSecond < 0) return;
+        gpsMovingUntil = metersPerSecond > 0 ? SystemClock.elapsedRealtime() + SAMPLE_MAX_AGE_MS - ageMs : 0;
         shownSpeed = Math.round(metersPerSecond * 3.6f);
         status.setText("Velocidade por GPS");
         refreshGauge();
@@ -432,7 +489,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     protected void onDestroy() {
         dashboard.launcher.close();
         photos.changed = null;
-        if (customization != null) customization.dialog.dismiss();
         telemetryExecutor.shutdownNow();
         super.onDestroy();
     }

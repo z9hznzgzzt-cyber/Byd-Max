@@ -14,8 +14,8 @@ object DashboardAppsComposeHost {
         setContent {
             DashboardTheme {
                 val state = launcher.state
-                DashboardAppsCard(state, onAppClick = { launcher.launch(state.items[it]) },
-                    onPin = { launcher.toggle(state.items[it]) }, retry = launcher::reload)
+                DashboardAppsCard(state, onAppClick = { launcher.click(state.items[it]) },
+                    editing = launcher.editing, done = launcher::finishEditing, onEdit = launcher::edit, retry = launcher::reload)
             }
         }
     }
