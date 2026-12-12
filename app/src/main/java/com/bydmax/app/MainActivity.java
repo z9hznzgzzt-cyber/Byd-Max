@@ -42,7 +42,6 @@ import java.util.Date;
 import java.util.Locale;
 import java.text.SimpleDateFormat;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 
 public final class MainActivity extends ComponentActivity implements LocationListener {
@@ -577,6 +576,30 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     }
 
     private void startBydTelemetryProbe() {
+        java.util.ArrayList<String> missing = new java.util.ArrayList<>();
+        for (String domain : new String[]{"SPEED", "STATISTIC"}) {
+            for (String suffix : new String[]{"_COMMON", "_GET"}) {
+                String name = "android.permission.BYDAUTO_" + domain + suffix;
+                try {
+                    PermissionInfo info = getPackageManager().getPermissionInfo(name, 0);
+                    if ((info.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE)
+                            == PermissionInfo.PROTECTION_DANGEROUS
+                            && checkSelfPermission(name) != PackageManager.PERMISSION_GRANTED) {
+                        missing.add(name);
+                    }
+                } catch (PackageManager.NameNotFoundException | RuntimeException unavailable) {
+                    // Continue o diagnóstico com as permissões existentes.
+                }
+            }
+        }
+        if (!missing.isEmpty()) {
+            try {
+                requestPermissions(missing.toArray(new String[0]), BYD_TELEMETRY_PERMISSION);
+                return;
+            } catch (SecurityException denied) {
+                // A central pode restringir a solicitação mesmo em permissões de execução.
+            }
+        }
         readBydTelemetry();
     }
 
@@ -621,20 +644,26 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     }
 
     private void saveDiagnostic(String report) {
-        File documents = getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS);
-        if (documents == null || (!documents.exists() && !documents.mkdirs())) {
-            Toast.makeText(this, "Pasta Documents indisponível", Toast.LENGTH_LONG).show();
-            return;
-        }
-        String time = new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date());
-        File output = new File(documents, "bydmax-diagnostico-" + time + ".txt");
-        try (FileOutputStream stream = new FileOutputStream(output)) {
-            stream.write(report.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            Toast.makeText(this, output.getAbsolutePath(), Toast.LENGTH_LONG).show();
-        } catch (IOException error) {
-            Toast.makeText(this, "Falha ao salvar " + error.getClass().getSimpleName(),
-                    Toast.LENGTH_LONG).show();
-        }
+        new Thread(() -> {
+            String message;
+            try {
+                String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(new Date());
+                File output = DiagnosticFile.save(getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS),
+                        stamp, report);
+                message = "Arquivo verificado na central · " + output.length() + " bytes\n\n"
+                        + output.getAbsolutePath() + "\n\nConfira se a cópia no USB tem o mesmo tamanho.";
+            } catch (IOException | RuntimeException error) {
+                message = "Não foi possível confirmar a gravação. Use Copiar relatório.\n"
+                        + error.getClass().getSimpleName() + " · " + error.getMessage();
+            }
+            String result = message;
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    new AlertDialog.Builder(this).setTitle("Diagnóstico DiLink · R3")
+                            .setMessage(result).setPositiveButton("OK", null).show();
+                }
+            });
+        }, "byd-save-diagnostic").start();
     }
 
     private static final class CatalogApp {

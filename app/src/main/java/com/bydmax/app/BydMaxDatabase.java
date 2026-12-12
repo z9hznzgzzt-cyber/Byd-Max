@@ -13,7 +13,7 @@ final class BydMaxDatabase extends SQLiteOpenHelper {
     private final Context context;
 
     BydMaxDatabase(Context context) {
-        super(context, "bydmax.db", null, 1);
+        super(context, "bydmax.db", null, 2);
         this.context = context.getApplicationContext();
     }
 
@@ -22,17 +22,34 @@ final class BydMaxDatabase extends SQLiteOpenHelper {
                 + "ended_at INTEGER NOT NULL, duration_s INTEGER NOT NULL, distance_m REAL NOT NULL, "
                 + "top_speed_kmh INTEGER NOT NULL, pending INTEGER NOT NULL DEFAULT 0)");
         db.execSQL("CREATE TABLE legacy_import (done INTEGER NOT NULL)");
+        addTripMetrics(db);
+    }
+
+    private static void addTripMetrics(SQLiteDatabase db) {
+        for (String field : new String[]{"start_soc", "end_soc", "start_fuel", "end_fuel", "odometer_delta"}) {
+            db.execSQL("ALTER TABLE trips ADD COLUMN " + field + " REAL");
+        }
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int from, int to) {
-        throw new IllegalStateException("Migração SQLite ausente");
+        if (from != 1 || to != 2) throw new IllegalStateException("Migração SQLite ausente");
+        addTripMetrics(db);
     }
 
     void checkpoint(long id, long started, long duration, double meters, int top, boolean pending) {
         ContentValues row = values(started, duration, meters, top);
-        row.put("id", id);
         row.put("pending", pending ? 1 : 0);
-        getWritableDatabase().replaceOrThrow("trips", null, row);
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            if (db.update("trips", row, "id = ?", new String[]{Long.toString(id)}) == 0) {
+                row.put("id", id);
+                db.insertOrThrow("trips", null, row);
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
 
     void discard(long id) {

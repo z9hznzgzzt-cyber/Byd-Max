@@ -43,6 +43,40 @@ public class BydMaxDatabaseTest {
         }
     }
 
+    @Test public void migrationAndCheckpointsPreserveTripMetrics() {
+        Context context = ApplicationProvider.getApplicationContext();
+        context.deleteDatabase("bydmax.db");
+        try (android.database.sqlite.SQLiteDatabase old = context.openOrCreateDatabase("bydmax.db", 0, null)) {
+            old.execSQL("CREATE TABLE trips (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, "
+                    + "ended_at INTEGER NOT NULL, duration_s INTEGER NOT NULL, distance_m REAL NOT NULL, "
+                    + "top_speed_kmh INTEGER NOT NULL, pending INTEGER NOT NULL DEFAULT 0)");
+            old.execSQL("CREATE TABLE legacy_import (done INTEGER NOT NULL)");
+            old.execSQL("INSERT INTO legacy_import VALUES (1)");
+            old.execSQL("INSERT INTO trips VALUES (7,100,5100,5,20,22,1)");
+            old.setVersion(1);
+        }
+        try (BydMaxDatabase database = new BydMaxDatabase(context)) {
+            android.database.sqlite.SQLiteDatabase db = database.getWritableDatabase();
+            assertEquals(2, db.getVersion());
+            try (Cursor row = db.rawQuery("SELECT pending,start_soc,end_soc,start_fuel,end_fuel,"
+                    + "odometer_delta FROM trips WHERE id=7", null)) {
+                assertTrue(row.moveToFirst());
+                assertEquals(1, row.getInt(0));
+                for (int i = 1; i <= 5; i++) assertTrue(row.isNull(i));
+            }
+            db.execSQL("UPDATE trips SET start_soc=85, end_fuel=31 WHERE id=7");
+            database.checkpoint(7, 100, 6, 30, 25, true);
+            database.checkpoint(7, 100, 8, 40, 28, false);
+            try (Cursor row = db.rawQuery("SELECT start_soc,end_fuel,duration_s FROM trips "
+                    + "WHERE pending=0 AND id=7 AND (SELECT done FROM legacy_import)=1", null)) {
+                assertTrue(row.moveToFirst());
+                assertEquals(85, row.getInt(0));
+                assertEquals(31, row.getInt(1));
+                assertEquals(8, row.getInt(2));
+            }
+        }
+    }
+
     private static int count(BydMaxDatabase database) {
         try (Cursor rows = database.history()) {
             return rows.getCount();

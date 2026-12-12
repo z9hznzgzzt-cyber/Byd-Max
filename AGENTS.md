@@ -1,82 +1,49 @@
-# AGENTS.md — Guia de Arquitetura e Desenvolvimento do BYD Max (DiLink 3.0)
+# BYD Max • Guia de desenvolvimento
 
-Este documento consolida o contexto técnico do repositório **Byd-Max**, as decisões de produto e arquitetura para a central **BYD DiLink 3.0**, a solução para telemetria nativa da BYD e as tarefas imediatas para o Codex.
+Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. Base de referência [0.5.0 · 25d41f5](https://github.com/z9hznzgzzt-cyber/Byd-Max/tree/25d41f5). Verifique a versão em `app/build.gradle` antes de começar.
 
-## 1. Estado Atual do Projeto (`v0.4.0` — commit `b69d871`)
+## Como trabalhar
 
-- **Repositório:** `https://github.com/z9hznzgzzt-cyber/Byd-Max`
-- **Veículo-alvo principal:** BYD Song Pro 2025 (central **DiLink 3.0**, Android 10).
-- **Configuração Gradle (`app/build.gradle`):** `namespace 'com.bydmax.app'`, `minSdk 26`, `targetSdk 33`, `compileSdk 35`, Jetpack Compose sob *feature flag* (`DashboardFeatureFlags.kt`) + layouts XML responsivos (`layout/` e `layout-w720dp/`).
-- **O que já existe na `v0.4.0`:**
-  - `MainActivity.java` (estendendo `ComponentActivity`): modo imersivo, velocímetro via `LocationManager`, modo demonstração, histórico local em `SharedPreferences`, catálogo de apps, diagnóstico com `manager.getDisplays()` e botão copiar relatório.
-  - `BydTelemetryProbe.java`: sondagem inicial em thread separada com desembrulhamento de exceções (atualmente testando apenas `BYDAutoStatisticDevice`).
-  - `dashboard_dock.xml`, `dashboard_dock_navigation.xml` e `dashboard_climate_placeholder.xml`: base visual de dock já iniciada.
-  - **Itens a remover/refatorar na `v0.4.1`:** `HomeAssistantTelemetry.java`, `HomeAssistantDialog.java` (não serão usados) e o fluxo específico `openWazeWithOverlay()` / `waze_overlay.xml` (deve virar uma barra global de sistema, não acoplada ao Waze).
+- Use uma branch por atualização. Preserve a assinatura e o APK estável. Nunca apague o histórico para corrigir uma atualização.
+- Mantenha apenas três documentos de projeto. Este guia reúne regras e roadmap. README explica uso, build e compatibilidade. CHANGELOG registra entregas e limitações por versão.
+- Crie pacotes, tabelas e dependências somente quando a funcionalidade entrar. Preserve interfaces existentes e injete Context nos adaptadores BYD. Use implementações simuladas nos testes.
+- Mantenha minSdk 26, targetSdk 33 e compileSdk 35. Sem GMS ou Home Assistant. Use LocationManager, SQLiteOpenHelper e integrações independentes. Respeite licenças e permissões da central.
+- Suporte XML e Compose, layout e layout-w720dp, ambas as orientações e uso básico offline. Serviços de viagens e barra devem rodar em primeiro plano enquanto ativos. Evite consultas repetidas, trabalho pesado na UI e consumo em repouso.
 
-## 2. Regras Obrigatórias para o Ambiente BYD DiLink
+## Leitura e autorização
 
-1. **Zero dependência de GMS:** o DiLink roda AOSP modificado sem Google Play Services. Não adicionar FusedLocationProvider, Google Maps SDK via Play Services ou FCM. Usar `LocationManager`, SQLite (`SQLiteOpenHelper` ou Room) e APIs abertas.
-2. **Telemetria 100% nativa da BYD (sem Home Assistant):** remover qualquer integração com Home Assistant. A leitura de dados do carro deve usar diretamente a HAL `android.hardware.bydauto.*` (e, se necessário no DiLink 3, *Content Providers* / SQLite locais do próprio veículo).
-3. **Manter `minSdk <= 26` e `targetSdk <= 33`:** garante compatibilidade com DiLink 3.0 (Android 10) e centrais próximas.
-4. **Tela rotativa motorizada e múltiplas resoluções:** nunca travar orientação em retrato; manter layouts responsivos para paisagem/retrato (de 1280×800 até 1920×1200) e preservar estado em mudanças de configuração.
-5. **Sobrevivência em segundo plano:** o DiLink encerra apps em background de forma agressiva. Qualquer coleta contínua (GPS, telemetria, dock global, automação, Valet, voz, sentinela) deve rodar em `ForegroundService` (com `RECEIVE_BOOT_COMPLETED`) e orientar o usuário a desativar a restrição em *Disable background Apps* nas configurações da central.
-6. **Segurança veicular obrigatória (`SafetyGate`):** todo comando de **escrita** no veículo (climatização, vidros, travas, luzes, modos) deve passar por um `SafetyGate` central que valida velocidade (`BYDAutoSpeedDevice`) e marcha/estado estacionado antes de executar.
-7. **Propriedade intelectual:** implementar todas as integrações de forma independente usando apenas APIs públicas do Android, a HAL `android.hardware.bydauto.*` do próprio veículo e referências open-source. Não copiar código, ativos ou protocolos de apps comerciais proprietários.
+- VehicleCapabilities distingue desconhecido, detectado, experimental, indisponível e validado por operação, modelo e firmware. Separe leitura e escrita. Registre evidência no README e revalide ao mudar a central. Classe encontrada ou permissão declarada não comprova operação.
+- Isole falhas por sinal. Preserve origem, unidade, validade e instante monotônico da coleta. Mostre indisponível para dado ausente. Identifique estimativas. Não deduza P de um código numérico sem validar o mapeamento.
+- Toda escrita passa pelo VehicleCommandController e pelo SafetyGate imediatamente antes da execução. Negue por padrão. Exija operação permitida, suporte validado, origem real e dados recentes, coerentes e finitos. Negue falhas, tempo futuro, expiração ou marcha desconhecida. Cada operação precisa de política explícita.
+- Vidros, bancos, porta-malas e travas exigem velocidade exatamente zero e P. Aplique a mesma restrição a novos comandos até revisão específica. Simular nunca acessa escrita física. Sem ações automáticas ao iniciar, repetição cega, alterações em ADAS/colisão ou tentativa de forçar luzes bloqueadas pela MCU.
+- Mostre o motivo da recusa. Confirme o resultado por leitura quando disponível. Diferencie envio, confirmação e estado incerto. Recursos experimentais começam desligados.
 
-## 3. Barra de Navegação Global (Dock Persistente)
+### Diagnóstico 0.5.1 no Song Pro 2025
 
-A barra inferior do **BYD Max** substitui/sobrepõe a barra nativa do sistema de forma **global**, aparecendo sobre **qualquer** aplicativo de terceiros (Waze, Google Maps, Spotify, etc.) **sem precisar cadastrar ou interceptar cada app individualmente**.
+No diagnóstico R3 de 11/12/2026, foram detectados `BYDAutoEngineDevice` (métodos `getEngineSpeed`, `getEnginePower`, `getOilLevel` e `getEngineVoiceSimulatorState`), `BYDAutoTyreDevice`, `BYDAutoLightDevice` e `BYDAutoAudioDevice`. Classificar como detectados até confirmar valores, unidades e permissões. A busca por `android.hardware.BmmCameraInfo` retornou `ClassNotFoundException` nessa instalação. Não inferir ausência de câmeras físicas. Reavaliar a integração antes da 0.8.
 
-- **Como implementar corretamente:**
-  - Criar um **`ForegroundService` (`DockOverlayService`)** que anexa a view da barra ao `WindowManager` usando o contexto do serviço (`TYPE_APPLICATION_OVERLAY`, `FLAG_NOT_FOCUSABLE`, `FLAG_LAYOUT_IN_SCREEN`, largura `MATCH_PARENT`, altura fixa ~`56dp`–`72dp`, `Gravity.BOTTOM`).
-  - **Não** vincular o overlay à `MainActivity` (se a Activity for encerrada em background pelo DiLink, a barra não pode sumir).
-  - Para os botões **Voltar**, **Home** e **Recentes** da barra funcionarem dentro de apps de terceiros, criar um `AccessibilityService` mínimo (`DockAccessibilityService`) disparando `performGlobalAction(GLOBAL_ACTION_BACK / GLOBAL_ACTION_HOME / GLOBAL_ACTION_RECENTS)`.
-  - **Componentes planejados na barra:** Voltar, Home, Ajustes, temperatura motorista (`< T° >`), A/C ON/OFF, desembaçadores dianteiro/traseiro, ventilação (`< N >`), recirculação, mini-player de mídia, temperatura passageiro (`< T° >`) e botão de gaveta de apps.
-  - **Exceções automáticas (futuro):** em vez de listar apps onde mostrar, ocultar a barra automaticamente apenas quando a câmera 360° ou a marcha ré estiverem ativas (via `BYDAutoGearboxDevice` / `BYDAutoPanoramaDevice`).
+A R3 confirmou recusas por assinatura em SPEED_GET e STATISTIC_GET. Consulte a matriz do README. **R4 proposta, antes da 0.5.2** — auditar a origem dos dados da 0.4.2, comparar GPS, simulação e leituras autorizadas, testar cada sinal separadamente e distinguir na tela origem, restrição, ausência e expiração. Preservar GPS e a verificação dos arquivos da R3. Não simular concessão de permissões.
 
-## 4. Telemetria Nativa no DiLink 3.0 (Causa da Recusa e Solução)
+## Entregas e critérios de aceite
 
-Quando a leitura de `android.hardware.bydauto.*` falha com `SecurityException` ou retorna `-1` / `null` no DiLink 3.0:
+1. **0.5.1 · Fundação (code 12)**. SQLite v2 em instalações novas e migração v1, com start_soc, end_soc, start_fuel, end_fuel e odometer_delta anuláveis em trips. Atualize por id e insira apenas se ausente na mesma transação. Preserve legacy_import, viagens pendentes e campos não enviados. Teste migração, checkpoints repetidos e recuperação. Introduza SafetyGate e VehicleCapabilities sem escrita real. Diagnostique pneus, motor, luzes, áudio e metadados 360° somente em leitura, sem duplicar o relatório de permissões.
+2. **0.5.2 · Personalização**. Tema automático pelo sistema, claro, escuro e OLED, quatro cores, gradientes e imagem local. Persistir preferências e testar rotação, contraste e restauração no painel e velocímetro.
+3. **0.5.3 · Barra global**. Uma única barra via acessibilidade conectada ou overlay autorizado, fechamento sempre acessível, mídia e clima validado. Se faltar autorização, mantenha clima somente leitura. Abrir BYD Max antes de ativar BYD Max • Navegação após atualizar. Testar reconexão, rotação, Waze, Spotify, CarPlay e Android Auto nativos. Ocultar diante de câmera de ré e interfaces prioritárias.
+4. **0.5.4 · Controles**. Integrar controlador simulado e real por operação. Validar clima, portas, vidros, retrovisores, porta-malas, bancos, luzes configuráveis, áudio e recarga individualmente. Liberar apenas o que passou pelos testes e pela validação no veículo.
 
-1. **Permissões no `AndroidManifest.xml`:** declarar todas as permissões necessárias com prefixo `android.permission.BYDAUTO_<DOMINIO>_COMMON` (e `_GET` onde aplicável).
-2. **`protectionLevel="dangerous"` sem `permissionGroup`:** as permissões `BYDAUTO_*_COMMON` principais (`AC`, `BODYWORK`, `DOOR_LOCK`, `INSTRUMENT`, `PANORAMA`, `SETTING`) podem não exibir o diálogo padrão de `requestPermissions()`. O app deve checar `checkSelfPermission()` e orientar o usuário a ativá-las em **Configurações da BYD → Apps → BYD Max → Permissões** (ou `adb shell pm grant`).
-3. **Checagem dupla (*client-side* vs. *server-side*):** alguns domínios validam permissão no `Context` do cliente e também no serviço IPC (`autoservice`). Sempre desembrulhar `InvocationTargetException.getCause()` para registrar a causa exata.
-4. **Evitar serviços "isca":** `getSystemService("airconditioning")` (`AirConditioningManager`) pode ser inerte; usar diretamente `android.hardware.bydauto.ac.BYDAutoAcDevice` e as demais classes `android.hardware.bydauto.*`.
+5. **0.5.5 · Energy Center**. Consumo, custos, recargas e trajeto no mapa, sem Google Play Services.
+   - Só nesta versão, migrar o SQLite para incluir `trip_points(trip_id, recorded_at, lat, lng, speed_kmh)`, com referência a trips e índice por viagem e horário. Criar a viagem antes do primeiro ponto e remover os pontos ao descartar ou excluir a viagem.
+   - Gravação local desligada por padrão. Após consentimento, o TelemetryService salva o primeiro ponto GPS válido e os seguintes a cada ~5 s ou ~20 m, o que ocorrer primeiro. Não duplicar amostras. Permitir desativar imediatamente e apagar coordenadas por viagem ou em lote sem perder os resumos.
+   - Abrir a viagem no histórico para desenhar os pontos em ordem temporal sobre OpenStreetMap via MapLibre ou osmdroid, com atribuição e provedor compatível. Sem internet, desenhar o traçado vetorial em Canvas. Não enviar o histórico ao provedor. Testar também viagens antigas sem pontos, GPS interrompido e exclusão dos dados.
 
-## 5. Tarefa Imediata para o Codex — `v0.4.1`
+Depois, em 0.6.x, celular primeiro em leitura, depois automação, Valet com PIN e remoto. Criar safe_zones só com locais seguros e nova migração. Reservar 0.7 para voz, 0.8 para câmeras e sentinela com limites térmicos, proteção da bateria e prioridade da ré, 0.9 para pesquisa do cluster Qt/QML separado e 1.0 para estabilização.
 
-Executar estas 4 entregas de forma limpa e mantendo os testes passando:
+## Remoto, IA e privacidade
 
-1. **Remover Home Assistant completamente:**
-   - Excluir `HomeAssistantTelemetry.java`, `HomeAssistantDialog.java` e remover referências em `MainActivity.java` e `DashboardView.java` (incluindo o botão "Home Assistant" no diálogo de Diagnóstico).
-2. **Expandir `AndroidManifest.xml` e `BydTelemetryProbe.java`:**
-   - Manter `BYDAUTO_STATISTIC_COMMON` / `BYDAUTO_STATISTIC_GET` e `BYDAutoStatisticDevice`, adicionando também:
-     - Permissões: `BYDAUTO_BODYWORK_COMMON`, `BYDAUTO_SPEED_COMMON`, `BYDAUTO_ENERGY_COMMON`, `BYDAUTO_CHARGING_COMMON`, `BYDAUTO_GEARBOX_COMMON`, `BYDAUTO_INSTRUMENT_COMMON`, `BYDAUTO_AC_COMMON`, `BYDAUTO_DOOR_LOCK_COMMON`, `BYDAUTO_SETTING_COMMON`, `BYDAUTO_PANORAMA_COMMON`.
-     - Sondagem no `BydTelemetryProbe`: além de `BYDAutoStatisticDevice`, sondar `BYDAutoSpeedDevice` (`getCurrentSpeed`), `BYDAutoEnergyDevice` (`getElecPercentageValue`), `BYDAutoChargingDevice` (`getChargingState`), `BYDAutoGearboxDevice` (`getGearboxAutoModeType`), `BYDAutoBodyworkDevice` (`getAutoVIN`), `BYDAutoAcDevice` (`getAcStartState`) e `BYDAutoInstrumentDevice` (`getBacklightBrightness`), mantendo o relatório copiável.
-3. **Substituir o overlay específico do Waze por `DockOverlayService` global:**
-   - Remover o menu especial do Waze (`openWazeWithOverlay`, `waze_overlay.xml`) para que o Waze abra normalmente pelo catálogo como os demais apps.
-   - Criar `DockOverlayService` (`ForegroundService` com `FOREGROUND_SERVICE_SPECIAL_USE` / notificação persistente) exibindo a barra inferior global (`dashboard_dock.xml`) sobre qualquer app quando ativada pelo usuário, com botão para ligar/desligar a barra global na interface principal e fluxo de permissão `Settings.canDrawOverlays()`.
-   - Preparar `DockAccessibilityService` opcional para os botões Voltar e Home da barra global.
-4. **Atualizar versão para `0.4.1`** (`versionCode 9`) e versionar este `AGENTS.md` na raiz do repositório.
+- Exija pareamento presencial, autenticação forte, autorização por dispositivo e ação, criptografia em trânsito, chaves protegidas, revogação, expiração curta e rejeição de mensagens repetidas. Antes de executar, reconfirme ações sensíveis e reavalie localmente todas as condições. Descarte comandos vencidos ou pendentes após desconexão.
+- Voz e IA propõem intenções tipadas de uma lista permitida. Valide parâmetros e confirmação fora do modelo. Sem acesso direto à HAL, terminal ou credenciais. Rejeite ambiguidades. Priorize voz básica offline.
+- Minimize registros, oculte VIN, tokens e localização. Exija consentimento para guardar trajetos e imagens. Defina retenção e exclusão. Audite recusas e resultados sem incluir segredos.
 
-## 6. Roadmap de Arquitetura por Fases
+## Antes de liberar
 
-| Fase / Versão | Escopo Principal | Motivação Arquitetural |
-| :--- | :--- | :--- |
-| **v0.4.1 — Limpeza + Sondagem Completa + Dock Global** | Remoção do Home Assistant; `BydTelemetryProbe` multi-domínio; `DockOverlayService` global (independente do Waze) + `DockAccessibilityService`. | Corrige o escopo do dock, remove dependência desnecessária e mapeia todas as APIs abertas no Song Pro 2025. |
-| **v0.4.2 — Fundação em Background** | `VehicleRepository` (`BydVehicleRepository` + `MockVehicleRepository`); `TelemetryService` (`ForegroundService` + `BOOT_COMPLETED`); `SafetyGate`; migração de histórico para SQLite (`trips`, `charges`, `safe_zones`). | Desacopla `MainActivity` (hoje `onPause()` encerra GPS e viagem) e cria base segura para escrita. |
-| **v0.5.0 — Personalização + Telemetria Real** | Temas dinâmicos (cores, papéis de parede, layout) e barra inferior alimentada por dados/controles reais do Song Pro (velocidade, SoC, combustível, clima, mídia). | Entrega o visual completo da central e valida estabilidade diária no carro. |
-| **v0.6.0 — Controle Remoto + Automação/Valet** | Canal carro ↔ backend próprio ↔ celular via MQTT/WebSocket + REST (sem GMS); geofencing com `LocationManager` (Haversine) para Locais Seguros; Modo Valet com PIN e alertas remotos; comandos remotos via `SafetyGate`. | Reaproveita GPS, SQLite e `VehicleRepository`; trata a desconexão de Wi-Fi após ~9 min estacionado. |
-| **v0.7.0 — Assistente de Voz / IA** | Captura do botão de microfone no volante (`MEDIA_VOICE`); pipeline híbrido (Vosk offline para comandos rápidos + LLM com *tool calling* em allowlist quando online) controlando A/C, vidros, luzes e som do motor via `SafetyGate`. | Só pluga IA depois que todos os comandos do carro estiverem validados e protegidos. |
-| **v0.8.0 — Dashcam, Sentinela e Cluster** | Gravação em loop 360° (quadrantes, limite de disco, proteção térmica e corte de bateria 12V), streaming WebRTC sob demanda para o celular e módulo plugável de skins no cluster (`Presentation` / display secundário). | Módulos mais sensíveis a calor, CPU e firmware específico; isolados por último com base já madura. |
-
-## 7. Referências Open-Source para Consulta
-
-- **Stubs `bydauto` e telemetria (DiLink 3 e 5):** [angoikon/byd-trip-stats](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Fangoikon%2Fbyd-trip-stats)
-- **Documentação da BYD HAL (`BYD_HAL_COMPLETE_GUIDE.md`):** [Maheidem/byd-seat-memory](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FMaheidem%2Fbyd-seat-memory)
-- **Voz offline (Vosk) + `MEDIA_VOICE` + `BYDAutoAcDevice` via reflection:** [homeo26/byd-dashvoice](https://github.com/homeo26/byd-dashvoice)
-- **Engenharia reversa DiLink 3 (permissões `BYDAUTO_*`, `CarStatusProvider`, CAN):** [wheregoes/byd-dolphin-hacking](https://github.com/wheregoes/byd-dolphin-hacking) e [wheregoes/byd-apps](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Fwheregoes%2Fbyd-apps)
-- **Telemetria, SQLite e Wi-Fi estacionado:** [sunlixWhyNotAvailable/byd-collector](https://github.com/sunlixWhyNotAvailable/byd-collector) e [AndyShaman/BYDMate (`HOW_IT_WORKS.md`)](https://github.com/scroodge/BYDMate-own/blob/main/docs/HOW_IT_WORKS.md)
-- **Dashcam e Modo Sentinela open-source (DiLink 3):** [yash-srivastava/Overdrive-release](https://github.com/yash-srivastava/Overdrive-release)
-- **Projeção no cluster (`Presentation`) e simulador multi-display:** [LeeeMooo/diplay (`BYD_NAVIGATION.md`)](https://github.com/LeeeMooo/diplay/blob/main/docs/BYD_NAVIGATION.md) e [i99dash/dilink5-sim](https://github.com/i99dash/dilink5-sim)
-- **Otimizações para DiLink 3/4 (documentação em PT-BR):** [andersonlucasg3/dilink-auto-android](https://github.com/andersonlucasg3/dilink-auto-android)
+Execute `gradlew.bat :app:testDebugUnitTest :app:assembleDebug`. Teste ausência de hardware, falhas de permissão, simulação, migração e recuperação após interrupção. Verifique no DiLink parado as funções dependentes da central. Registre separadamente testes automatizados, evidências no carro e pendências. Não publique se houver regressão de segurança ou perda de dados.

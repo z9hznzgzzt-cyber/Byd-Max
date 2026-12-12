@@ -1,14 +1,23 @@
 # BYD Max
 
-Projeto Android independente para testar uma interface de central multimídia no BYD Song Pro 2025.
+Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. Base 0.5.0. A **0.5.1 está em desenvolvimento**.
 
-## Versão 0.3.1
+## Uso e compatibilidade
 
-- Interface de painel única com velocímetro por GPS e abas Painel, Viagens e Apps.
-- Modo de demonstração com velocidade ajustável, telemetria híbrida de exemplo, viagens com kWh, litros e custos ilustrativos e som de motor sintetizado.
-- Histórico local de trechos GPS acionados pelo usuário, com duração, distância estimada e velocidade máxima. A gravação termina ao sair da tela. São guardados até 30 resumos, sem salvar coordenadas.
-- Catálogo que abre Waze, Google Maps, ABRP e Spotify quando instalados ou oferece a versão web no navegador.
-- Diagnóstico do Android, versão de build, GPS e telas de apresentação.
+- Use Simular para testar a interface sem atuar no veículo. O histórico local usa SQLite com recuperação de viagens interrompidas.
+- No DiLink, abra o BYD Max antes de ativar **BYD Max • Navegação** em Acessibilidade, inclusive após atualizar. A barra atual requer autorização de sobreposição.
+- Leituras de velocidade, energia, carga, marcha e climatização dependem do firmware e das permissões. A sondagem de pneus, motor, áudio e luzes identifica interfaces disponíveis. A consulta de metadados das câmeras não captura imagens.
+- A versão 0.5.1 não habilita novos comandos físicos. Os campos adicionais de viagens ficam vazios até haver coleta confiável. A migração é para frente. Não reinstale uma versão antiga sobre o banco v2 sem um plano de restauração.
+
+## Compilar e testar no Windows
+
+Abra o projeto no Android Studio com SDK 35 e execute na raiz do repositório:
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
+```
+
+O APK de teste fica em `app/build/outputs/apk/debug/app-debug.apk`. Confira a assinatura antes de atualizar uma instalação existente. Use o emulador para a interface e testes simulados. Valide a compatibilidade física no carro estacionado.
 
 ## Editar no Layout Editor
 
@@ -19,24 +28,22 @@ No Android Studio, abra **app → res → layout → activity_dashboard.xml** e 
 - `dashboard_apps.xml` edita os atalhos de Apps.
 - `values/dashboard_colors.xml` edita a paleta compartilhada, inclusive a do velocímetro.
 
-A prévia usa exemplos visuais. No APK, os dados continuam vindo do GPS ou da demonstração selecionada no app.
+## Diagnóstico de leitura
 
-## Desenvolvimento no Windows
+Com o carro estacionado, desative Simular e abra Diagnóstico → Teste DiLink. A solicitação pelo aplicativo só se aplica a permissões de execução. Se recusar, o diagnóstico prossegue com o acesso existente. Confira SPEED e STATISTIC no relatório e os resultados dos métodos de leitura. A indicação GPS identifica a fonte alternativa de velocidade.
 
-Abra esta pasta como projeto no Android Studio. O projeto usa Android SDK 35. Deixe o Android Studio sincronizar o Gradle e o JDK configurados nesta cópia. O aplicativo aceita Android 8.0 ou superior.
+### Resultado da R3 no Song Pro 2025 • 11/12/2026
 
-Com as ferramentas portáteis em `../.android-dev`, execute no PowerShell:
+O relatório de 7.535 bytes chegou legível. A causa do arquivo anterior vazio continua indeterminada. No DiLink 3.0 com Android 10 testado, o GPS estava disponível e a sobreposição autorizada. A acessibilidade estava desativada e a bateria com restrições. Essas condições são independentes das recusas de leitura.
 
-```powershell
-.\android-dev.ps1 build
-.\android-dev.ps1 devices
-.\android-dev.ps1 studio
-```
+| Consulta | Resultado observado |
+|---|---|
+| SPEED_GET | A central negou a inicialização do dispositivo. O painel usou GPS. |
+| STATISTIC_GET | A inicialização funcionou. As cinco leituras de bateria, combustível, autonomias e odômetro retornaram SecurityException. |
+| CHARGING, GEARBOX, BODYWORK, AC e INSTRUMENT | A central negou acesso a recarga, marcha, carroceria, climatização e brilho. |
+| Energia, motor, pneus, luzes, áudio, portas, configurações e panorama | Inicialização confirmada. O relatório não comprova leituras válidas nem controle. |
+| android.hardware.BmmCameraInfo | ClassNotFoundException nesta instalação. |
 
-O APK sai em `app/build/outputs/apk/debug/app-debug.apk`. Para abrir o dispositivo virtual local `BydMaxApi35`, execute `.\android-dev.ps1 emulator`. Em outro PC, crie o dispositivo no Device Manager ou selecione um celular conectado com depuração USB. Abra **Simular** para revisar o painel e mova o controle da velocidade. Confira a rotação de exemplo, ouça o som e abra **Viagens** para ver os dados simulados. Ao sair da simulação, confira o retorno ao GPS e ao histórico local.
+As permissões GET listadas na seção de proteção eram do tipo signature e não foram concedidas. O diálogo comum de permissões não libera esse acesso. As permissões SET listadas também estavam negadas, exceto GEARBOX_SET, que apareceu como não definida. Nenhuma escrita foi testada.
 
-Para diagnosticar a central do Song Pro, abra **Diagnóstico** no BYD Max e compare o campo **Build** com a versão completa da multimídia no menu do carro. O Android Emulator serve para a interface e o GPS simulado. A integração física precisa de validação no veículo.
-
-## Integrações com o veículo
-
-O projeto acompanha como frentes separadas o painel de instrumentos e a navegação CarPlay, câmeras e sentinela, telemetria de combustível e recarga, climatização, launcher, automações, voz, portal remoto e funções de chave. A investigação usa interfaces disponibilizadas e documentadas para a central, o veículo e o CarPlay. O diagnóstico da versão instalada e das telas disponíveis é a primeira verificação para o Song Pro.
+Na revisão R3, aguarde o aviso **Arquivo verificado na central** depois de tocar em **Salvar .txt**. Compare o total de bytes informado com o campo **Tamanho** nas propriedades da cópia no computador. A conferência do aplicativo vale apenas para o arquivo local. Se falhar, use **Copiar relatório** antes de fechar a tela.

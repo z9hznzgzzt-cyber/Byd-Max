@@ -18,7 +18,11 @@ final class BydTelemetryProbe {
         "android.hardware.bydauto.doorlock.BYDAutoDoorLockDevice",
         "android.hardware.bydauto.setting.BYDAutoSettingDevice",
         "android.hardware.bydauto.panorama.BYDAutoPanoramaDevice",
-        "android.hardware.bydauto.instrument.BYDAutoInstrumentDevice"
+        "android.hardware.bydauto.instrument.BYDAutoInstrumentDevice",
+        "android.hardware.bydauto.tyre.BYDAutoTyreDevice",
+        "android.hardware.bydauto.engine.BYDAutoEngineDevice",
+        "android.hardware.bydauto.light.BYDAutoLightDevice",
+        "android.hardware.bydauto.audio.BYDAutoAudioDevice"
     };
     private static final String[][] READERS = {
         {"getElecPercentageValue", "getFuelPercentageValue", "getElecDrivingRangeValue",
@@ -32,7 +36,8 @@ final class BydTelemetryProbe {
         {},
         {},
         {},
-        {"getBacklightBrightness"}
+        {"getBacklightBrightness"},
+        {}, {}, {}, {}
     };
 
     private BydTelemetryProbe() {}
@@ -40,7 +45,7 @@ final class BydTelemetryProbe {
     static String read(Context context) {
         StringBuilder report = new StringBuilder("Sondagem DiLink com as permissões do aplicativo");
         for (int i = 0; i < CLASSES.length; i++) {
-            probeDomain(report, context, CLASSES[i], READERS[i], i == 2);
+            probeDomain(report, context, CLASSES[i], READERS[i], i == 2 || i >= 11);
         }
         appendCameraMetadata(report, context.getClassLoader());
         return report.toString();
