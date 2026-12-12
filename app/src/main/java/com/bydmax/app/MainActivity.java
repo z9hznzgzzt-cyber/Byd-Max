@@ -35,7 +35,6 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
-import com.bydmax.app.flags.DashboardFeatureFlags;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -48,17 +47,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     private static final int LOCATION_PERMISSION = 37;
     private static final int BYD_TELEMETRY_PERMISSION = 38;
     private static final long SAMPLE_MAX_AGE_MS = 5_000;
-    private static final CatalogApp[] APPS = {
-        new CatalogApp("Waze", "com.waze",
-                "https://www.waze.com/live-map"),
-        new CatalogApp("Google Maps", "com.google.android.apps.maps",
-                "https://www.google.com/maps"),
-        new CatalogApp("ABRP", "com.iat.abrp.abetterrouteplanner",
-                "https://abetterrouteplanner.com/"),
-        new CatalogApp("Spotify", "com.spotify.music",
-                "https://open.spotify.com/")
-    };
-
     private LocationManager locationManager;
     private TextView status;
     private Button gpsButton;
@@ -195,8 +183,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         photos.changed = this::paintTheme;
         locationManager = getSystemService(LocationManager.class);
         dashboard = new DashboardView(this, theme, this::showDisplays, this::toggleDemo,
-                this::enableGps, this::toggleRecording, this::previewEngine,
-                index -> openCatalogApp(APPS[index]));
+                this::enableGps, this::toggleRecording, this::previewEngine);
         status = dashboard.status;
         gpsButton = dashboard.gpsButton;
         recordingButton = dashboard.recordingButton;
@@ -211,14 +198,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             }
         });
 
-        if (!DashboardFeatureFlags.isAppsComposeEnabled()) {
-            int[] appButtons = {R.id.app_waze, R.id.app_maps, R.id.app_abrp, R.id.app_spotify};
-            for (int index = 0; index < APPS.length; index++) {
-                CatalogApp app = APPS[index];
-                dashboard.root.findViewById(appButtons[index])
-                        .setOnClickListener(view -> openCatalogApp(app));
-            }
-        }
         // Manter os mesmos limites úteis ao ocultar as barras do Android.
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         android.view.View content = dashboard.root;
@@ -292,6 +271,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         if (!DockOverlayService.active) DockOverlayService.recoverNavigationPolicy(this);
         resumed = true;
         dashboard.rail.start();
+        dashboard.launcher.start();
         handler.post(telemetryTick);
         updateTrips();
         if (demo) showDemo();
@@ -301,6 +281,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     protected void onPause() {
         resumed = false;
+        dashboard.launcher.stop();
         dashboard.rail.stop();
         engineSound.stop();
         handler.removeCallbacks(telemetryTick);
@@ -449,6 +430,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     @Override
     protected void onDestroy() {
+        dashboard.launcher.close();
         photos.changed = null;
         if (customization != null) customization.dialog.dismiss();
         telemetryExecutor.shutdownNow();
@@ -491,23 +473,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         }
         dashboard.showTrips(names.isEmpty() ? "Nenhum trecho GPS registrado" : "Histórico GPS",
                 names.toArray(new String[0]), details.toArray(new String[0]));
-    }
-
-    private void openCatalogApp(CatalogApp app) {
-        Intent installed = getPackageManager().getLaunchIntentForPackage(app.packageName);
-        if (installed != null && open(installed)) return;
-
-        new AlertDialog.Builder(this)
-                .setTitle(app.name)
-                .setMessage(installed == null ? "App não instalado neste dispositivo."
-                        : "Não foi possível abrir o app instalado.")
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Abrir no navegador", (dialog, button) -> {
-                    if (!open(new Intent(Intent.ACTION_VIEW, Uri.parse(app.webUrl)))) {
-                        Toast.makeText(this, "Nenhum navegador disponível", Toast.LENGTH_LONG).show();
-                    }
-                })
-                .show();
     }
 
     private void configureDock() {
@@ -762,15 +727,5 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         }, "byd-save-diagnostic").start();
     }
 
-    private static final class CatalogApp {
-        final String name;
-        final String packageName;
-        final String webUrl;
 
-        CatalogApp(String name, String packageName, String webUrl) {
-            this.name = name;
-            this.packageName = packageName;
-            this.webUrl = webUrl;
-        }
-    }
 }

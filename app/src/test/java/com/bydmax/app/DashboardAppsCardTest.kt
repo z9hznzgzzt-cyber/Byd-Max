@@ -34,7 +34,12 @@ class DashboardAppsCardTest {
         composeTestRule.setContent {
             DashboardTheme {
                 DashboardAppsCard(
-                    uiState = DashboardAppsUiState.default(),
+                    uiState = DashboardAppsUiState(items = listOf(
+                        DashboardAppItem("app_waze","Waze\nTrânsito e navegação"),
+                        DashboardAppItem("app_maps","Google Maps\nMapas e destinos"),
+                        DashboardAppItem("app_abrp","ABRP\nRotas para elétricos"),
+                        DashboardAppItem("app_spotify","Spotify\nMúsica e podcasts")
+                    )),
                     onAppClick = { index -> clickedIndices.add(index) }
                 )
             }

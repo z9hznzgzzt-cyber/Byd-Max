@@ -1,5 +1,12 @@
 # Histórico do BYD Max
 
+## 0.5.5 • Navegação adaptativa e Apps • código 16
+
+- Pílula à esquerda em paisagem e no topo em retrato, inclusive na central larga em modo imersivo.
+- Aba Apps com grade responsiva, nomes e ícones carregados em segundo plano, abertura direta e atualização após mudanças de pacotes.
+- Toque longo para fixar ou desafixar. Favoritos locais primeiro, com ordenação alfabética em cada grupo.
+- Sem mudanças no SQLite v2 ou comandos físicos. Energy Center, mapa de trajetos e SQLite v3 ficam para a 0.5.6.
+
 ## 0.5.4 • Barra lateral e Configurações • código 15
 
 - Navegação vertical fixa com quatro páginas, relógio 24h ou 12h AM/PM, clima e indicadores de conectividade. Substitui as abas superiores e o dock interno.

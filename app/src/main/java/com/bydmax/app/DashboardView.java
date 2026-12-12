@@ -10,7 +10,7 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import com.bydmax.app.flags.DashboardFeatureFlags;
 import com.bydmax.app.ui.apps.DashboardAppsComposeHost;
-import java.util.function.IntConsumer;
+import com.bydmax.app.ui.apps.AppLauncher;
 
 final class DashboardView {
     final View root;
@@ -24,6 +24,7 @@ final class DashboardView {
     private final Button soundButton;
     private final View[] tabs;
     final DriverRail rail;
+    final AppLauncher launcher;
     private final View[] pages;
     private final TextView[] readings;
     private final TextView mode;
@@ -40,6 +41,7 @@ final class DashboardView {
         palette = colors;
         paintChildren((ViewGroup) root);
         rail.apply(colors);
+        launcher.applyPalette(colors);
         gauge.apply(colors, style);
         mode.setTextColor(simulated ? colors.demo : colors.accent);
         android.content.res.ColorStateList tint = android.content.res.ColorStateList.valueOf(colors.accent);
@@ -52,7 +54,7 @@ final class DashboardView {
     }
 
     private void paintView(View view) {
-        if (view.getId() == R.id.driver_rail) return;
+        if (view.getId() == R.id.driver_rail || view.getId() == R.id.launcher_grid) return;
         if (view instanceof androidx.compose.ui.platform.ComposeView) return;
         if (view instanceof Button) {
             ThemeViews.button((Button)view, palette, view.getId() == R.id.personalize);
@@ -72,7 +74,7 @@ final class DashboardView {
     }
 
     DashboardView(MainActivity activity, ThemeManager theme, Runnable diagnose, Runnable toggleDemo, Runnable gps,
-                  Runnable toggleRecording, Runnable playSound, IntConsumer openApp) {
+                  Runnable toggleRecording, Runnable playSound) {
         context = activity;
         inflater = activity.getLayoutInflater();
         root = inflater.inflate(R.layout.activity_dashboard, null);
@@ -91,12 +93,13 @@ final class DashboardView {
                 root.findViewById(R.id.tab_apps), root.findViewById(R.id.tab_settings)};
         rail = new DriverRail(root.findViewById(R.id.driver_rail), theme);
         View legacyAppsPage = root.findViewById(R.id.page_apps);
+        launcher = new AppLauncher(activity, legacyAppsPage);
         View appsPage;
         if (DashboardFeatureFlags.isAppsComposeEnabled()) {
             legacyAppsPage.setVisibility(View.GONE);
             ViewGroup parent = (ViewGroup) legacyAppsPage.getParent();
             int insertIndex = parent.indexOfChild(legacyAppsPage);
-            View composeAppsPage = DashboardAppsComposeHost.createComposeView(context, openApp);
+            View composeAppsPage = DashboardAppsComposeHost.createComposeView(context, launcher);
             composeAppsPage.setVisibility(View.GONE);
             parent.addView(composeAppsPage, insertIndex, legacyAppsPage.getLayoutParams());
             appsPage = composeAppsPage;

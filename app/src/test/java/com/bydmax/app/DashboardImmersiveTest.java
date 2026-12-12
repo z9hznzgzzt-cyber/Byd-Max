@@ -18,6 +18,18 @@ public final class DashboardImmersiveTest {
     @Test @Config(qualifiers = "w960dp-h540dp-land")
     public void wide() { checkRail(); }
 
+    @Test @Config(qualifiers = "w1080dp-h1920dp-port")
+    public void rotatingCentralPortrait() { checkRail(); }
+
+    @Test @Config(qualifiers = "w1920dp-h1080dp-land")
+    public void rotatingCentralLandscape() { checkRail(); }
+
+    private static int axis(View v, boolean landscape) {
+        int[] xy = new int[2];
+        v.getLocationOnScreen(xy);
+        return landscape ? xy[1] : xy[0];
+    }
+
     private int[] position(MainActivity activity) {
         View rail = activity.findViewById(R.id.driver_rail);
         int[] xy = new int[2];
@@ -32,9 +44,18 @@ public final class DashboardImmersiveTest {
                 int[] tabs = {R.id.tab_panel,R.id.tab_trips,R.id.tab_apps,R.id.tab_settings};
                 int[] pages = {R.id.page_panel,R.id.page_trips,R.id.page_apps,R.id.page_settings};
                 View rail = a.findViewById(R.id.driver_rail);
-                assertEquals(ThemeViews.dp(rail,76),rail.getWidth());
+                boolean landscape = a.getResources().getConfiguration().orientation ==
+                        android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+                assertEquals(ThemeViews.dp(rail,76),landscape ? rail.getWidth() : rail.getHeight());
+                for (int id : new int[]{R.id.rail_time, R.id.rail_sky, R.id.rail_temp})
+                    assertTrue(axis(rail.findViewById(id),landscape) < axis(rail.findViewById(tabs[0]),landscape));
+                for (int id : new int[]{R.id.status_gps,R.id.status_wifi,R.id.status_bluetooth,R.id.status_cell})
+                    assertTrue(axis(rail.findViewById(id),landscape) > axis(rail.findViewById(tabs[3]),landscape));
                 for (int i=0; i<tabs.length; i++) {
+                    if (i > 0) assertTrue(axis(rail.findViewById(tabs[i]),landscape)
+                            > axis(rail.findViewById(tabs[i-1]),landscape));
                     View button = a.findViewById(tabs[i]);
+                    assertTrue(button.getWidth() >= ThemeViews.dp(rail,48));
                     assertTrue(button.getHeight() >= ThemeViews.dp(rail,48));
                     assertNotNull(button.getContentDescription());
                     button.performClick();

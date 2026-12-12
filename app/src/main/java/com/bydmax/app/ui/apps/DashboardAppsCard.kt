@@ -1,96 +1,74 @@
 package com.bydmax.app.ui.apps
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.MaterialTheme
+import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.bydmax.app.ui.components.DashButton
+import androidx.compose.ui.unit.sp
 import com.bydmax.app.ui.components.DashCard
 import com.bydmax.app.ui.components.DashTitle
-import com.bydmax.app.ui.theme.DashboardTheme
 
-private val AppButtonMinHeight = 78.dp
-private val AppButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-private val RowTopSpacing = 10.dp
-private val ColumnSpacing = 9.dp
-
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DashboardAppsCard(
     uiState: DashboardAppsUiState,
     onAppClick: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPin: (Int) -> Unit = {},
+    retry: () -> Unit = {}
 ) {
-    DashCard(
-        modifier = modifier.testTag("page_apps_compose")
-    ) {
-        DashTitle(text = uiState.title)
-
-        val rows = uiState.items.chunked(2)
-        rows.forEachIndexed { rowIndex, rowItems ->
-            Spacer(modifier = Modifier.height(RowTopSpacing))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(ColumnSpacing)
-            ) {
-                rowItems.forEachIndexed { columnIndex, item ->
-                    val itemIndex = rowIndex * 2 + columnIndex
-                    DashButton(
-                        text = item.label,
-                        onClick = { onAppClick(itemIndex) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag(item.id),
-                        minHeight = AppButtonMinHeight,
-                        contentPadding = AppButtonPadding,
-                        contentAlignment = Alignment.CenterStart,
-                        textAlign = TextAlign.Start
-                    )
-                }
-                if (rowItems.size == 1) {
-                    Spacer(modifier = Modifier.weight(1f))
+    DashCard(modifier.testTag("page_apps_compose")) {
+        DashTitle(uiState.title)
+        Text(uiState.hint, color = MaterialTheme.colors.onSurface,
+            modifier = Modifier.clickable(enabled = uiState.error || uiState.items.isEmpty(), onClick = retry)
+                .padding(vertical = 6.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val count = (maxWidth / 112.dp).toInt().coerceIn(1,10)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                uiState.items.chunked(count).forEachIndexed { rowIndex, row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEachIndexed { col, item ->
+                            val index = rowIndex * count + col
+                            val colors = MaterialTheme.colors
+                            val shape = RoundedCornerShape(16.dp)
+                            Column(Modifier.weight(1f).testTag(item.id).clip(shape)
+                                .background(colors.primaryVariant)
+                                .then(if (item.pinned) Modifier.border(1.dp,colors.primary,shape) else Modifier)
+                                .combinedClickable(role = Role.Button,
+                                    onClick = { onAppClick(index) },
+                                    onLongClickLabel = if (item.pinned) "Desafixar" else "Fixar",
+                                    onLongClick = { onPin(index) })
+                                .padding(horizontal = 6.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (item.icon != null) {
+                                    Image(item.icon.asImageBitmap(),null,Modifier.size(44.dp))
+                                } else {
+                                    Image(androidx.compose.ui.res.painterResource(com.bydmax.app.R.drawable.rail_apps),
+                                        null,Modifier.size(44.dp),
+                                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(colors.primary))
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text((if (item.pinned) "★ " else "") + item.label,
+                                    fontSize = 14.sp, textAlign = TextAlign.Center,
+                                    color = if (item.pinned) colors.primary else colors.onSurface,
+                                    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        repeat(count - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
             }
         }
-    }
-}
-
-@Preview(
-    name = "Dashboard Apps - Phone",
-    showBackground = true,
-    backgroundColor = 0xFF0C141B,
-    widthDp = 360
-)
-@Composable
-fun DashboardAppsCardPhonePreview() {
-    DashboardTheme {
-        DashboardAppsCard(
-            uiState = DashboardAppsUiState.default(),
-            onAppClick = {}
-        )
-    }
-}
-
-@Preview(
-    name = "Dashboard Apps - Wide w720dp",
-    showBackground = true,
-    backgroundColor = 0xFF0C141B,
-    widthDp = 736
-)
-@Composable
-fun DashboardAppsCardWidePreview() {
-    DashboardTheme {
-        DashboardAppsCard(
-            uiState = DashboardAppsUiState.default(),
-            onAppClick = {}
-        )
     }
 }

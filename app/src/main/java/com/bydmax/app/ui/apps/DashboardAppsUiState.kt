@@ -1,28 +1,24 @@
 package com.bydmax.app.ui.apps
 
-import androidx.compose.runtime.Immutable
+import android.graphics.Bitmap
 
-@Immutable
 data class DashboardAppItem(
     val id: String,
-    val label: String
+    val label: String,
+    val icon: Bitmap? = null,
+    val pinned: Boolean = false
 )
 
-@Immutable
 data class DashboardAppsUiState(
-    val title: String,
-    val items: List<DashboardAppItem>
+    val title: String = "Seus apps",
+    val items: List<DashboardAppItem> = emptyList(),
+    val loading: Boolean = false,
+    val error: Boolean = false
 ) {
-    companion object {
-        @JvmStatic
-        fun default(): DashboardAppsUiState = DashboardAppsUiState(
-            title = "Seus apps",
-            items = listOf(
-                DashboardAppItem(id = "app_waze", label = "Waze\nTrânsito e navegação"),
-                DashboardAppItem(id = "app_maps", label = "Google Maps\nMapas e destinos"),
-                DashboardAppItem(id = "app_abrp", label = "ABRP\nRotas para elétricos"),
-                DashboardAppItem(id = "app_spotify", label = "Spotify\nMúsica e podcasts")
-            )
-        )
+    val hint: String get() = when {
+        error -> "Não foi possível consultar os aplicativos. Toque para tentar novamente."
+        loading -> "Carregando aplicativos…"
+        items.isEmpty() -> "Nenhum aplicativo disponível. Toque para atualizar."
+        else -> "Mantenha pressionado para fixar ou desafixar."
     }
 }

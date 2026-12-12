@@ -1,222 +1,111 @@
 package com.bydmax.app
 
-import android.app.AlertDialog
-import android.content.DialogInterface
-import android.content.Intent
+import android.content.*
+import android.net.Uri
+import android.os.Looper
 import android.view.View
-import android.widget.Button
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextEquals
+import android.widget.TextView
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.bydmax.app.flags.DashboardFeatureFlags
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
+import com.bydmax.app.ui.apps.DashboardAppItem
+import com.bydmax.app.ui.apps.LauncherCatalog
+import java.time.Duration
+import org.junit.*
+import org.junit.Assert.*
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowAlertDialog
-import org.robolectric.shadows.ShadowLooper
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "w360dp-h800dp-xxhdpi")
 class DashboardAppsHostFunctionalTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private val app = ApplicationProvider.getApplicationContext<Context>()
 
-    @get:Rule
-    val composeTestRule = createEmptyComposeRule()
+    @Before fun setup() { LauncherFixtures.setup() }
+    @After fun reset() { DashboardFeatureFlags.reset() }
 
-    @After
-    fun tearDown() {
-        DashboardFeatureFlags.reset()
+    @Test fun orderFilterAndPersistentPins() {
+        val catalog = LauncherCatalog(app)
+        val rows = listOf(DashboardAppItem("z/Z","Zulu"), DashboardAppItem("a/A","Água"),
+            DashboardAppItem("b/B","Beta"), DashboardAppItem("b/B","Duplicado"),
+            DashboardAppItem(app.packageName + "/.MainActivity","BYD Max"))
+        assertEquals(listOf("Água","Beta","Zulu"),catalog.ordered(rows).map { it.label })
+        catalog.toggle("z/Z")
+        catalog.toggle("b/B")
+        assertEquals(listOf("Beta","Zulu","Água"),LauncherCatalog(app).ordered(rows).map { it.label })
+        catalog.toggle("z/Z")
+        assertFalse(LauncherCatalog(app).ordered(rows).last().pinned)
     }
 
-    @Test
-    fun testAppsTabAndClicks_legacyView() {
-        DashboardFeatureFlags.setAppsComposeEnabled(false)
+    @Test fun discoversNewPackageAndLaunchesComponent() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            ShadowLooper.idleMainLooper()
-            scenario.onActivity { activity ->
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.page_panel).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.page_trips).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.page_apps).visibility)
-                assertNull(activity.findViewById<View>(R.id.page_apps_compose))
-
-                activity.findViewById<View>(R.id.tab_apps).performClick()
+            lateinit var root: View
+            scenario.onActivity { a ->
+                root = a.window.decorView
+                a.findViewById<View>(R.id.tab_apps).performClick()
             }
-            ShadowLooper.idleMainLooper()
-
-            scenario.onActivity { activity ->
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.page_apps).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.page_panel).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.page_trips).visibility)
-                assertTrue(activity.findViewById<View>(R.id.tab_apps).isSelected)
-                assertFalse(activity.findViewById<View>(R.id.tab_panel).isSelected)
-            }
-
-            val expectedApps = listOf(
-                Triple(R.id.app_waze, "Waze", "https://www.waze.com/live-map"),
-                Triple(R.id.app_maps, "Google Maps", "https://www.google.com/maps"),
-                Triple(R.id.app_abrp, "ABRP", "https://abetterrouteplanner.com/"),
-                Triple(R.id.app_spotify, "Spotify", "https://open.spotify.com/")
-            )
-
-            for ((buttonId, expectedTitle, expectedUrl) in expectedApps) {
-                scenario.onActivity { activity ->
-                    activity.findViewById<Button>(buttonId).performClick()
-                }
-                ShadowLooper.idleMainLooper()
-
-                val dialog = ShadowAlertDialog.getLatestAlertDialog()
-                assertNotNull("Expected fallback AlertDialog for $expectedTitle", dialog)
-                assertEquals(expectedTitle, shadowOf(dialog).title.toString())
-                dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-                ShadowLooper.idleMainLooper()
-
-                scenario.onActivity { activity ->
-                    val startedIntent = shadowOf(activity).nextStartedActivity
-                    assertNotNull("Expected browser Intent for $expectedTitle", startedIntent)
-                    assertEquals(Intent.ACTION_VIEW, startedIntent.action)
-                    assertEquals(expectedUrl, startedIntent.dataString)
-                }
-            }
-
-            scenario.onActivity { activity ->
-                activity.findViewById<View>(R.id.tab_trips).performClick()
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.page_trips).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.page_apps).visibility)
-
-                activity.findViewById<View>(R.id.tab_panel).performClick()
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.page_panel).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.page_apps).visibility)
+            LauncherFixtures.await { root.findViewWithTag<View>(LauncherFixtures.id(0)) != null }
+            LauncherFixtures.install(4,"Rádio")
+            app.sendBroadcast(Intent(Intent.ACTION_PACKAGE_ADDED,Uri.parse("package:test.apps4")))
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+            LauncherFixtures.await { root.findViewWithTag<View>(LauncherFixtures.id(4)) != null }
+            scenario.onActivity { a ->
+                val radio = root.findViewWithTag<TextView>(LauncherFixtures.id(4))
+                assertEquals("Rádio",radio.text.toString())
+                radio.performClick()
+                assertEquals(LauncherFixtures.id(4),shadowOf(a).nextStartedActivity.component!!.flattenToString())
             }
         }
     }
 
-    @Test
-    fun testAppsTabAndClicks_compose() {
+    @Test fun longPressAndRecreate() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var root: View
+            scenario.onActivity { a ->
+                root = a.window.decorView
+                a.findViewById<View>(R.id.tab_apps).performClick()
+            }
+            val key = LauncherFixtures.id(3)
+            LauncherFixtures.await { root.findViewWithTag<View>(key) != null }
+            scenario.onActivity { root.findViewWithTag<View>(key).performLongClick() }
+            scenario.recreate()
+            scenario.onActivity { a ->
+                root = a.window.decorView
+                assertTrue(a.findViewById<View>(R.id.tab_apps).isSelected)
+            }
+            LauncherFixtures.await { root.findViewWithTag<View>(key) != null }
+            val tile = root.findViewWithTag<TextView>(key)
+            assertEquals("★ Navegação",tile.text.toString())
+            tile.performLongClick()
+            assertEquals("Navegação",root.findViewWithTag<TextView>(key).text.toString())
+        }
+    }
+
+    @Test fun composeTabsAndFavorites() {
         DashboardFeatureFlags.setAppsComposeEnabled(true)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            ShadowLooper.idleMainLooper()
-            scenario.onActivity { activity ->
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.page_panel).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.page_trips).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.page_apps).visibility)
-                val composeView = activity.findViewById<ComposeView>(R.id.page_apps_compose)
-                assertNotNull("ComposeView must be created when flag is enabled", composeView)
-                assertEquals(View.GONE, composeView.visibility)
-
-                activity.findViewById<View>(R.id.tab_apps).performClick()
+            scenario.onActivity { it.findViewById<View>(R.id.tab_apps).performClick() }
+            val key = LauncherFixtures.id(2)
+            fun waitForTile() = compose.waitUntil(6000) {
+                compose.onAllNodesWithTag(key).fetchSemanticsNodes().isNotEmpty()
             }
-            ShadowLooper.idleMainLooper()
-            composeTestRule.waitForIdle()
-
-            scenario.onActivity { activity ->
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.page_apps).visibility)
-                val composeView = activity.findViewById<ComposeView>(R.id.page_apps_compose)
-                assertTrue(composeView.isAttachedToWindow)
-                assertEquals(View.VISIBLE, composeView.visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.page_panel).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.page_trips).visibility)
-                assertTrue(activity.findViewById<View>(R.id.tab_apps).isSelected)
-                assertFalse(activity.findViewById<View>(R.id.tab_panel).isSelected)
-            }
-
-            composeTestRule.onNodeWithText("Seus apps").assertIsDisplayed()
-
-            val expectedApps = listOf(
-                Triple("app_waze", "Waze", "https://www.waze.com/live-map"),
-                Triple("app_maps", "Google Maps", "https://www.google.com/maps"),
-                Triple("app_abrp", "ABRP", "https://abetterrouteplanner.com/"),
-                Triple("app_spotify", "Spotify", "https://open.spotify.com/")
-            )
-
-            for ((tag, expectedTitle, expectedUrl) in expectedApps) {
-                composeTestRule.onNodeWithTag(tag).assertIsDisplayed().performClick()
-                composeTestRule.waitForIdle()
-                ShadowLooper.idleMainLooper()
-
-                val dialog: AlertDialog? = ShadowAlertDialog.getLatestAlertDialog()
-                assertNotNull("Expected fallback AlertDialog for Compose $expectedTitle", dialog)
-                assertEquals(expectedTitle, shadowOf(dialog).title.toString())
-                dialog?.getButton(DialogInterface.BUTTON_POSITIVE)?.performClick()
-                ShadowLooper.idleMainLooper()
-
-                scenario.onActivity { activity ->
-                    val startedIntent = shadowOf(activity).nextStartedActivity
-                    assertNotNull("Expected browser Intent for Compose $expectedTitle", startedIntent)
-                    assertEquals(Intent.ACTION_VIEW, startedIntent.action)
-                    assertEquals(expectedUrl, startedIntent.dataString)
-                }
-            }
-
-            scenario.onActivity { activity ->
-                activity.findViewById<View>(R.id.tab_trips).performClick()
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.page_trips).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.page_apps).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.page_apps_compose).visibility)
-
-                activity.findViewById<View>(R.id.tab_panel).performClick()
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.page_panel).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.page_apps).visibility)
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.page_apps_compose).visibility)
-            }
-        }
-    }
-
-    @Test
-    fun testTabPersistenceAcrossRecreation_legacyView() {
-        DashboardFeatureFlags.setAppsComposeEnabled(false)
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            ShadowLooper.idleMainLooper()
-            scenario.onActivity { activity ->
-                activity.findViewById<View>(R.id.tab_apps).performClick()
-            }
-            ShadowLooper.idleMainLooper()
-
+            waitForTile()
+            compose.onNodeWithTag(key).performSemanticsAction(SemanticsActions.OnLongClick)
+            compose.onNodeWithTag(key).assertTextEquals("★ Música")
             scenario.recreate()
-            ShadowLooper.idleMainLooper()
-
-            scenario.onActivity { activity ->
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.page_apps).visibility)
-                assertNull(activity.findViewById<View>(R.id.page_apps_compose))
-                assertTrue(activity.findViewById<View>(R.id.tab_apps).isSelected)
+            waitForTile()
+            compose.onNodeWithTag(key).assertTextEquals("★ Música").performClick()
+            scenario.onActivity { a ->
+                assertEquals(key,shadowOf(a).nextStartedActivity.component!!.flattenToString())
+                a.findViewById<View>(R.id.tab_panel).performClick()
+                assertEquals(View.GONE,a.findViewById<View>(R.id.page_apps_compose).visibility)
             }
-        }
-    }
-
-    @Test
-    fun testTabPersistenceAcrossRecreation_compose() {
-        DashboardFeatureFlags.setAppsComposeEnabled(true)
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            ShadowLooper.idleMainLooper()
-            scenario.onActivity { activity ->
-                activity.findViewById<View>(R.id.tab_apps).performClick()
-            }
-            ShadowLooper.idleMainLooper()
-
-            scenario.recreate()
-            ShadowLooper.idleMainLooper()
-            composeTestRule.waitForIdle()
-
-            scenario.onActivity { activity ->
-                assertEquals(View.GONE, activity.findViewById<View>(R.id.page_apps).visibility)
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.page_apps_compose).visibility)
-                assertTrue(activity.findViewById<View>(R.id.tab_apps).isSelected)
-            }
-            composeTestRule.onNodeWithTag("app_waze")
-                .assertIsDisplayed()
-                .assertTextEquals("Waze\nTrânsito e navegação")
         }
     }
 }

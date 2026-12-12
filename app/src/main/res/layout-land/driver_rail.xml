@@ -1,0 +1,46 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/driver_rail" android:layout_width="76dp" android:layout_height="match_parent"
+    android:fillViewport="true" android:elevation="5dp" android:scrollbars="none" android:overScrollMode="never">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:gravity="center_horizontal" android:paddingVertical="10dp">
+        <TextView android:id="@+id/rail_time" android:layout_width="68dp" android:layout_height="26dp"
+            android:textSize="18sp" android:fontFamily="sans-serif-medium" android:gravity="center"
+            android:singleLine="true" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp"
+            android:autoSizeMaxTextSize="19sp" android:autoSizeStepGranularity="1sp"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center">
+            <ImageView android:id="@+id/rail_sky" android:layout_width="22dp" android:layout_height="22dp"
+                android:src="@drawable/rail_neutral" android:importantForAccessibility="no"/>
+            <TextView android:id="@+id/rail_temp" android:layout_width="40dp" android:layout_height="26dp"
+                android:gravity="center" android:text="--°" android:singleLine="true" android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="17sp"/>
+        </LinearLayout>
+        <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1"/>
+        <ImageButton android:id="@+id/tab_panel" android:layout_width="52dp" android:layout_height="48dp"
+            android:layout_marginVertical="2dp" android:src="@drawable/rail_panel"
+            android:contentDescription="Painel"/>
+        <ImageButton android:id="@+id/tab_trips" android:layout_width="52dp" android:layout_height="48dp"
+            android:layout_marginVertical="2dp" android:src="@drawable/rail_trips"
+            android:contentDescription="Viagens"/>
+        <ImageButton android:id="@+id/tab_apps" android:layout_width="52dp" android:layout_height="48dp"
+            android:layout_marginVertical="2dp" android:src="@drawable/rail_apps"
+            android:contentDescription="Apps"/>
+        <ImageButton android:id="@+id/tab_settings" android:layout_width="52dp" android:layout_height="48dp"
+            android:layout_marginVertical="2dp" android:src="@drawable/rail_settings"
+            android:contentDescription="Configurações"/>
+        <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1"/>
+        <FrameLayout android:id="@+id/future_vehicle_shortcuts" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:visibility="gone"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="26dp" android:gravity="center">
+            <ImageView android:id="@+id/status_gps" android:layout_width="26dp" android:layout_height="26dp"
+                android:padding="3dp" android:src="@drawable/rail_gps"/>
+            <ImageView android:id="@+id/status_wifi" android:layout_width="26dp" android:layout_height="26dp"
+                android:padding="3dp" android:src="@drawable/rail_wifi"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="26dp" android:gravity="center">
+            <ImageView android:id="@+id/status_bluetooth" android:layout_width="26dp" android:layout_height="26dp"
+                android:padding="3dp" android:src="@drawable/rail_bluetooth"/>
+            <ImageView android:id="@+id/status_cell" android:layout_width="26dp" android:layout_height="26dp"
+                android:padding="3dp" android:src="@drawable/rail_cell"/>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

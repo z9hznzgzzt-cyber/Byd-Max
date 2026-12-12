@@ -38,10 +38,10 @@
         <package android:name="com.byd.containerservice" />
         <package android:name="com.byd.data.collect" />
         <package android:name="com.byd.vehiclesettings" />
-        <package android:name="com.waze" />
-        <package android:name="com.google.android.apps.maps" />
-        <package android:name="com.spotify.music" />
-        <package android:name="com.iat.abrp.abetterrouteplanner" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
     <application
         android:allowBackup="false"
