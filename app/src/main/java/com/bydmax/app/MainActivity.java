@@ -126,14 +126,26 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                     });
 
     void pickWallpaper() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-                .setType("image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        Uri gallery = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+        Intent pick = new Intent(Intent.ACTION_PICK, gallery)
+                .setDataAndType(gallery, "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
-            document.launch(intent);
-        } catch (ActivityNotFoundException | SecurityException error) {
-            Toast.makeText(this, "Seletor de imagens indisponível.", Toast.LENGTH_LONG).show();
+            document.launch(pick);
+            return;
+        } catch (ActivityNotFoundException noGallery) {
+            try {
+                document.launch(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .putExtra(Intent.EXTRA_LOCAL_ONLY, true).setType("image/*")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                return;
+            } catch (ActivityNotFoundException | SecurityException unavailable) {
+                // Ambos os seletores indisponíveis.
+            }
+        } catch (SecurityException denied) {
+            Toast.makeText(this, "A central negou acesso à galeria.", Toast.LENGTH_LONG).show();
+            return;
         }
+        Toast.makeText(this, "Seletor de imagens indisponível.", Toast.LENGTH_LONG).show();
     }
 
     private void showCustomization() {
@@ -165,6 +177,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         }
         dashboard.root.setBackground(theme.backdrop(p, wallpaper));
         dashboard.applyTheme(p, theme.gauge());
+        if (resumed) dashboard.rail.refreshStatus();
         getWindow().setStatusBarColor(p.base);
         getWindow().setNavigationBarColor(p.base);
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
@@ -181,7 +194,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         photos = new androidx.lifecycle.ViewModelProvider(this).get(WallpaperModel.class);
         photos.changed = this::paintTheme;
         locationManager = getSystemService(LocationManager.class);
-        dashboard = new DashboardView(this, this::showDisplays, this::toggleDemo,
+        dashboard = new DashboardView(this, theme, this::showDisplays, this::toggleDemo,
                 this::enableGps, this::toggleRecording, this::previewEngine,
                 index -> openCatalogApp(APPS[index]));
         status = dashboard.status;
@@ -206,11 +219,21 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                         .setOnClickListener(view -> openCatalogApp(app));
             }
         }
-        setContentView(dashboard.root);
+        // Manter os mesmos limites úteis ao ocultar as barras do Android.
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        android.view.View content = dashboard.root;
+        int margin = content.getPaddingLeft();
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(content, (view, insets) -> {
+            androidx.core.graphics.Insets stable = insets.getInsetsIgnoringVisibility(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            view.setPadding(margin + stable.left, margin + stable.top,
+                    margin + stable.right, margin + stable.bottom);
+            return insets;
+        });
+        setContentView(content);
         findViewById(R.id.personalize).setOnClickListener(v -> showCustomization());
         findViewById(R.id.global_dock).setOnClickListener(view -> configureDock());
-        findViewById(R.id.enter_immersive).setOnClickListener(view -> setDashboardImmersive(true));
-        findViewById(R.id.exit_immersive).setOnClickListener(view -> setDashboardImmersive(false));
+        findViewById(R.id.enter_immersive).setOnClickListener(view -> setDashboardImmersive(!immersive));
         getOnBackPressedDispatcher().addCallback(this, exitImmersive);
 
         if (state != null) {
@@ -268,6 +291,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         refreshTheme();
         if (!DockOverlayService.active) DockOverlayService.recoverNavigationPolicy(this);
         resumed = true;
+        dashboard.rail.start();
         handler.post(telemetryTick);
         updateTrips();
         if (demo) showDemo();
@@ -277,6 +301,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     protected void onPause() {
         resumed = false;
+        dashboard.rail.stop();
         engineSound.stop();
         handler.removeCallbacks(telemetryTick);
         stopGps();
@@ -363,7 +388,9 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     @Override
     public void onLocationChanged(Location location) {
-        if (!listening || !location.hasSpeed()) return;
+        if (!listening) return;
+        dashboard.rail.onFix(location);
+        if (!location.hasSpeed()) return;
         long ageMs = (SystemClock.elapsedRealtimeNanos() - location.getElapsedRealtimeNanos())
                 / 1_000_000L;
         float metersPerSecond = location.getSpeed();

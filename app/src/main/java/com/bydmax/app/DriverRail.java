@@ -1,0 +1,135 @@
+package com.bydmax.app;
+
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.StateListDrawable;
+import android.location.Location;
+import android.location.LocationManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.TextView;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+final class DriverRail {
+    private final View root;
+    private final ThemeManager theme;
+    private final Weather weather;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Context app;
+    private final LocationManager locations;
+    private ThemeManager.Palette palette;
+    private boolean active, online;
+    private final Runnable pulse = new Runnable() {
+        @Override public void run() {
+            if (!active) return;
+            refreshStatus();
+            if (online) onFix(Weather.latest(locations));
+            handler.postDelayed(this, Math.min(10000L, 60000L-System.currentTimeMillis()%60000L));
+        }
+    };
+
+    DriverRail(View root, ThemeManager theme) {
+        this.root = root;
+        this.theme = theme;
+        app = root.getContext().getApplicationContext();
+        locations = app.getSystemService(LocationManager.class);
+        weather = new Weather(app);
+    }
+
+    static String clock(Date now, ThemeManager.Clock clock) {
+        return new SimpleDateFormat(clock == ThemeManager.Clock.H12 ? "h:mm a" : "HH:mm", Locale.US).format(now);
+    }
+
+    void apply(ThemeManager.Palette p) {
+        palette = p;
+        root.setBackground(ThemeViews.shape(root,p.surface,p.border,38));
+        int[][] states = {{android.R.attr.state_selected},{}};
+        for (int id : new int[]{R.id.tab_panel,R.id.tab_trips,R.id.tab_apps,R.id.tab_settings}) {
+            ImageButton button = root.findViewById(id);
+            StateListDrawable faces = new StateListDrawable();
+            faces.addState(states[0],ThemeViews.shape(button,p.accent,0,24));
+            faces.addState(states[1],ThemeViews.shape(button,0,0,24));
+            button.setBackground(new android.graphics.drawable.RippleDrawable(
+                    ColorStateList.valueOf(p.light ? 0x22000000 : 0x33ffffff),faces,null));
+            button.setImageTintList(new ColorStateList(states,new int[]{p.ink,p.muted}));
+        }
+        ((TextView)root.findViewById(R.id.rail_time)).setTextColor(p.text);
+        ((TextView)root.findViewById(R.id.rail_temp)).setTextColor(p.text);
+        ((ImageView)root.findViewById(R.id.rail_sky)).setColorFilter(p.accent);
+        display();
+    }
+
+    void start() {
+        active = true;
+        handler.removeCallbacks(pulse);
+        pulse.run();
+    }
+
+    void stop() {
+        active = false;
+        handler.removeCallbacks(pulse);
+    }
+
+    void onFix(Location location) {
+        if (active && online) weather.update(location, () -> handler.post(() -> {
+            if (active) display();
+        }));
+    }
+
+    private void display() {
+        ((TextView)root.findViewById(R.id.rail_time)).setText(clock(new Date(),theme.clock()));
+        ((TextView)root.findViewById(R.id.rail_temp)).setText(weather.degrees());
+        ((ImageView)root.findViewById(R.id.rail_sky)).setImageResource(weather.icon());
+    }
+
+    private void status(int id, String name, Boolean on) {
+        ImageView icon = root.findViewById(id);
+        icon.setColorFilter(Boolean.TRUE.equals(on) ? palette.accent : palette.muted);
+        icon.setAlpha(Boolean.TRUE.equals(on) ? 1f : .68f);
+        icon.setContentDescription(name + (on == null ? " indisponível" : on ? " ativo" : " inativo"));
+    }
+
+    void refreshStatus() {
+        display();
+        Boolean gps = null, wifi = null, cell = null, bluetooth = null;
+        online = false;
+        try {
+            if (locations != null) gps = locations.isProviderEnabled(LocationManager.GPS_PROVIDER);
+        } catch (RuntimeException restricted) { gps = null; }
+        try {
+            ConnectivityManager cm = app.getSystemService(ConnectivityManager.class);
+            if (cm != null) {
+                boolean w = false, c = false;
+                for (Network network : cm.getAllNetworks()) {
+                    NetworkCapabilities caps = cm.getNetworkCapabilities(network);
+                    if (caps == null) continue;
+                    w |= caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+                    c |= caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR);
+                }
+                wifi = w;
+                cell = c;
+                NetworkCapabilities net = cm.getNetworkCapabilities(cm.getActiveNetwork());
+                online = net != null && net.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+            }
+        } catch (RuntimeException restricted) { online = false; }
+        try {
+            BluetoothManager manager = app.getSystemService(BluetoothManager.class);
+            BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
+            if (adapter != null) bluetooth = adapter.isEnabled();
+        } catch (RuntimeException restricted) { bluetooth = null; }
+        status(R.id.status_gps,"GPS",gps);
+        status(R.id.status_wifi,"Wi-Fi",wifi);
+        status(R.id.status_bluetooth,"Bluetooth",bluetooth);
+        status(R.id.status_cell,"Sinal celular",cell);
+    }
+}

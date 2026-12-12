@@ -23,7 +23,7 @@ final class DashboardView {
     private final Button demoButton;
     private final Button soundButton;
     private final View[] tabs;
-    private final View[] dockTabs;
+    final DriverRail rail;
     private final View[] pages;
     private final TextView[] readings;
     private final TextView mode;
@@ -39,6 +39,7 @@ final class DashboardView {
     void applyTheme(ThemeManager.Palette colors, ThemeManager.Gauge style) {
         palette = colors;
         paintChildren((ViewGroup) root);
+        rail.apply(colors);
         gauge.apply(colors, style);
         mode.setTextColor(simulated ? colors.demo : colors.accent);
         android.content.res.ColorStateList tint = android.content.res.ColorStateList.valueOf(colors.accent);
@@ -51,6 +52,7 @@ final class DashboardView {
     }
 
     private void paintView(View view) {
+        if (view.getId() == R.id.driver_rail) return;
         if (view instanceof androidx.compose.ui.platform.ComposeView) return;
         if (view instanceof Button) {
             ThemeViews.button((Button)view, palette, view.getId() == R.id.personalize);
@@ -69,7 +71,7 @@ final class DashboardView {
         }
     }
 
-    DashboardView(MainActivity activity, Runnable diagnose, Runnable toggleDemo, Runnable gps,
+    DashboardView(MainActivity activity, ThemeManager theme, Runnable diagnose, Runnable toggleDemo, Runnable gps,
                   Runnable toggleRecording, Runnable playSound, IntConsumer openApp) {
         context = activity;
         inflater = activity.getLayoutInflater();
@@ -86,9 +88,8 @@ final class DashboardView {
         tripStatus = root.findViewById(R.id.trip_status);
         trips = root.findViewById(R.id.trip_rows);
         tabs = new View[]{root.findViewById(R.id.tab_panel), root.findViewById(R.id.tab_trips),
-                root.findViewById(R.id.tab_apps)};
-        dockTabs = new View[]{root.findViewById(R.id.dock_panel), root.findViewById(R.id.dock_trips),
-                root.findViewById(R.id.dock_apps)};
+                root.findViewById(R.id.tab_apps), root.findViewById(R.id.tab_settings)};
+        rail = new DriverRail(root.findViewById(R.id.driver_rail), theme);
         View legacyAppsPage = root.findViewById(R.id.page_apps);
         View appsPage;
         if (DashboardFeatureFlags.isAppsComposeEnabled()) {
@@ -103,7 +104,7 @@ final class DashboardView {
             appsPage = legacyAppsPage;
         }
         pages = new View[]{root.findViewById(R.id.page_panel), root.findViewById(R.id.page_trips),
-                appsPage};
+                appsPage, root.findViewById(R.id.page_settings)};
         readings = new TextView[]{
                 root.findViewById(R.id.metric_battery), root.findViewById(R.id.metric_fuel),
                 root.findViewById(R.id.metric_range), root.findViewById(R.id.metric_rpm),
@@ -118,7 +119,6 @@ final class DashboardView {
         for (int index = 0; index < tabs.length; index++) {
             final int position = index;
             tabs[index].setOnClickListener(view -> selectTab(position));
-            dockTabs[index].setOnClickListener(view -> selectTab(position));
         }
         selectTab(0);
         showMode(false);
@@ -196,19 +196,20 @@ final class DashboardView {
     }
 
     void showImmersiveControls(boolean immersive) {
-        int standardVisibility = immersive ? View.GONE : View.VISIBLE;
-        root.findViewById(R.id.standard_tabs).setVisibility(standardVisibility);
-        root.findViewById(R.id.enter_immersive).setVisibility(standardVisibility);
-        root.findViewById(R.id.dashboard_dock).setVisibility(immersive ? View.VISIBLE : View.GONE);
+        Button toggle = root.findViewById(R.id.enter_immersive);
+        toggle.setText(immersive ? "Sair da tela cheia" : "Ativar tela cheia");
+        toggle.setSelected(immersive);
     }
 
     void selectTab(int index) {
+        if (index < 0 || index >= tabs.length) index = 0;
+        root.findViewById(R.id.page_scroll).scrollTo(0,0);
         selectedTab = index;
         for (int item = 0; item < tabs.length; item++) {
             boolean selected = item == index;
             pages[item].setVisibility(selected ? View.VISIBLE : View.GONE);
             tabs[item].setSelected(selected);
-            dockTabs[item].setSelected(selected);
+
         }
     }
 

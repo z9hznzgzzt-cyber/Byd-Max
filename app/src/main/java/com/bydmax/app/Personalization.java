@@ -46,6 +46,7 @@ final class Personalization {
         group("Destaque", Accent.values(), new String[]{"Azul BYD","Ciano Elétrico","Âmbar Esportivo","Esmeralda Eco"}, 2);
         group("Velocímetro", Gauge.values(), new String[]{"Digital","Analógico","Minimalista"}, 3);
         group("Fundo", Background.values(), new String[]{"Sólido","Oceano","Crepúsculo","Imagem local…"}, 2);
+        group("Relógio", Clock.values(), new String[]{"24h", "12h AM/PM"}, 2);
         group("Barra global", DockSize.values(), new String[]{"Compacta","Expandida"}, 2);
         group("Transparência da barra", Transparency.values(), new String[]{"Opaca","Suave","Vidro"}, 3);
         LinearLayout footer = new LinearLayout(owner);
@@ -129,7 +130,7 @@ final class Personalization {
             Object value = b.getTag();
             if (value != null) b.setSelected(value == manager.mode() || value == manager.gauge()
                     || value == manager.accent() || value == manager.background()
-                    || value == manager.dockSize() || value == manager.transparency());
+                    || value == manager.clock() || value == manager.dockSize() || value == manager.transparency());
             ThemeViews.button(b, p, false);
             if (value instanceof Accent) {
                 int color = p.color((Accent)value);

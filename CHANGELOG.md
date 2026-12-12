@@ -1,5 +1,13 @@
 # Histórico do BYD Max
 
+## 0.5.4 • Barra lateral e Configurações • código 15
+
+- Navegação vertical fixa com quatro páginas, relógio 24h ou 12h AM/PM, clima e indicadores de conectividade. Substitui as abas superiores e o dock interno.
+- Configurações reúne personalização, tela cheia, barra global e diagnóstico. A barra global continua independente.
+- Clima do Open-Meteo com coordenadas aproximadas, cache offline e atualização por tempo ou distância.
+- Galeria nativa como primeira opção. Mantida a cópia JPEG privada do papel de parede.
+- SQLite v2 preservado e nenhum comando físico habilitado.
+
 ## 0.5.3 • Barra global e imagem local • código 14
 
 - Importação local única em segundo plano, JPEG privado, cache durante rotação e recorte do contraste aos limites da imagem. Selecione novamente o fundo antigo ao atualizar da 0.5.2.

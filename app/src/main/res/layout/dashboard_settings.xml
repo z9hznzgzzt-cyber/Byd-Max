@@ -1,0 +1,25 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/page_settings" style="@style/DashCard" android:orientation="vertical"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+    <TextView style="@style/DashTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Configurações"/>
+    <Button android:id="@+id/personalize" style="@style/DashButton" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="Personalização"/>
+    <TextView style="@style/DashText" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="5dp" android:text="Aparência, velocímetro, fundo, relógio e estilo da barra global"/>
+    <Button android:id="@+id/enter_immersive" style="@style/DashButton" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="Ativar tela cheia"/>
+    <TextView style="@style/DashText" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="5dp" android:text="A barra lateral permanece no mesmo lugar."/>
+    <Button android:id="@+id/global_dock" style="@style/DashButton" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="Barra global"/>
+    <TextView style="@style/DashText" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="5dp" android:text="Ativação, navegação e acessibilidade sobre outros apps"/>
+    <Button android:id="@+id/open_diagnostics" style="@style/DashButton" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="Diagnóstico / Teste DiLink"/>
+    <TextView style="@style/DashText" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="5dp" android:text="Permissões e leituras disponíveis na central"/>
+    <TextView style="@style/DashText" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="20dp" android:autoLink="web"
+        android:text="Clima por https://open-meteo.com/ · Com localização autorizada, o app consulta o clima usando coordenadas aproximadas."/>
+</LinearLayout>

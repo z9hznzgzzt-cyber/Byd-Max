@@ -159,6 +159,7 @@ public class ThemeManagerTest {
             scenario.onActivity(a -> {
                 View info = a.findViewById(R.id.open_diagnostics);
                 assertTrue(info.getRight() <= ((View)info.getParent()).getWidth());
+                a.findViewById(R.id.tab_settings).performClick();
                 a.findViewById(R.id.personalize).performClick();
                 View decor = ShadowDialog.getLatestDialog().getWindow().getDecorView();
                 decor.findViewWithTag(Gauge.MINIMAL).performClick();
@@ -171,6 +172,7 @@ public class ThemeManagerTest {
     public void previewSurvivesRecreation() {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(a -> {
+                a.findViewById(R.id.tab_settings).performClick();
                 a.findViewById(R.id.personalize).performClick();
                 ViewGroup decor = (ViewGroup)ShadowDialog.getLatestDialog().getWindow().getDecorView();
                 decor.findViewWithTag(Mode.OLED).performClick();

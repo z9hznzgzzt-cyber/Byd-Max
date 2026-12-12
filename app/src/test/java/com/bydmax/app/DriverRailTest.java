@@ -1,0 +1,81 @@
+package com.bydmax.app;
+
+import android.content.Context;
+import android.location.Location;
+import androidx.test.core.app.ApplicationProvider;
+import java.util.Calendar;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=35)
+public class DriverRailTest {
+    private final Context app = ApplicationProvider.getApplicationContext();
+
+    @Test public void midnightNoonAndPreferences() {
+        ThemeManager theme = new ThemeManager(app);
+        theme.reset();
+        Calendar time = Calendar.getInstance();
+        time.set(2026,0,1,0,5);
+        assertEquals("00:05",DriverRail.clock(time.getTime(),theme.clock()));
+        theme.set(ThemeManager.Clock.H12);
+        ThemeManager reopened = new ThemeManager(app);
+        assertEquals("12:05 AM",DriverRail.clock(time.getTime(),reopened.clock()));
+        time.set(Calendar.HOUR_OF_DAY,12);
+        assertEquals("12:05 PM",DriverRail.clock(time.getTime(),reopened.clock()));
+        time.set(Calendar.HOUR_OF_DAY,23);
+        assertEquals("11:05 PM",DriverRail.clock(time.getTime(),reopened.clock()));
+        theme.reset();
+        assertEquals("23:05",DriverRail.clock(time.getTime(),theme.clock()));
+    }
+
+    @Test public void wmo() {
+        assertEquals(R.drawable.rail_sun,Weather.icon(0));
+        assertEquals(R.drawable.rail_cloud,Weather.icon(3));
+        assertEquals(R.drawable.rail_fog,Weather.icon(48));
+        assertEquals(R.drawable.rail_rain,Weather.icon(63));
+        assertEquals(R.drawable.rail_rain,Weather.icon(82));
+        assertEquals(R.drawable.rail_snow,Weather.icon(85));
+        assertEquals(R.drawable.rail_storm,Weather.icon(99));
+        assertEquals(R.drawable.rail_neutral,Weather.icon(1234));
+    }
+
+    @Test public void offlineAndInvalidResponsesKeepLastGoodObservation() {
+        Weather weather = new Weather(app);
+        assertEquals("--°",weather.degrees());
+        assertEquals(R.drawable.rail_neutral,weather.icon());
+        weather.cache(21.8,95);
+        weather.cache(Double.NaN,0);
+        Weather restored = new Weather(app);
+        assertEquals("22°",restored.degrees());
+        assertEquals(R.drawable.rail_storm,restored.icon());
+    }
+
+    @Test public void throttleSurvivesRecreationAndMovement() {
+        Location fix = new Location("gps");
+        fix.setLatitude(-23);
+        fix.setLongitude(-46);
+        assertTrue(new Weather(app).reserve(fix,1000));
+        Weather weather = new Weather(app);
+        assertFalse(weather.reserve(fix,1200999));
+        assertTrue(weather.reserve(fix,1201000));
+        fix.setLatitude(-23.04);
+        assertFalse(weather.reserve(fix,1202000));
+        fix.setLatitude(-23.05);
+        assertTrue(weather.reserve(fix,1203000));
+        assertFalse(weather.reserve(fix,1203001));
+    }
+
+    @Test public void rejectStaleFutureAndInvalidFixes() {
+        Location fix = new Location("gps");
+        fix.setElapsedRealtimeNanos(10);
+        assertTrue(Weather.valid(fix,11));
+        assertFalse(Weather.valid(fix,9));
+        assertFalse(Weather.valid(fix,3601000000000L));
+        fix.setLatitude(Double.NaN);
+        assertFalse(Weather.valid(fix,11));
+    }
+}

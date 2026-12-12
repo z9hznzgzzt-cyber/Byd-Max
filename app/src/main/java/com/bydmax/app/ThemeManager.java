@@ -19,6 +19,8 @@ import java.nio.file.StandardCopyOption;
 import java.io.InputStream;
 
 public final class ThemeManager {
+    public enum Clock { H24, H12 }
+    Clock clock() { return read(Clock.H24); }
     public enum DockSize { COMPACT, EXPANDED }
     public enum Transparency { OPAQUE, SOFT, GLASS }
     DockSize dockSize() { return read(DockSize.EXPANDED); }

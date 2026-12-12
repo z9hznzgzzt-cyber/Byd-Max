@@ -18,12 +18,15 @@
             android:text="Velocidade"
             android:fontFamily="sans-serif-medium"
             android:textSize="15sp" />
-        <Button
-            android:id="@+id/personalize"
+        <TextView
+            android:id="@+id/source_mode"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            style="@style/DashButton"
-            android:text="Personalização" />
+            style="@style/DashText"
+            android:background="@drawable/dash_chip"
+            android:textSize="12sp"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="6dp" />
     </LinearLayout>
     <com.bydmax.app.SpeedGaugeView
         android:layout_width="match_parent"

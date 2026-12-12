@@ -1,22 +1,32 @@
 # BYD Max
 
-Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.3 · Barra global e imagem local**, código 14.
+Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.4 · Barra lateral e Configurações**, código 15.
+
+## Navegação e clima
+
+A barra esquerda permanece fixa ao entrar e sair da tela cheia. No centro, toque nos ícones de **Painel**, **Viagens**, **Apps** e **Configurações**. A engrenagem reúne Personalização, tela cheia, Barra global e Diagnóstico. O botão Voltar também sai do modo imersivo.
+
+- No topo, o relógio usa a hora da central. Selecione **Configurações → Personalização → Relógio** para alternar entre 24h e 12h AM/PM.
+- Com localização autorizada e internet, o app envia ao [Open-Meteo](https://open-meteo.com/en/docs) a latitude e a longitude arredondadas a duas casas decimais. Usa a última posição válida de até uma hora e consulta temperatura em °C e código meteorológico WMO. Não exige conta, chave ou GMS.
+- O app conserva localmente o último resultado, a hora e a posição da última tentativa para limitar as consultas a uma por 20 minutos, salvo deslocamento superior a 5 km. Sem conexão, os dados podem estar desatualizados. Sem cache, aparece um ícone neutro e --°.
+- Na base, os ícones indicam provedor GPS habilitado, rede Wi-Fi, Bluetooth ligado e rede celular. O destaque indica estado ativo. Leituras restritas ficam discretas e são anunciadas como indisponíveis. A presença de rede não garante internet. O GPS habilitado não garante posição válida.
+- Dados meteorológicos de [Open-Meteo](https://open-meteo.com/) sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Personalizar o painel
 
-Abra **Painel → Velocidade → Personalização**. Cada escolha é salva no dispositivo e aparece imediatamente. O mostrador de 72 km/h é apenas uma prévia. Toque em **Concluir** para fechar.
+Abra **Configurações → Personalização**. Cada escolha é salva no dispositivo e aparece imediatamente. O mostrador de 72 km/h é apenas uma prévia. Toque em **Concluir** para fechar.
 
 - **Aparência** — Automático acompanha o modo dia/noite do Android no DiLink. Claro, Escuro e OLED são manuais. Para preto puro (#000000), use OLED com fundo sólido.
 - **Destaque** — Azul BYD, Ciano Elétrico, Âmbar Esportivo ou Esmeralda Eco.
 - **Velocímetro** — Digital, Analógico ou Minimalista.
-- **Fundo** — Sólido, Oceano, Crepúsculo ou Imagem local. Escolha uma imagem pelo seletor do Android. O app importa a foto uma vez e aplica uma camada de contraste. A cópia privada em filesDir/wallpaper.jpg tem até 1280 px no maior lado, em JPEG com qualidade 85. O original pode ser removido após a importação. Se a cópia estiver ausente ou inválida, o app avisa e aplica o fundo sólido. Ao atualizar da 0.5.2, escolha a foto novamente.
+- **Fundo** — Sólido, Oceano, Crepúsculo ou Imagem local. Escolha uma imagem pela galeria da central. Se não houver galeria compatível, o app abre o seletor local do Android. O app importa a foto uma vez e aplica uma camada de contraste. A cópia privada em filesDir/wallpaper.jpg tem até 1280 px no maior lado, em JPEG com qualidade 85. O original pode ser removido após a importação. Se a cópia estiver ausente ou inválida, o app avisa e aplica o fundo sólido. Ao atualizar da 0.5.2, escolha a foto novamente.
 - **Restaurar padrão** — volta a Automático, Ciano Elétrico, Digital e Sólido. Remove a cópia privada e restaura a barra expandida com transparência suave. O arquivo de origem e as viagens permanecem intactos.
 
 Para validar na central estacionada, alterne o modo dia/noite em Automático, gire a tela com a prévia aberta, reabra o app após escolher uma foto e confira a restauração. A disponibilidade da telemetria continua a mesma da R3.
 
 ## Barra global
 
-1. Após instalar ou atualizar o APK, abra o BYD Max antes de reativar **BYD Max • Navegação** em Acessibilidade. No painel, entre em **Barra → Acessibilidade** e depois volte a **Barra → Ativar**.
+1. Após instalar ou atualizar o APK, abra o BYD Max antes de reativar **BYD Max • Navegação** em Acessibilidade. Entre em **Configurações → Barra global → Acessibilidade** e depois volte a **Barra global → Ativar**.
 2. Com o serviço conectado, Voltar, Início e Recentes usam ações do Android e a janela de acessibilidade dispensa ADB. Sem ele, autorize a sobreposição comum. Essa alternativa não fornece navegação nem eventos de tela prioritária.
 3. Em **Personalização**, escolha Compacta ou Expandida e transparência Opaca, Suave ou Vidro. A compacta reduz as margens e esconde o atalho BYD Max. Em telas estreitas, navegação e mídia ficam em linhas separadas. Os botões de mídia dependem do player ativo. O indicador A/C mostra o código informado pela central ou um traço quando indisponível. Não há comandos de climatização.
 4. Toque em **Fechar** ou **Desligar** na notificação para encerrar a barra.
@@ -27,7 +37,7 @@ A detecção de câmera e AVM é experimental. Usa somente pacote e classe dos e
 
 - Use Simular para testar a interface sem atuar no veículo. O histórico local usa SQLite com recuperação de viagens interrompidas.
 - Leituras de velocidade, energia, carga, marcha e climatização dependem do firmware e das permissões. A sondagem de pneus, motor, áudio e luzes identifica interfaces disponíveis. A consulta de metadados das câmeras não captura imagens.
-- A versão 0.5.3 não habilita novos comandos físicos. Os campos adicionais de viagens ficam vazios até haver coleta confiável. A migração é para frente. Não reinstale uma versão antiga sobre o banco v2 sem um plano de restauração.
+- A versão 0.5.4 não habilita novos comandos físicos. Os campos adicionais de viagens ficam vazios até haver coleta confiável. A migração é para frente. Não reinstale uma versão antiga sobre o banco v2 sem um plano de restauração.
 
 ## Compilar e testar no Windows
 
@@ -50,7 +60,7 @@ No Android Studio, abra **app → res → layout → activity_dashboard.xml** e 
 
 ## Diagnóstico de leitura
 
-Com o carro estacionado, desative Simular e abra Diagnóstico → Teste DiLink. A solicitação pelo aplicativo só se aplica a permissões de execução. Se recusar, o diagnóstico prossegue com o acesso existente. Confira SPEED e STATISTIC no relatório e os resultados dos métodos de leitura. A indicação GPS identifica a fonte alternativa de velocidade.
+Com o carro estacionado, desative Simular e abra Configurações → Diagnóstico / Teste DiLink → Teste DiLink. A solicitação pelo aplicativo só se aplica a permissões de execução. Se recusar, o diagnóstico prossegue com o acesso existente. Confira SPEED e STATISTIC no relatório e os resultados dos métodos de leitura. A indicação GPS identifica a fonte alternativa de velocidade.
 
 ### Resultado da R3 no Song Pro 2025 • 11/12/2026
 

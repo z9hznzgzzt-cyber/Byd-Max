@@ -1,119 +1,16 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="@color/dash_background"
-    tools:context=".MainActivity">
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="10dp">
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            style="@style/DashTitle"
-            android:text="BYD Max"
-            android:singleLine="true"
-            android:ellipsize="end"
-            android:layout_weight="1"
-            android:textSize="22sp" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            style="@style/DashText"
-            android:id="@+id/source_mode"
-            android:text="GPS"
-            android:background="@drawable/dash_chip"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="7dp"
-            tools:text="DEMONSTRAÇÃO" />
-    </LinearLayout>
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingHorizontal="16dp"
-        android:paddingBottom="6dp"
-        android:gravity="center_vertical">
-        <Button
-            android:id="@+id/global_dock"
-            style="@style/DashButton"
-            android:layout_width="0dp"
-            android:layout_weight="1"
-            android:layout_height="wrap_content"
-            android:text="Barra"
-            android:contentDescription="Barra global" />
-        <Button
-            android:id="@+id/enter_immersive"
-            style="@style/DashButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:text="@string/enter_immersive" />
-        <Button
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            style="@style/DashButton"
-            android:id="@+id/open_diagnostics"
-            android:text="Info"
-            android:layout_marginStart="8dp"
-            android:contentDescription="Diagnóstico da central" />
-    </LinearLayout>
-    <LinearLayout
-        android:id="@+id/standard_tabs"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingHorizontal="16dp"
-        android:paddingBottom="8dp">
-        <Button
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            style="@style/DashTab"
-            android:text="Painel"
-            android:id="@+id/tab_panel"
-            android:layout_marginStart="0dp"
-            tools:selected="true" />
-        <Button
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            style="@style/DashTab"
-            android:text="Viagens"
-            android:id="@+id/tab_trips"
-            android:layout_marginStart="8dp" />
-        <Button
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            style="@style/DashTab"
-            android:text="Apps"
-            android:id="@+id/tab_apps"
-            android:layout_marginStart="8dp" />
-    </LinearLayout>
-    <ScrollView
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:fillViewport="true">
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingHorizontal="16dp"
-            android:paddingTop="8dp"
-            android:paddingBottom="20dp">
-            <include
-                layout="@layout/dashboard_panel" />
-            <include
-                layout="@layout/dashboard_trips"
-                android:visibility="gone" />
-            <include
-                layout="@layout/dashboard_apps"
-                android:visibility="gone" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:layoutDirection="ltr" android:padding="10dp"
+    android:background="@color/dash_background">
+    <include layout="@layout/driver_rail"/>
+    <ScrollView android:id="@+id/page_scroll" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="match_parent" android:layout_marginStart="12dp" android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:paddingBottom="12dp">
+            <include layout="@layout/dashboard_panel"/>
+            <include layout="@layout/dashboard_trips" android:visibility="gone"/>
+            <include layout="@layout/dashboard_apps" android:visibility="gone"/>
+            <include layout="@layout/dashboard_settings" android:visibility="gone"/>
         </LinearLayout>
     </ScrollView>
-    <include layout="@layout/dashboard_dock" />
 </LinearLayout>
