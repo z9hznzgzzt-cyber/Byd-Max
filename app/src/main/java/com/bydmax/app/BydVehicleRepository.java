@@ -7,7 +7,7 @@ final class BydVehicleRepository implements VehicleRepository {
     private final Context context;
 
     BydVehicleRepository(Context context) {
-        this.context = context;
+        this.context = new BydPermissionContext(context);
     }
 
     @Override public VehicleSnapshot read() {
