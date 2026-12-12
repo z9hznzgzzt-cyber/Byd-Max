@@ -1,13 +1,25 @@
 # BYD Max
 
-Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. Base 0.5.0. A **0.5.1 está em desenvolvimento**.
+Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.2 · Personalização**, código 13. A 0.5.1 foi encerrada na R3.
+
+## Personalizar o painel
+
+Abra **Painel → Velocidade → Personalização**. Cada escolha é salva no dispositivo e aparece imediatamente. O mostrador de 72 km/h é apenas uma prévia. Toque em **Concluir** para fechar.
+
+- **Aparência** — Automático acompanha o modo dia/noite do Android no DiLink. Claro, Escuro e OLED são manuais. Para preto puro (#000000), use OLED com fundo sólido.
+- **Destaque** — Azul BYD, Ciano Elétrico, Âmbar Esportivo ou Esmeralda Eco.
+- **Velocímetro** — Digital, Analógico ou Minimalista.
+- **Fundo** — Sólido, Oceano, Crepúsculo ou Imagem local. Escolha uma imagem pelo seletor do Android. O app guarda acesso de leitura ao documento e aplica uma camada de contraste. Se o arquivo ficar inacessível, o fundo volta ao sólido.
+- **Restaurar padrão** — volta a Automático, Ciano Elétrico, Digital e Sólido. Remove a referência à imagem sem excluir o arquivo ou alterar as viagens.
+
+Para validar na central estacionada, alterne o modo dia/noite em Automático, gire a tela com a prévia aberta, reabra o app após escolher uma foto e confira a restauração. A disponibilidade da telemetria continua a mesma da R3.
 
 ## Uso e compatibilidade
 
 - Use Simular para testar a interface sem atuar no veículo. O histórico local usa SQLite com recuperação de viagens interrompidas.
 - No DiLink, abra o BYD Max antes de ativar **BYD Max • Navegação** em Acessibilidade, inclusive após atualizar. A barra atual requer autorização de sobreposição.
 - Leituras de velocidade, energia, carga, marcha e climatização dependem do firmware e das permissões. A sondagem de pneus, motor, áudio e luzes identifica interfaces disponíveis. A consulta de metadados das câmeras não captura imagens.
-- A versão 0.5.1 não habilita novos comandos físicos. Os campos adicionais de viagens ficam vazios até haver coleta confiável. A migração é para frente. Não reinstale uma versão antiga sobre o banco v2 sem um plano de restauração.
+- A versão 0.5.2 não habilita novos comandos físicos. Os campos adicionais de viagens ficam vazios até haver coleta confiável. A migração é para frente. Não reinstale uma versão antiga sobre o banco v2 sem um plano de restauração.
 
 ## Compilar e testar no Windows
 

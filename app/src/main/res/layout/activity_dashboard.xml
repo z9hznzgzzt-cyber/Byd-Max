@@ -19,6 +19,8 @@
             android:layout_height="wrap_content"
             style="@style/DashTitle"
             android:text="BYD Max"
+            android:singleLine="true"
+            android:ellipsize="end"
             android:layout_weight="1"
             android:textSize="22sp" />
         <TextView
@@ -31,10 +33,18 @@
             android:paddingHorizontal="10dp"
             android:paddingVertical="7dp"
             tools:text="DEMONSTRAÇÃO" />
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="16dp"
+        android:paddingBottom="6dp"
+        android:gravity="center_vertical">
         <Button
             android:id="@+id/global_dock"
             style="@style/DashButton"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
+            android:layout_weight="1"
             android:layout_height="wrap_content"
             android:text="Barra"
             android:contentDescription="Barra global" />

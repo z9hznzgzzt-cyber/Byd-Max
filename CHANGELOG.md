@@ -1,6 +1,13 @@
 # Histórico do BYD Max
 
-## 0.5.1 • em desenvolvimento • código 12
+## 0.5.2 • Personalização • código 13
+
+- Prévia imediata e preferências locais compartilhadas pelo painel XML e pelos componentes Compose.
+- Quatro aparências, quatro cores, dois gradientes, imagem local com contraste e retorno seguro ao fundo sólido.
+- Velocímetros Digital, Analógico e Minimalista, com restauração dos padrões do painel.
+- Sem alteração no SQLite v2 ou habilitação de comandos físicos.
+
+## 0.5.1 • encerrada na R3 • código 12
 
 - R3 · Teste no Song Pro confirmou exportação legível e acesso negado à velocidade e às estatísticas da BYD. O painel continua usando GPS.
 - R3 · Salvar .txt confere os bytes após fechar e reler o arquivo e mostra tamanho e caminho na central. Não substitui arquivos anteriores.

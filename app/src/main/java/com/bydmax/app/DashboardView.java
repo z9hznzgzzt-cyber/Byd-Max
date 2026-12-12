@@ -32,6 +32,42 @@ final class DashboardView {
     private final TextView tripStatus;
     private final LinearLayout trips;
     private int selectedTab;
+    private ThemeManager.Palette palette;
+    private boolean simulated;
+    private final java.util.WeakHashMap<TextView, Boolean> secondary = new java.util.WeakHashMap<>();
+
+    void applyTheme(ThemeManager.Palette colors, ThemeManager.Gauge style) {
+        palette = colors;
+        paintChildren((ViewGroup) root);
+        gauge.apply(colors, style);
+        mode.setTextColor(simulated ? colors.demo : colors.accent);
+        android.content.res.ColorStateList tint = android.content.res.ColorStateList.valueOf(colors.accent);
+        demoSpeed.setThumbTintList(tint);
+        demoSpeed.setProgressTintList(tint);
+    }
+
+    private void paintChildren(ViewGroup group) {
+        for (int i = 0; i < group.getChildCount(); i++) paintView(group.getChildAt(i));
+    }
+
+    private void paintView(View view) {
+        if (view instanceof androidx.compose.ui.platform.ComposeView) return;
+        if (view instanceof Button) {
+            ThemeViews.button((Button)view, palette, view.getId() == R.id.personalize);
+        } else if (view instanceof TextView) {
+            TextView label = (TextView)view;
+            boolean subtle = secondary.computeIfAbsent(label,
+                    v -> v.getCurrentTextColor() == context.getColor(R.color.dash_muted));
+            label.setTextColor(subtle ? palette.muted : palette.text);
+            if (label == mode) label.setBackground(ThemeViews.shape(view, palette.button, 0, 12));
+        } else if (view instanceof ViewGroup) {
+            if (view.getBackground() != null) {
+                int surface = (palette.surface & 0x00ffffff) | 0xe8000000;
+                view.setBackground(ThemeViews.shape(view, surface, palette.border, 16));
+            }
+            paintChildren((ViewGroup)view);
+        }
+    }
 
     DashboardView(MainActivity activity, Runnable diagnose, Runnable toggleDemo, Runnable gps,
                   Runnable toggleRecording, Runnable playSound, IntConsumer openApp) {
@@ -98,13 +134,15 @@ final class DashboardView {
             TextView detail = row.findViewById(R.id.trip_details);
             name.setText(names[index]);
             detail.setText(details[index]);
+            if (palette != null) paintView(row);
             trips.addView(row);
         }
     }
 
     void showMode(boolean demo) {
         mode.setText(demo ? "DEMONSTRAÇÃO" : "GPS");
-        mode.setTextColor(context.getColor(demo ? R.color.dash_demo : R.color.dash_accent));
+        simulated = demo;
+        if (palette != null) mode.setTextColor(demo ? palette.demo : palette.accent);
         demoButton.setText(demo ? "Sair da simulação" : "Simular");
         demoSpeed.setVisibility(demo ? View.VISIBLE : View.GONE);
         soundButton.setVisibility(demo ? View.VISIBLE : View.GONE);

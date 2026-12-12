@@ -1,6 +1,6 @@
 # BYD Max • Guia de desenvolvimento
 
-Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. Base de referência [0.5.0 · 25d41f5](https://github.com/z9hznzgzzt-cyber/Byd-Max/tree/25d41f5). Verifique a versão em `app/build.gradle` antes de começar.
+Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. Base da 0.5.2 em [0.5.1 R3 · f3e0f73](https://github.com/z9hznzgzzt-cyber/Byd-Max/tree/f3e0f73). Verifique a versão em `app/build.gradle` antes de começar.
 
 ## Como trabalhar
 
@@ -22,12 +22,12 @@ Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 19
 
 No diagnóstico R3 de 11/12/2026, foram detectados `BYDAutoEngineDevice` (métodos `getEngineSpeed`, `getEnginePower`, `getOilLevel` e `getEngineVoiceSimulatorState`), `BYDAutoTyreDevice`, `BYDAutoLightDevice` e `BYDAutoAudioDevice`. Classificar como detectados até confirmar valores, unidades e permissões. A busca por `android.hardware.BmmCameraInfo` retornou `ClassNotFoundException` nessa instalação. Não inferir ausência de câmeras físicas. Reavaliar a integração antes da 0.8.
 
-A R3 confirmou recusas por assinatura em SPEED_GET e STATISTIC_GET. Consulte a matriz do README. **R4 proposta, antes da 0.5.2** — auditar a origem dos dados da 0.4.2, comparar GPS, simulação e leituras autorizadas, testar cada sinal separadamente e distinguir na tela origem, restrição, ausência e expiração. Preservar GPS e a verificação dos arquivos da R3. Não simular concessão de permissões.
+A R3 confirmou recusas por assinatura em SPEED_GET e STATISTIC_GET. Consulte a matriz do README. A 0.5.1 foi encerrada na R3. Preservar GPS e a verificação dos arquivos da R3. Não simular concessão de permissões.
 
 ## Entregas e critérios de aceite
 
 1. **0.5.1 · Fundação (code 12)**. SQLite v2 em instalações novas e migração v1, com start_soc, end_soc, start_fuel, end_fuel e odometer_delta anuláveis em trips. Atualize por id e insira apenas se ausente na mesma transação. Preserve legacy_import, viagens pendentes e campos não enviados. Teste migração, checkpoints repetidos e recuperação. Introduza SafetyGate e VehicleCapabilities sem escrita real. Diagnostique pneus, motor, luzes, áudio e metadados 360° somente em leitura, sem duplicar o relatório de permissões.
-2. **0.5.2 · Personalização**. Tema automático pelo sistema, claro, escuro e OLED, quatro cores, gradientes e imagem local. Persistir preferências e testar rotação, contraste e restauração no painel e velocímetro.
+2. **0.5.2 · Personalização (code 13)**. ThemeManager centraliza a paleta XML e Compose. Use SharedPreferences, uiMode para Automático e acesso persistente ao documento escolhido. Validar Claro, Escuro e OLED, quatro destaques, fundos sólidos, gradientes e imagens, e velocímetro digital, analógico ou minimalista. Testar rotação com prévia aberta, restauração, contraste e remoção do arquivo. Preservar SQLite v2 e os bloqueios de comandos físicos.
 3. **0.5.3 · Barra global**. Uma única barra via acessibilidade conectada ou overlay autorizado, fechamento sempre acessível, mídia e clima validado. Se faltar autorização, mantenha clima somente leitura. Abrir BYD Max antes de ativar BYD Max • Navegação após atualizar. Testar reconexão, rotação, Waze, Spotify, CarPlay e Android Auto nativos. Ocultar diante de câmera de ré e interfaces prioritárias.
 4. **0.5.4 · Controles**. Integrar controlador simulado e real por operação. Validar clima, portas, vidros, retrovisores, porta-malas, bancos, luzes configuráveis, áudio e recarga individualmente. Liberar apenas o que passou pelos testes e pela validação no veículo.
 

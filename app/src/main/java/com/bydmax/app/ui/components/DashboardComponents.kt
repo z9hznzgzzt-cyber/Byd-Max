@@ -22,7 +22,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.bydmax.app.ui.theme.DashboardColors
+import androidx.compose.material.MaterialTheme
 import com.bydmax.app.ui.theme.DashboardShapes
 import com.bydmax.app.ui.theme.DashboardTypography
 
@@ -35,10 +35,10 @@ fun DashCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(DashboardShapes.CardShape)
-            .background(DashboardColors.Surface)
+            .background(MaterialTheme.colors.surface.copy(alpha = .91f))
             .border(
                 width = 1.dp,
-                color = DashboardColors.Border,
+                color = MaterialTheme.colors.onSurface.copy(alpha = .20f),
                 shape = DashboardShapes.CardShape
             )
             .padding(horizontal = 18.dp, vertical = 16.dp),
@@ -54,6 +54,7 @@ fun DashTitle(
     Text(
         text = text,
         modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colors.onSurface,
         style = DashboardTypography.CardTitle
     )
 }
@@ -73,10 +74,10 @@ fun DashButton(
         modifier = modifier
             .defaultMinSize(minHeight = minHeight)
             .clip(DashboardShapes.ButtonShape)
-            .background(DashboardColors.Button)
+            .background(MaterialTheme.colors.primaryVariant)
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(color = DashboardColors.Ripple),
+                indication = ripple(color = MaterialTheme.colors.primary),
                 role = Role.Button,
                 onClick = onClick
             )
@@ -85,6 +86,7 @@ fun DashButton(
     ) {
         Text(
             text = text,
+            color = MaterialTheme.colors.onSurface,
             style = DashboardTypography.ButtonLabel,
             textAlign = textAlign
         )

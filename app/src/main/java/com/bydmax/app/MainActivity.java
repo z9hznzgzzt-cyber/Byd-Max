@@ -114,12 +114,90 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         status.setText("Aguardando leitura do GPS");
     };
 
+    private ThemeManager theme;
+    private Personalization customization;
+    private final java.util.concurrent.ExecutorService images =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private android.graphics.Bitmap wallpaper;
+    private String loadedPath = "";
+    private int requestId;
+    private final androidx.activity.result.ActivityResultLauncher<Intent> document =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        Intent data = result.getData();
+                        if (result.getResultCode() != RESULT_OK || data == null || data.getData() == null) return;
+                        Uri uri = data.getData();
+                        try {
+                            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            theme.selectImage(uri);
+                            loadedPath = "";
+                            refreshTheme();
+                        } catch (RuntimeException denied) {
+                            Toast.makeText(this, "Não foi possível manter o acesso à imagem.", Toast.LENGTH_LONG).show();
+                        }
+                    });
+
+    void pickWallpaper() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try {
+            document.launch(intent);
+        } catch (ActivityNotFoundException | SecurityException error) {
+            Toast.makeText(this, "Seletor de imagens indisponível.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showCustomization() {
+        if (customization == null) customization = new Personalization(this, theme);
+        customization.render(theme.resolve(getResources().getConfiguration().uiMode), wallpaper);
+        customization.dialog.show();
+    }
+
+    void refreshTheme() {
+        int ticket = ++requestId;
+        String path = theme.image();
+        boolean wantsPhoto = theme.background() == ThemeManager.Background.IMAGE;
+        if (!wantsPhoto || !path.equals(loadedPath)) {
+            wallpaper = null;
+            loadedPath = "";
+        }
+        paintTheme();
+        if (wantsPhoto && wallpaper == null) {
+            images.execute(() -> {
+                android.graphics.Bitmap bitmap = theme.load(path);
+                runOnUiThread(() -> {
+                    if (ticket != requestId || isDestroyed() || isFinishing()) return;
+                    if (bitmap == null) {
+                        theme.set(ThemeManager.Background.SOLID);
+                        Toast.makeText(this, "Imagem indisponível. Fundo sólido aplicado.", Toast.LENGTH_LONG).show();
+                    } else {
+                        wallpaper = bitmap;
+                        loadedPath = path;
+                    }
+                    paintTheme();
+                });
+            });
+        }
+    }
+
+    private void paintTheme() {
+        ThemeManager.Palette p = theme.resolve(getResources().getConfiguration().uiMode);
+        dashboard.root.setBackground(theme.backdrop(p, wallpaper));
+        dashboard.applyTheme(p, theme.gauge());
+        getWindow().setStatusBarColor(p.base);
+        getWindow().setNavigationBarColor(p.base);
+        WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        bars.setAppearanceLightStatusBars(p.light);
+        bars.setAppearanceLightNavigationBars(p.light);
+        if (customization != null) customization.render(p, wallpaper);
+    }
+
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
         vehicleRepository = new BydVehicleRepository(getApplicationContext());
-        getWindow().setStatusBarColor(getColor(R.color.dash_background));
-        getWindow().setNavigationBarColor(getColor(R.color.dash_background));
+        theme = new ThemeManager(this);
         locationManager = getSystemService(LocationManager.class);
         dashboard = new DashboardView(this, this::showDisplays, this::toggleDemo,
                 this::enableGps, this::toggleRecording, this::previewEngine,
@@ -147,6 +225,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             }
         }
         setContentView(dashboard.root);
+        findViewById(R.id.personalize).setOnClickListener(v -> showCustomization());
         findViewById(R.id.global_dock).setOnClickListener(view -> configureDock());
         findViewById(R.id.enter_immersive).setOnClickListener(view -> setDashboardImmersive(true));
         findViewById(R.id.exit_immersive).setOnClickListener(view -> setDashboardImmersive(false));
@@ -156,6 +235,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             demo = state.getBoolean("demo");
             demoSpeed.setProgress(state.getInt("demoSpeed", 50));
             dashboard.selectTab(state.getInt("tab"));
+            if (state.getBoolean("personalization")) showCustomization();
             if (state.getBoolean("immersive")) setDashboardImmersive(true);
         }
         updateTrips();
@@ -163,6 +243,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     @Override
     protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean("personalization", customization != null && customization.dialog.isShowing());
         state.putBoolean("demo", demo);
         state.putInt("demoSpeed", demoSpeed.getProgress());
         state.putInt("tab", dashboard.selectedTab());
@@ -202,6 +283,8 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     protected void onResume() {
         super.onResume();
+        loadedPath = "";
+        refreshTheme();
         if (!DockOverlayService.active) DockOverlayService.recoverNavigationPolicy(this);
         resumed = true;
         handler.post(telemetryTick);
@@ -358,6 +441,9 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     @Override
     protected void onDestroy() {
+        requestId++;
+        images.shutdownNow();
+        if (customization != null) customization.dialog.dismiss();
         telemetryExecutor.shutdownNow();
         super.onDestroy();
     }

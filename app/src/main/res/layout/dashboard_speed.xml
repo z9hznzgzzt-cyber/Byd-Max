@@ -6,13 +6,25 @@
     android:layout_height="wrap_content"
     style="@style/DashCard"
     android:orientation="vertical">
-    <TextView
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        style="@style/DashText"
-        android:text="Velocidade"
-        android:fontFamily="sans-serif-medium"
-        android:textSize="15sp" />
+        android:gravity="center_vertical">
+        <TextView
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            style="@style/DashText"
+            android:text="Velocidade"
+            android:fontFamily="sans-serif-medium"
+            android:textSize="15sp" />
+        <Button
+            android:id="@+id/personalize"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            style="@style/DashButton"
+            android:text="Personalização" />
+    </LinearLayout>
     <com.bydmax.app.SpeedGaugeView
         android:layout_width="match_parent"
         android:layout_height="@dimen/dash_gauge_height"
