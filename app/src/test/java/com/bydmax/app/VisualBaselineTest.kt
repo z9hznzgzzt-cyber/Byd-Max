@@ -114,13 +114,40 @@ class VisualBaselineTest {
                 val bar = activity.layoutInflater.inflate(R.layout.global_dock,null) as android.widget.LinearLayout
                 DockOverlayService.styleBar(bar,theme,activity.resources.configuration)
                 val climate = DockClimate()
-                climate.attach(bar,null,0,theme.resolve(0))
+                var shown: View? = null
+                val manager = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader,
+                    arrayOf(android.view.WindowManager::class.java)) { _,method,args ->
+                    if (method.name == "addView") shown = args[0] as View
+                    null
+                } as android.view.WindowManager
+                val panels = DockPanel(bar,manager,android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+                climate.attach(bar,panels,theme.resolve(0))
+                val media = DockMedia(bar,panels,theme.resolve(0))
+                DockPanel.feedback(bar,theme.resolve(0))
+                media.start()
                 bar.measure(View.MeasureSpec.makeMeasureSpec(root.width,View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
                 bar.layout(0,0,root.width,bar.measuredHeight)
                 val bitmap = Bitmap.createBitmap(root.width,bar.height,Bitmap.Config.ARGB_8888)
                 bar.draw(Canvas(bitmap))
                 saveScreenshot(bitmap,screenshotDir,"056-barra")
+                fun capture(view: View, name: String, width: Int) {
+                    view.animate().cancel()
+                    view.alpha = 1f
+                    view.translationY = 0f
+                    view.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+                    view.layout(0,0,width,view.measuredHeight)
+                    val image = Bitmap.createBitmap(width,view.height,Bitmap.Config.ARGB_8888)
+                    view.draw(Canvas(image))
+                    saveScreenshot(image,screenshotDir,name)
+                }
+                climate.choices(true).getChildAt(4).performClick()
+                capture(bar,"056-clima",root.width)
+                capture(climate.choices(true),"056-ventilador",ThemeViews.dp(bar,464))
+                bar.findViewById<View>(R.id.global_player).performClick()
+                capture(requireNotNull(shown),"056-player",ThemeViews.dp(bar,360))
+                media.stop()
                 climate.detach()
             }
         }

@@ -3,7 +3,7 @@
 ## 0.5.6 • Personalização e launcher • código 17
 
 - Configurações por categoria, oito cores e relógio de 12 horas com sufixo reduzido.
-- Barra Global em faixa única, climatização simulada e miniplayer com acesso opcional às sessões de mídia.
+- Barra Global de 56 dp com resposta ao toque, climatização simulada, sete níveis de ventilação e miniplayer expansível com progresso da sessão de mídia.
 
 - Pílula adaptativa com transparência independente, conectividade alinhada e atalhos de Wi-Fi e Bluetooth.
 - Personalização e Apps ocultos em duas colunas nas telas largas, com títulos fixos e contraste revisado. Em retrato estreito, use Voltar.

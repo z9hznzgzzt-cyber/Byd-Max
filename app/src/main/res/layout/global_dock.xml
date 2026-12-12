@@ -1,40 +1,39 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="56dp" android:orientation="horizontal" android:gravity="center_vertical">
     <HorizontalScrollView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:fillViewport="true">
         <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical">
                 <ImageButton android:id="@+id/global_back" style="@style/GlobalDockButton" android:src="@drawable/dock_back" android:contentDescription="Voltar" />
                 <ImageButton android:id="@+id/global_home" style="@style/GlobalDockButton" android:src="@drawable/dock_home" android:contentDescription="Início" />
                 <ImageButton android:id="@+id/global_recent" style="@style/GlobalDockButton" android:src="@drawable/dock_recent" android:contentDescription="Recentes" />
             </LinearLayout>
             <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-                <TextView android:id="@+id/global_climate" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:text="Clima · Simulação" />
-                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content">
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical">
                     <ImageButton android:id="@+id/global_driver_down" style="@style/GlobalDockButton" android:src="@drawable/dock_minus" android:contentDescription="Diminuir · motorista" />
-                    <TextView android:id="@+id/global_driver" android:layout_width="48dp" android:layout_height="48dp" android:gravity="center" android:textSize="20sp" android:text="22°" />
+                    <TextView android:id="@+id/global_driver" android:layout_width="48dp" android:layout_height="48dp" android:gravity="center" android:textSize="20sp" android:text="OFF" android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="20sp" />
                     <ImageButton android:id="@+id/global_driver_up" style="@style/GlobalDockButton" android:src="@drawable/dock_plus" android:contentDescription="Aumentar · motorista" />
                     <ImageButton android:id="@+id/global_defrost" style="@style/GlobalDockButton" android:src="@drawable/dock_defrost" android:contentDescription="Desembaçador" />
-                    <ImageButton android:id="@+id/global_fan" style="@style/GlobalDockButton" android:src="@drawable/dock_fan" android:contentDescription="Ventilador" />
+                    <FrameLayout android:layout_width="48dp" android:layout_height="48dp">
+                        <ImageButton android:id="@+id/global_fan" style="@style/GlobalDockButton" android:src="@drawable/dock_fan" android:contentDescription="Ventilador" />
+                        <TextView android:id="@+id/fan_badge" android:layout_width="16dp" android:layout_height="16dp"
+                            android:layout_gravity="top|end" android:layout_margin="3dp" android:gravity="center"
+                            android:importantForAccessibility="no" android:includeFontPadding="false"
+                            android:textSize="10sp" android:fontFamily="sans-serif-medium" android:visibility="gone"/>
+                    </FrameLayout>
                     <ImageButton android:id="@+id/global_air" style="@style/GlobalDockButton" android:src="@drawable/dock_air" android:contentDescription="Recirculação" />
                     <ImageButton android:id="@+id/global_passenger_down" style="@style/GlobalDockButton" android:src="@drawable/dock_minus" android:contentDescription="Diminuir · passageiro" />
-                    <TextView android:id="@+id/global_passenger" android:layout_width="48dp" android:layout_height="48dp" android:gravity="center" android:textSize="20sp" android:text="22°" />
+                    <TextView android:id="@+id/global_passenger" android:layout_width="48dp" android:layout_height="48dp" android:gravity="center" android:textSize="20sp" android:text="OFF" android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="20sp" />
                     <ImageButton android:id="@+id/global_passenger_up" style="@style/GlobalDockButton" android:src="@drawable/dock_plus" android:contentDescription="Aumentar · passageiro" />
                 </LinearLayout>
             </LinearLayout>
-            <LinearLayout android:layout_width="252dp" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center">
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingHorizontal="12dp">
+            <LinearLayout android:layout_width="252dp" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center">
+                <LinearLayout android:id="@+id/global_player" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:gravity="center_vertical" android:paddingHorizontal="12dp">
                     <ImageView android:id="@+id/global_art" android:layout_width="38dp" android:layout_height="38dp" android:src="@drawable/dock_music" android:scaleType="centerCrop" />
                     <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:paddingStart="10dp" android:orientation="vertical">
                         <TextView android:id="@+id/global_song" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Sem mídia" android:textSize="14sp" android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" />
                         <TextView android:id="@+id/global_artist" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" />
                     </LinearLayout>
                 </LinearLayout>
-                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content">
-                    <ImageButton android:id="@+id/global_previous" style="@style/GlobalDockButton" android:src="@drawable/dock_previous" android:contentDescription="Anterior" />
-                    <ImageButton android:id="@+id/global_play" style="@style/GlobalDockButton" android:src="@drawable/dock_play" android:contentDescription="Reproduzir ou pausar" />
-                    <ImageButton android:id="@+id/global_next" style="@style/GlobalDockButton" android:src="@drawable/dock_next" android:contentDescription="Próxima" />
-                    <ImageButton android:id="@+id/global_repeat" style="@style/GlobalDockButton" android:src="@drawable/dock_repeat" android:contentDescription="Repetir" />
-                    <ImageButton android:id="@+id/global_shuffle" style="@style/GlobalDockButton" android:src="@drawable/dock_shuffle" android:contentDescription="Aleatório" />
-                </LinearLayout>
+                <ImageButton android:id="@+id/global_play" style="@style/GlobalDockButton" android:src="@drawable/dock_play" android:contentDescription="Reproduzir ou pausar" />
             </LinearLayout>
         </LinearLayout>
     </HorizontalScrollView>

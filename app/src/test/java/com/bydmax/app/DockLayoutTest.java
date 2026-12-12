@@ -20,6 +20,11 @@ public class DockLayoutTest {
     @Test @Config(qualifiers="w960dp-h540dp-land")
     public void landscape() { check(960, LinearLayout.HORIZONTAL); }
 
+    private int tint(View root,int id) {
+        android.widget.ImageView icon = root.findViewById(id);
+        return icon.getImageTintList().getDefaultColor();
+    }
+
     private void check(int width, int orientation) {
         Context app = ApplicationProvider.getApplicationContext();
         ThemeManager theme = new ThemeManager(app);
@@ -38,16 +43,58 @@ public class DockLayoutTest {
             assertTrue(close.getRight() <= ((View)close.getParent()).getWidth());
             assertEquals(View.VISIBLE,close.getVisibility());
             assertTrue(bar.findViewById(R.id.global_play).getWidth() >= ThemeViews.dp(bar,48));
-            assertFalse(bar.findViewById(R.id.global_climate).isClickable());
+            assertEquals(ThemeViews.dp(bar,56),bar.getHeight());
+            assertNull(bar.findViewById(R.id.global_next));
+            assertNull(bar.findViewById(R.id.global_previous));
+            assertNull(bar.findViewById(R.id.global_repeat));
+            assertNull(bar.findViewById(R.id.global_shuffle));
             assertEquals("Sem mídia",((android.widget.TextView)bar.findViewById(R.id.global_song)).getText());
             DockClimate climate = new DockClimate();
-            climate.attach(bar,null,0,theme.resolve(0));
+            climate.attach(bar,new DockPanel(bar,null,0),theme.resolve(0));
+            android.widget.TextView passenger = bar.findViewById(R.id.global_passenger);
+            android.widget.TextView badge = bar.findViewById(R.id.fan_badge);
+            assertEquals("OFF",passenger.getText());
+            assertEquals(View.GONE,badge.getVisibility());
+            int gray = tint(bar,R.id.global_driver_up);
+            assertEquals(android.graphics.Color.red(gray),android.graphics.Color.blue(gray));
+            assertEquals(gray,tint(bar,R.id.global_passenger_down));
+            assertEquals(gray,tint(bar,R.id.global_fan));
+            passenger.performClick();
+            for (int id : new int[]{R.id.global_driver_down,R.id.global_passenger_down}) {
+                int blue = tint(bar,id);
+                assertTrue(android.graphics.Color.blue(blue) > android.graphics.Color.red(blue));
+            }
+            for (int id : new int[]{R.id.global_driver_up,R.id.global_passenger_up}) {
+                int red = tint(bar,id);
+                assertTrue(android.graphics.Color.red(red) > android.graphics.Color.blue(red));
+            }
+            assertEquals(theme.resolve(0).accent,tint(bar,R.id.global_fan));
+            assertEquals("22°",passenger.getText());
             bar.findViewById(R.id.global_driver_up).performClick();
             assertEquals("23°",((android.widget.TextView)bar.findViewById(R.id.global_driver)).getText());
             android.widget.GridLayout fan = climate.choices(true);
             assertEquals(9,fan.getChildCount());
+            int height = 0;
+            for (int i=1;i<=7;i++) {
+                View meter = ((android.view.ViewGroup)fan.getChildAt(i)).getChildAt(0);
+                assertTrue(meter.getLayoutParams().height > height);
+                height = meter.getLayoutParams().height;
+                fan.getChildAt(i).performClick();
+                assertEquals(View.VISIBLE,badge.getVisibility());
+                assertEquals(String.valueOf(i),badge.getText());
+            }
             fan.getChildAt(4).performClick();
+            android.widget.GridLayout levels = climate.choices(true);
+            for (int i=1;i<=7;i++)
+                assertEquals(i<=4,((android.view.ViewGroup)levels.getChildAt(i)).getChildAt(0).isActivated());
             assertTrue(climate.choices(true).getChildAt(4).isSelected());
+            fan.getChildAt(8).performClick();
+            assertEquals(View.GONE,badge.getVisibility());
+            fan.getChildAt(0).performClick();
+            assertEquals(View.GONE,badge.getVisibility());
+            assertEquals("OFF",passenger.getText());
+            bar.findViewById(R.id.global_passenger_down).performClick();
+            assertEquals("22°",passenger.getText());
             android.widget.GridLayout glass = climate.choices(false);
             assertEquals(2,glass.getChildCount());
             glass.getChildAt(1).performClick();
@@ -76,8 +123,19 @@ public class DockLayoutTest {
                     }
                     return null;
                 });
-        climate.attach(bar,windows,android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                new ThemeManager(app).resolve(0));
+        DockPanel panels = new DockPanel(bar,windows,android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
+        ThemeManager.Palette palette = new ThemeManager(app).resolve(0);
+        climate.attach(bar,panels,palette);
+        DockMedia media = new DockMedia(bar,panels,palette);
+        DockPanel.feedback(bar,palette);
+        bar.findViewById(R.id.global_player).performClick();
+        assertNotNull(shown[0]);
+        assertEquals("0:00 / 0:00",((android.widget.TextView)shown[0].findViewById(R.id.media_time)).getText());
+        for (int id : new int[]{R.id.global_previous,R.id.global_play,R.id.global_next,
+                R.id.global_repeat,R.id.global_shuffle}) {
+            assertTrue(shown[0].findViewById(id).isClickable());
+            assertNotNull(shown[0].findViewById(id).getForeground());
+        }
         bar.findViewById(R.id.global_fan).performClick();
         assertNotNull(shown[0]);
         android.view.MotionEvent outside = android.view.MotionEvent.obtain(0,1,
@@ -89,6 +147,14 @@ public class DockLayoutTest {
         assertNotNull(shown[0]);
         climate.detach();
         assertNull(shown[0]);
+    }
+
+    @Test public void progressUsesMonotonicTimestamp() {
+        android.media.session.PlaybackState state = new android.media.session.PlaybackState.Builder()
+                .setState(android.media.session.PlaybackState.STATE_PLAYING,59000,1f,1000).build();
+        assertEquals("1:01",DockMedia.time(DockMedia.position(state,120000,3000)));
+        assertEquals("2:00",DockMedia.time(DockMedia.position(state,120000,999999)));
+        assertEquals("0:00",DockMedia.time(-1));
     }
 
     @Test public void supportedMediaActions() {

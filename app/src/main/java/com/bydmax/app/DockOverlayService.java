@@ -141,8 +141,11 @@ public final class DockOverlayService extends Service {
             manager.addView(bar, params);
             owner = manager;
             dock = bar;
-            climate.attach(bar,manager,type,theme.resolve(getResources().getConfiguration().uiMode));
-            media = new DockMedia(bar);
+            DockPanel panels = new DockPanel(bar,manager,type);
+            ThemeManager.Palette colors = theme.resolve(getResources().getConfiguration().uiMode);
+            climate.attach(bar,panels,colors);
+            media = new DockMedia(bar,panels,colors);
+            DockPanel.feedback(bar,colors);
             media.start();
             return true;
         } catch (WindowManager.BadTokenException | WindowManager.InvalidDisplayException
@@ -181,15 +184,14 @@ public final class DockOverlayService extends Service {
         int opacity = theme.transparency() == ThemeManager.Transparency.OPAQUE ? 255
                 : theme.transparency() == ThemeManager.Transparency.SOFT ? 225 : 170;
         bar.setBackgroundColor((p.surface & 0xffffff) | (opacity << 24));
-        int pad = ThemeViews.dp(bar,5);
+        int pad = ThemeViews.dp(bar,4);
         bar.setPadding(pad,pad,pad,pad);
         tint(bar,p);
-        ((TextView)bar.findViewById(R.id.global_climate)).setTextColor(p.accent);
         ((TextView)bar.findViewById(R.id.global_artist)).setTextColor(p.muted);
         bar.findViewById(R.id.global_close).setAlpha(.8f);
     }
 
-    private static void tint(View v,ThemeManager.Palette p) {
+    static void tint(View v,ThemeManager.Palette p) {
         if (v instanceof android.widget.ImageView) ((android.widget.ImageView)v).setColorFilter(p.text);
         if (v instanceof TextView) ((TextView)v).setTextColor(p.text);
         if (v instanceof android.view.ViewGroup) {
