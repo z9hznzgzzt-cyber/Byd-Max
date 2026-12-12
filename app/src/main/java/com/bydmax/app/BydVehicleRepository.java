@@ -10,6 +10,10 @@ final class BydVehicleRepository implements VehicleRepository {
         this.context = context;
     }
 
+    Double readClimate() {
+        return number(device("ac.BYDAutoAcDevice"), "getAcStartState");
+    }
+
     @Override public VehicleSnapshot read() {
         Object speed = device("speed.BYDAutoSpeedDevice");
         Object stats = device("statistic.BYDAutoStatisticDevice");
@@ -21,7 +25,7 @@ final class BydVehicleRepository implements VehicleRepository {
                 number(stats, "getFuelDrivingRangeValue"), number(stats, "getTotalMileageValue"),
                 number(device("charging.BYDAutoChargingDevice"), "getChargingState"),
                 number(device("gearbox.BYDAutoGearboxDevice"), "getGearboxAutoModeType"),
-                number(device("ac.BYDAutoAcDevice"), "getAcStartState"),
+                readClimate(),
                 number(energy, "getEnergyMode"), number(energy, "getPowerGenerationValue"));
     }
 

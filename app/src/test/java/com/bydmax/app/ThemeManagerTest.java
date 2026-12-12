@@ -56,33 +56,75 @@ public class ThemeManagerTest {
         Uri removed = Uri.parse("content://absent.invalid/removed");
         org.robolectric.Shadows.shadowOf(context.getContentResolver())
                 .registerInputStreamSupplier(removed, () -> { throw new SecurityException("Revogado"); });
-        theme.selectImage(removed);
-        ThemeManager reopened = new ThemeManager(context);
-        assertEquals(Background.IMAGE, reopened.background());
-        assertNull(reopened.load(reopened.image()));
-        Palette palette = reopened.resolve(DAY);
-        assertEquals(palette.base, ((ColorDrawable) reopened.backdrop(palette,null)).getColor());
+        assertThrows(SecurityException.class, () -> theme.importPhoto(removed));
+        theme.set(Background.IMAGE);
+        Palette palette = theme.resolve(DAY);
+        assertEquals(palette.base, ((ColorDrawable) theme.backdrop(palette,null)).getColor());
     }
 
     @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    public void deletedOrTruncatedImageAfterValidPhoto() {
+    public void privateJpegIsIndependentAndBounded() throws Exception {
         Uri uri = Uri.parse("content://provider.test/picture");
-        org.robolectric.shadows.ShadowContentResolver resolver =
-                org.robolectric.Shadows.shadowOf(context.getContentResolver());
         java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
-        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(20,10,
+        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(800,1600,
                 android.graphics.Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(Color.BLUE);
         bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,bytes);
-        resolver.registerInputStreamSupplier(uri, () -> new java.io.ByteArrayInputStream(bytes.toByteArray()));
-        theme.selectImage(uri);
-        assertEquals(20, theme.load(theme.image()).getWidth());
+        java.util.concurrent.atomic.AtomicInteger opens = new java.util.concurrent.atomic.AtomicInteger();
+        org.robolectric.Shadows.shadowOf(context.getContentResolver())
+                .registerInputStreamSupplier(uri, () -> {
+                    opens.incrementAndGet();
+                    return new java.io.ByteArrayInputStream(bytes.toByteArray());
+                });
+        android.graphics.Bitmap scaled = theme.importPhoto(uri);
+        assertEquals(1, opens.get());
+        assertEquals(1280, scaled.getHeight());
+        assertEquals(640, scaled.getWidth());
+        assertEquals(android.graphics.Bitmap.Config.RGB_565, scaled.getConfig());
+        theme.install(theme.encode(scaled));
+        theme.set(Background.IMAGE);
         bytes.reset();
-        assertNull(theme.load(theme.image()));
-        assertTrue(theme.backdrop(theme.resolve(NIGHT), null) instanceof ColorDrawable);
+        byte[] jpeg = java.nio.file.Files.readAllBytes(theme.wallpaperFile().toPath());
+        assertEquals(0xff, jpeg[0] & 255);
+        assertEquals(0xd8, jpeg[1] & 255);
+        assertEquals(1280, ThemeManager.decode(theme.wallpaperFile()).getHeight());
+        assertEquals(1, opens.get());
+        android.graphics.drawable.Drawable drawable = theme.backdrop(theme.resolve(NIGHT), scaled);
+        android.graphics.Bitmap target = android.graphics.Bitmap.createBitmap(32,32,
+                android.graphics.Bitmap.Config.ARGB_8888);
+        drawable.setBounds(1,1,1,1);
+        drawable.setBounds(5,5,25,25);
+        drawable.draw(new android.graphics.Canvas(target));
+        assertEquals(Color.TRANSPARENT, target.getPixel(0,0));
+        assertNotEquals(Color.TRANSPARENT, target.getPixel(10,10));
+        theme.reset();
+        assertFalse(theme.wallpaperFile().exists());
+    }
+
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    public void invalidCopyFallsBackToSolid() throws Exception {
+        java.nio.file.Files.write(theme.wallpaperFile().toPath(), new byte[]{1,2,3});
+        theme.set(Background.IMAGE);
+        assertNull(ThemeManager.decode(theme.wallpaperFile()));
+        WallpaperModel model = new WallpaperModel();
+        try {
+            model.refresh(theme);
+            for (int i=0; i<100 && !model.failed; i++) {
+                Thread.sleep(10);
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            }
+            assertTrue(model.failed);
+            assertEquals(Background.SOLID, theme.background());
+            assertNull(model.current());
+        } finally {
+            model.onCleared();
+        }
     }
 
     @Test public void restoreAlsoClearsPhoto() {
-        theme.selectImage(Uri.parse("content://absent.invalid/photo"));
+        theme.set(Background.IMAGE);
+        theme.set(DockSize.COMPACT);
+        theme.set(Transparency.GLASS);
         theme.set(Mode.OLED);
         theme.set(Accent.AMBER);
         theme.set(Gauge.MINIMAL);
@@ -92,6 +134,8 @@ public class ThemeManagerTest {
         assertEquals(Accent.CYAN, result.accent());
         assertEquals(Gauge.DIGITAL, result.gauge());
         assertEquals(Background.SOLID, result.background());
+        assertEquals(DockSize.EXPANDED, result.dockSize());
+        assertEquals(Transparency.SOFT, result.transparency());
         assertTrue(result.image().isEmpty());
     }
 

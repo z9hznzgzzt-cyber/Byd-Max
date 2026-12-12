@@ -1,6 +1,6 @@
 # BYD Max • Guia de desenvolvimento
 
-Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. Base da 0.5.2 em [0.5.1 R3 · f3e0f73](https://github.com/z9hznzgzzt-cyber/Byd-Max/tree/f3e0f73). Verifique a versão em `app/build.gradle` antes de começar.
+Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. Base da 0.5.3 em [0.5.2 · 1e1743d](https://github.com/z9hznzgzzt-cyber/Byd-Max/tree/1e1743d). Verifique a versão em `app/build.gradle` antes de começar.
 
 ## Como trabalhar
 
@@ -27,8 +27,8 @@ A R3 confirmou recusas por assinatura em SPEED_GET e STATISTIC_GET. Consulte a m
 ## Entregas e critérios de aceite
 
 1. **0.5.1 · Fundação (code 12)**. SQLite v2 em instalações novas e migração v1, com start_soc, end_soc, start_fuel, end_fuel e odometer_delta anuláveis em trips. Atualize por id e insira apenas se ausente na mesma transação. Preserve legacy_import, viagens pendentes e campos não enviados. Teste migração, checkpoints repetidos e recuperação. Introduza SafetyGate e VehicleCapabilities sem escrita real. Diagnostique pneus, motor, luzes, áudio e metadados 360° somente em leitura, sem duplicar o relatório de permissões.
-2. **0.5.2 · Personalização (code 13)**. ThemeManager centraliza a paleta XML e Compose. Use SharedPreferences, uiMode para Automático e acesso persistente ao documento escolhido. Validar Claro, Escuro e OLED, quatro destaques, fundos sólidos, gradientes e imagens, e velocímetro digital, analógico ou minimalista. Testar rotação com prévia aberta, restauração, contraste e remoção do arquivo. Preservar SQLite v2 e os bloqueios de comandos físicos.
-3. **0.5.3 · Barra global**. Uma única barra via acessibilidade conectada ou overlay autorizado, fechamento sempre acessível, mídia e clima validado. Se faltar autorização, mantenha clima somente leitura. Abrir BYD Max antes de ativar BYD Max • Navegação após atualizar. Testar reconexão, rotação, Waze, Spotify, CarPlay e Android Auto nativos. Ocultar diante de câmera de ré e interfaces prioritárias.
+2. **0.5.2 · Personalização (code 13)**. ThemeManager centraliza a paleta XML e Compose. Use SharedPreferences, uiMode para Automático e importação local a partir da 0.5.3. Validar Claro, Escuro e OLED, quatro destaques, fundos sólidos, gradientes e imagens, e velocímetro digital, analógico ou minimalista. Testar rotação com prévia aberta, restauração, contraste e remoção do arquivo. Preservar SQLite v2 e os bloqueios de comandos físicos.
+3. **0.5.3 · Barra global e imagem local (code 14)**. Importar uma vez em background via EXTRA_LOCAL_ONLY, RGB_565, máximo 1280 px e JPEG 85 privado. Reutilizar a foto entre retorno e rotação. Conferir os limites do shader e o fallback sólido. Manter uma janela global com proprietário único, acessibilidade prioritária e alternativa autorizada. Preservar Fechar ≥ 48 dp, navegação, mídia, A/C somente leitura, paleta, transparência e modos compacto/expandido. Abrir BYD Max antes de reativar BYD Max • Navegação após atualizar. Validar rotação, reconexão, Waze, Spotify, CarPlay e Android Auto. Ajustar DockVisibility.priority com evidências locais antes de considerar a ocultação da câmera validada.
 4. **0.5.4 · Controles**. Integrar controlador simulado e real por operação. Validar clima, portas, vidros, retrovisores, porta-malas, bancos, luzes configuráveis, áudio e recarga individualmente. Liberar apenas o que passou pelos testes e pela validação no veículo.
 
 5. **0.5.5 · Energy Center**. Consumo, custos, recargas e trajeto no mapa, sem Google Play Services.

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:gravity="center_vertical">
+    <LinearLayout android:id="@+id/global_navigation" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:gravity="center_vertical">
+        <Button android:id="@+id/global_back" style="@style/GlobalDockButton" android:text="Voltar"/>
+        <Button android:id="@+id/global_home" style="@style/GlobalDockButton" android:text="Início"/>
+        <Button android:id="@+id/global_recent" style="@style/GlobalDockButton" android:text="Recentes"/>
+        <Button android:id="@+id/global_close" style="@style/GlobalDockButton"
+            android:layout_width="72dp" android:layout_weight="0"
+            android:text="Fechar" android:contentDescription="Fechar barra global"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/global_tools" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:gravity="center_vertical">
+        <TextView android:id="@+id/global_climate" android:layout_width="0dp"
+            android:layout_height="48dp" android:layout_weight="1.4"
+            android:gravity="center" android:singleLine="true" android:textSize="13sp" android:text="A/C —"/>
+        <Button android:id="@+id/global_previous" style="@style/GlobalDockButton"
+            android:text="|◀" android:contentDescription="Faixa anterior"/>
+        <Button android:id="@+id/global_play" style="@style/GlobalDockButton"
+            android:text="▶ Ⅱ" android:contentDescription="Reproduzir ou pausar"/>
+        <Button android:id="@+id/global_next" style="@style/GlobalDockButton"
+            android:text="▶|" android:contentDescription="Próxima faixa"/>
+        <Button android:id="@+id/global_shortcut" style="@style/GlobalDockButton"
+            android:layout_weight="1.4" android:text="BYD Max" android:contentDescription="Abrir BYD Max"/>
+    </LinearLayout>
+</LinearLayout>

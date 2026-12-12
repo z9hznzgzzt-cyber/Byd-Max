@@ -116,31 +116,19 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     private ThemeManager theme;
     private Personalization customization;
-    private final java.util.concurrent.ExecutorService images =
-            java.util.concurrent.Executors.newSingleThreadExecutor();
-    private android.graphics.Bitmap wallpaper;
-    private String loadedPath = "";
-    private int requestId;
+    private WallpaperModel photos;
     private final androidx.activity.result.ActivityResultLauncher<Intent> document =
             registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
                     result -> {
                         Intent data = result.getData();
                         if (result.getResultCode() != RESULT_OK || data == null || data.getData() == null) return;
-                        Uri uri = data.getData();
-                        try {
-                            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                            theme.selectImage(uri);
-                            loadedPath = "";
-                            refreshTheme();
-                        } catch (RuntimeException denied) {
-                            Toast.makeText(this, "Não foi possível manter o acesso à imagem.", Toast.LENGTH_LONG).show();
-                        }
+                        photos.request(theme, data.getData());
                     });
 
     void pickWallpaper() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                .setType("image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             document.launch(intent);
         } catch (ActivityNotFoundException | SecurityException error) {
@@ -150,39 +138,31 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     private void showCustomization() {
         if (customization == null) customization = new Personalization(this, theme);
-        customization.render(theme.resolve(getResources().getConfiguration().uiMode), wallpaper);
+        customization.render(theme.resolve(getResources().getConfiguration().uiMode), photos.current());
         customization.dialog.show();
     }
 
+    void cancelWallpaper() { photos.cancel(); }
+
+    void resetTheme() {
+        photos.cancel();
+        theme.reset();
+        refreshTheme();
+    }
+
     void refreshTheme() {
-        int ticket = ++requestId;
-        String path = theme.image();
-        boolean wantsPhoto = theme.background() == ThemeManager.Background.IMAGE;
-        if (!wantsPhoto || !path.equals(loadedPath)) {
-            wallpaper = null;
-            loadedPath = "";
-        }
+        photos.refresh(theme);
         paintTheme();
-        if (wantsPhoto && wallpaper == null) {
-            images.execute(() -> {
-                android.graphics.Bitmap bitmap = theme.load(path);
-                runOnUiThread(() -> {
-                    if (ticket != requestId || isDestroyed() || isFinishing()) return;
-                    if (bitmap == null) {
-                        theme.set(ThemeManager.Background.SOLID);
-                        Toast.makeText(this, "Imagem indisponível. Fundo sólido aplicado.", Toast.LENGTH_LONG).show();
-                    } else {
-                        wallpaper = bitmap;
-                        loadedPath = path;
-                    }
-                    paintTheme();
-                });
-            });
-        }
     }
 
     private void paintTheme() {
         ThemeManager.Palette p = theme.resolve(getResources().getConfiguration().uiMode);
+        android.graphics.Bitmap wallpaper = photos.current();
+        if (photos.failed) {
+            photos.failed = false;
+            Toast.makeText(this, "Não foi possível abrir a imagem. Fundo sólido aplicado. Escolha outra imagem local.",
+                    Toast.LENGTH_LONG).show();
+        }
         dashboard.root.setBackground(theme.backdrop(p, wallpaper));
         dashboard.applyTheme(p, theme.gauge());
         getWindow().setStatusBarColor(p.base);
@@ -198,6 +178,8 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         super.onCreate(state);
         vehicleRepository = new BydVehicleRepository(getApplicationContext());
         theme = new ThemeManager(this);
+        photos = new androidx.lifecycle.ViewModelProvider(this).get(WallpaperModel.class);
+        photos.changed = this::paintTheme;
         locationManager = getSystemService(LocationManager.class);
         dashboard = new DashboardView(this, this::showDisplays, this::toggleDemo,
                 this::enableGps, this::toggleRecording, this::previewEngine,
@@ -283,7 +265,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     protected void onResume() {
         super.onResume();
-        loadedPath = "";
         refreshTheme();
         if (!DockOverlayService.active) DockOverlayService.recoverNavigationPolicy(this);
         resumed = true;
@@ -441,8 +422,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     @Override
     protected void onDestroy() {
-        requestId++;
-        images.shutdownNow();
+        photos.changed = null;
         if (customization != null) customization.dialog.dismiss();
         telemetryExecutor.shutdownNow();
         super.onDestroy();
@@ -505,7 +485,10 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     private void configureDock() {
         boolean active = DockOverlayService.active;
-        String message = "A barra aparece sobre outros apps e pode cobrir controles. Feche-a pelo botão Fechar ou pela notificação. Para usar Voltar, Início e Recentes, abra o BYD Max antes de habilitar BYD Max • Navegação em Acessibilidade.";
+        String message = "Após atualizar o APK, abra o BYD Max antes de reativar BYD Max • Navegação em Acessibilidade. "
+                + "Com o serviço conectado, use Voltar, Início e Recentes sem ADB. Sem ele, autorize a sobreposição. "
+                + "A barra pode cobrir controles. Use Fechar ou a notificação para desligar. "
+                + "A ocultação automática depende da identificação da tela pela central.";
         new AlertDialog.Builder(this)
                 .setTitle("Barra global")
                 .setMessage(message)
@@ -513,7 +496,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                     Intent service = new Intent(this, DockOverlayService.class);
                     if (active) {
                         stopService(service);
-                    } else if (Settings.canDrawOverlays(this)) {
+                    } else if (DockAccessibilityService.current() != null || Settings.canDrawOverlays(this)) {
                         startForegroundService(service);
                     } else {
                         Intent settings = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,

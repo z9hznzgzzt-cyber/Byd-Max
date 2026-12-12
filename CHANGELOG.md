@@ -1,5 +1,12 @@
 # Histórico do BYD Max
 
+## 0.5.3 • Barra global e imagem local • código 14
+
+- Importação local única em segundo plano, JPEG privado, cache durante rotação e recorte do contraste aos limites da imagem. Selecione novamente o fundo antigo ao atualizar da 0.5.2.
+- Barra com uma janela por vez, preferência pela Acessibilidade e alternativa pela sobreposição autorizada. Navegação, mídia, atalho e indicador de clima somente leitura.
+- Paleta compartilhada, duas densidades e três transparências. Ocultação experimental para câmera e AVM com retorno ao sair.
+- SQLite v2 e comandos físicos inalterados.
+
 ## 0.5.2 • Personalização • código 13
 
 - Prévia imediata e preferências locais compartilhadas pelo painel XML e pelos componentes Compose.

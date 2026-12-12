@@ -11,10 +11,19 @@ import android.graphics.Shader;
 import android.graphics.BitmapShader;
 import android.graphics.drawable.*;
 import android.net.Uri;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.io.InputStream;
 
 public final class ThemeManager {
+    public enum DockSize { COMPACT, EXPANDED }
+    public enum Transparency { OPAQUE, SOFT, GLASS }
+    DockSize dockSize() { return read(DockSize.EXPANDED); }
+    Transparency transparency() { return read(Transparency.SOFT); }
+
     public enum Mode { AUTO, LIGHT, DARK, OLED }
     public enum Accent { BLUE, CYAN, AMBER, GREEN }
     public enum Background { SOLID, OCEAN, DUSK, IMAGE }
@@ -46,19 +55,19 @@ public final class ThemeManager {
         prefs.edit().putString(value.getDeclaringClass().getSimpleName(), value.name()).apply();
     }
 
-    void selectImage(Uri uri) {
+    void forgetSource() {
         String old = image();
-        prefs.edit().putString("uri", uri.toString())
-                .putString("Background", Background.IMAGE.name()).apply();
-        if (!old.equals(uri.toString())) release(old);
+        prefs.edit().remove("uri").apply();
+        release(old);
     }
 
     void reset() {
-        String old = image();
-        // Android 10 não notifica os listeners de clear() sozinho.
+        forgetSource();
         prefs.edit().clear().putString("Mode", Mode.AUTO.name())
                 .putString("Accent", Accent.CYAN.name()).apply();
-        release(old);
+        if (!app.deleteFile("wallpaper.jpg") && wallpaperFile().exists()) {
+            android.util.Log.w("BYDMax", "Não foi possível remover a cópia do fundo");
+        }
     }
 
     private void release(String old) {
@@ -97,28 +106,76 @@ public final class ThemeManager {
         int color(Accent a) { return (light ? DAY : NIGHT)[a.ordinal()]; }
     }
 
-    // Decodificar fora da UI, inclusive na API 26, sem carregar a foto em resolução original.
-    Bitmap load(String path) {
-        if (path.isEmpty()) return null;
-        Uri uri = Uri.parse(path);
-        if (!"content".equals(uri.getScheme())) return null;
-        BitmapFactory.Options opts = new BitmapFactory.Options();
+    File wallpaperFile() { return new File(app.getFilesDir(), "wallpaper.jpg"); }
+
+    // O provedor é aberto uma única vez. A leitura das dimensões ocorre no cache privado.
+    Bitmap importPhoto(Uri uri) throws IOException {
+        if (!"content".equals(uri.getScheme())) throw new IOException("Origem inválida");
+        File raw = File.createTempFile("photo", ".tmp", app.getCacheDir());
         try {
-            opts.inJustDecodeBounds = true;
-            try (InputStream in = app.getContentResolver().openInputStream(uri)) {
-                BitmapFactory.decodeStream(in, null, opts);
+            try (InputStream input = app.getContentResolver().openInputStream(uri);
+                 FileOutputStream copy = new FileOutputStream(raw)) {
+                if (input == null) throw new IOException("Documento indisponível");
+                byte[] bytes = new byte[32768];
+                int count;
+                while ((count = input.read(bytes)) != -1) copy.write(bytes, 0, count);
             }
-            if (opts.outWidth <= 0 || opts.outHeight <= 0) return null;
-            opts.inJustDecodeBounds = false;
-            opts.inSampleSize = 1;
-            while (Math.max(opts.outWidth, opts.outHeight) / opts.inSampleSize > 2048)
-                opts.inSampleSize *= 2;
-            try (InputStream in = app.getContentResolver().openInputStream(uri)) {
-                return BitmapFactory.decodeStream(in, null, opts);
-            }
-        } catch (IOException | RuntimeException missing) {
+            Bitmap result = decode(raw);
+            if (result == null) throw new IOException("Imagem inválida");
+            return result;
+        } finally {
+            raw.delete();
+        }
+    }
+
+    private static Bitmap readBitmap(File file, BitmapFactory.Options opts) {
+        try (InputStream input = new java.io.FileInputStream(file)) {
+            return BitmapFactory.decodeStream(input, null, opts);
+        } catch (IOException | RuntimeException invalid) {
             return null;
         }
+    }
+
+    static Bitmap decode(File source) {
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        readBitmap(source, options);
+        if (options.outWidth <= 0 || options.outHeight <= 0) return null;
+        options.inJustDecodeBounds = false;
+        options.inPreferredConfig = Bitmap.Config.RGB_565;
+        options.inSampleSize = 1;
+        int longest = Math.max(options.outWidth, options.outHeight);
+        while (longest / options.inSampleSize >= 2560) options.inSampleSize *= 2;
+        Bitmap decoded = readBitmap(source, options);
+        if (decoded == null) return null;
+        float scale = Math.min(1f, 1280f / Math.max(decoded.getWidth(), decoded.getHeight()));
+        if (scale == 1f && decoded.getConfig() == Bitmap.Config.RGB_565) return decoded;
+        Bitmap result = Bitmap.createBitmap(Math.max(1, Math.round(decoded.getWidth()*scale)),
+                Math.max(1, Math.round(decoded.getHeight()*scale)), Bitmap.Config.RGB_565);
+        new android.graphics.Canvas(result).drawBitmap(decoded, null,
+                new android.graphics.Rect(0,0,result.getWidth(),result.getHeight()),
+                new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+        decoded.recycle();
+        return result;
+    }
+
+    File encode(Bitmap bitmap) throws IOException {
+        File staging = File.createTempFile("wallpaper", ".tmp", app.getFilesDir());
+        try {
+            try (FileOutputStream output = new FileOutputStream(staging)) {
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output))
+                    throw new IOException("Falha na compressão");
+            }
+            return staging;
+        } catch (IOException | RuntimeException failure) {
+            staging.delete();
+            throw failure;
+        }
+    }
+
+    void install(File staging) throws IOException {
+        Files.move(staging.toPath(), wallpaperFile().toPath(),
+                StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     }
 
     Drawable backdrop(Palette p, Bitmap photo) {
@@ -141,16 +198,18 @@ public final class ThemeManager {
         final Bitmap photo;
         final BitmapShader shader;
         final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
-        final int tint;
+        final android.graphics.Paint tintPaint = new android.graphics.Paint();
 
         Wallpaper(Bitmap bitmap, boolean light) {
             photo = bitmap;
-            tint = light ? 0xbfffffff : 0xb5000000;
+            tintPaint.setColor(light ? 0xbfffffff : 0xb5000000);
             shader = new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
             paint.setShader(shader);
         }
         @Override protected void onBoundsChange(android.graphics.Rect bounds) {
+            if (bounds.isEmpty()) return;
             float scale = Math.max((float) bounds.width()/photo.getWidth(), (float) bounds.height()/photo.getHeight());
+            if (scale <= 0 || !Float.isFinite(scale)) return;
             Matrix transform = new Matrix();
             transform.setScale(scale, scale);
             transform.postTranslate(bounds.exactCenterX()-photo.getWidth()*scale/2,
@@ -159,7 +218,7 @@ public final class ThemeManager {
         }
         @Override public void draw(android.graphics.Canvas canvas) {
             canvas.drawRect(getBounds(), paint);
-            canvas.drawColor(tint);
+            canvas.drawRect(getBounds(), tintPaint);
         }
         @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
