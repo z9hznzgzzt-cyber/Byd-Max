@@ -20,6 +20,6 @@ data class DashboardAppsUiState(
         error -> "Não foi possível consultar os aplicativos. Toque para tentar novamente."
         loading -> "Carregando aplicativos…"
         items.isEmpty() -> "Nenhum aplicativo disponível. Toque para atualizar."
-        else -> "Mantenha um app pressionado para editar."
+        else -> "Segure um ícone para organizar ou ocultar"
     }
 }

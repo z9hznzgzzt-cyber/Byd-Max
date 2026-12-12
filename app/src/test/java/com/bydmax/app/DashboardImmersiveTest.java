@@ -49,14 +49,17 @@ public final class DashboardImmersiveTest {
                 assertEquals(ThemeViews.dp(rail,76),landscape ? rail.getWidth() : rail.getHeight());
                 for (int id : new int[]{R.id.rail_time, R.id.rail_sky, R.id.rail_temp})
                     assertTrue(axis(rail.findViewById(id),landscape) < axis(rail.findViewById(tabs[0]),landscape));
-                for (int id : new int[]{R.id.status_gps,R.id.status_wifi,R.id.status_bluetooth,R.id.status_cell})
-                    assertTrue(axis(rail.findViewById(id),landscape) > axis(rail.findViewById(tabs[3]),landscape));
                 View wifi = rail.findViewById(R.id.status_wifi);
                 View bluetooth = rail.findViewById(R.id.status_bluetooth);
-                assertTrue(axis(wifi,landscape) < axis(bluetooth,landscape));
-                assertEquals(axis(wifi,!landscape),axis(bluetooth,!landscape));
-                assertEquals(ThemeViews.dp(rail,48),wifi.getWidth());
-                assertEquals(ThemeViews.dp(rail,48),bluetooth.getHeight());
+                for (int id : new int[]{R.id.status_gps,R.id.status_wifi,R.id.status_bluetooth,
+                        R.id.status_cell,R.id.status_airplane}) {
+                    View icon = rail.findViewById(id);
+                    if (icon.getVisibility() == View.VISIBLE)
+                        assertTrue(axis(icon,landscape) > axis(rail.findViewById(tabs[3]),landscape));
+                    else assertEquals(View.GONE,icon.getVisibility());
+                }
+                assertEquals(ThemeViews.dp(rail,48),wifi.getLayoutParams().width);
+                assertEquals(ThemeViews.dp(rail,48),bluetooth.getLayoutParams().height);
                 assertTrue(wifi.hasOnClickListeners() && bluetooth.hasOnClickListeners());
                 for (int i=0; i<tabs.length; i++) {
                     if (i > 0) assertTrue(axis(rail.findViewById(tabs[i]),landscape)

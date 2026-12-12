@@ -26,6 +26,8 @@
                 android:padding="14dp" android:src="@drawable/rail_wifi"/>
             <ImageView android:id="@+id/status_bluetooth" android:layout_width="48dp" android:layout_height="48dp"
                 android:padding="14dp" android:src="@drawable/rail_bluetooth"/>
+            <ImageView android:id="@+id/status_airplane" android:layout_width="28dp" android:layout_height="28dp"
+                android:visibility="gone" android:padding="4dp" android:src="@drawable/rail_airplane"/>
             <ImageView android:id="@+id/status_cell" android:layout_width="28dp" android:layout_height="28dp"
                 android:padding="4dp" android:src="@drawable/rail_cell"/>
         </LinearLayout>

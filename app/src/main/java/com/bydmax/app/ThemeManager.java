@@ -22,7 +22,8 @@ public final class ThemeManager {
     public enum RailOpacity { OPAQUE, SOFT, GLASS }
     RailOpacity railOpacity() { return read(mode() == Mode.OLED ? RailOpacity.OPAQUE : RailOpacity.SOFT); }
     int railAlpha() {
-        int alpha = railOpacity() == RailOpacity.OPAQUE ? 255 : railOpacity() == RailOpacity.SOFT ? 214 : 184;
+        if (railOpacity() == RailOpacity.GLASS) return mode() == Mode.OLED ? 0x99 : 0x80;
+        int alpha = railOpacity() == RailOpacity.OPAQUE ? 255 : 214;
         return mode() == Mode.OLED ? Math.max(225, alpha) : alpha;
     }
 

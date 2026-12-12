@@ -15,6 +15,25 @@ import static org.junit.Assert.*;
 public class DriverRailTest {
     private final Context app = ApplicationProvider.getApplicationContext();
 
+    @Test public void airplaneAndRestrictedConnections() {
+        android.view.View root = android.view.LayoutInflater.from(app).inflate(R.layout.driver_rail,null);
+        DriverRail rail = new DriverRail(root,new ThemeManager(app));
+        rail.apply(new ThemeManager(app).resolve(0));
+        rail.showConnections(false,null,false,true,true);
+        assertEquals(0,root.findViewById(R.id.status_airplane).getVisibility());
+        for (int id : new int[]{R.id.status_gps,R.id.status_wifi,R.id.status_bluetooth,R.id.status_cell})
+            assertEquals(android.view.View.GONE,root.findViewById(id).getVisibility());
+        rail.showConnections(true,true,true,true,true);
+        assertEquals(0,root.findViewById(R.id.status_wifi).getVisibility());
+        assertEquals(0,root.findViewById(R.id.status_bluetooth).getVisibility());
+        assertEquals(android.view.View.GONE,root.findViewById(R.id.status_cell).getVisibility());
+        rail.demo = true;
+        rail.showConnections(false,false,null,true,false);
+        assertEquals(0,root.findViewById(R.id.status_bluetooth).getVisibility());
+        assertEquals(0,root.findViewById(R.id.status_cell).getVisibility());
+        assertEquals(android.view.View.GONE,root.findViewById(R.id.status_airplane).getVisibility());
+    }
+
     @Test public void midnightNoonAndPreferences() {
         ThemeManager theme = new ThemeManager(app);
         theme.reset();

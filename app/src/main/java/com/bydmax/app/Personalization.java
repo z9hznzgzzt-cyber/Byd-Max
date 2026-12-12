@@ -13,7 +13,7 @@ final class Personalization {
     final LinearLayout sheet;
     private final LinearLayout options;
     private final SpeedGaugeView sample;
-    private final TextView title, caption;
+    private final TextView caption;
     private final ArrayList<TextView> labels = new ArrayList<>();
     private final ArrayList<Button> buttons = new ArrayList<>();
 
@@ -21,36 +21,28 @@ final class Personalization {
         activity = owner;
         manager = theme;
         sheet = column();
-        sheet.setPadding(dp(18), dp(12), dp(18), dp(16));
-        title = label("Personalização", 23);
-        sheet.addView(title);
+        sheet.setPadding(dp(2), dp(6), dp(2), dp(8));
         caption = label("Prévia  ·  72 km/h", 13);
         caption.setGravity(Gravity.CENTER);
         sheet.addView(caption);
         sample = new SpeedGaugeView(owner, null);
+        sample.setTag("gauge_preview");
         sample.setSpeed(72);
         sample.setContentDescription("Prévia do velocímetro a 72 km/h");
         int height = owner.getResources().getConfiguration().screenHeightDp;
-        sheet.addView(sample, MATCH_PARENT, dp(Math.min(170, Math.max(90, height/5))));
+        sheet.addView(sample, MATCH_PARENT, dp(Math.min(112, Math.max(96, height/7))));
         options = column();
         options.setPadding(0,0,0,dp(12));
         sheet.addView(options, MATCH_PARENT, WRAP_CONTENT);
 
         group("Aparência", Mode.values(), new String[]{"Automático (sistema)", "Claro", "Escuro", "OLED"}, 2);
+        group("Transparência da pílula", RailOpacity.values(), new String[]{"Opaca","Suave","Vidro"}, 3);
         group("Destaque", Accent.values(), new String[]{"Azul BYD","Ciano Elétrico","Âmbar Esportivo","Esmeralda Eco"}, 2);
         group("Velocímetro", Gauge.values(), new String[]{"Digital","Analógico","Minimalista"}, 3);
         group("Fundo", Background.values(), new String[]{"Sólido","Oceano","Crepúsculo","Imagem local…"}, 2);
         group("Relógio", Clock.values(), new String[]{"24h", "12h AM/PM"}, 2);
-        group("Transparência da pílula", RailOpacity.values(), new String[]{"Opaca","Suave","Vidro"}, 3);
         group("Barra global", DockSize.values(), new String[]{"Compacta","Expandida"}, 2);
         group("Transparência da barra", Transparency.values(), new String[]{"Opaca","Suave","Vidro"}, 3);
-        LinearLayout footer = new LinearLayout(owner);
-        sheet.addView(footer, MATCH_PARENT, WRAP_CONTENT);
-        action(footer, "Restaurar padrão", () -> new android.app.AlertDialog.Builder(owner)
-                .setMessage("Restaurar a aparência padrão e remover o papel de parede?")
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Restaurar", (d,w) -> owner.resetTheme()).show());
-        action(footer, "Concluir", owner::settingsHome).setSelected(true);
     }
 
     private int dp(int n) { return ThemeViews.dp(sheet, n); }
@@ -89,7 +81,7 @@ final class Personalization {
 
     private void group(String name, Enum<?>[] entries, String[] names, int columns) {
         TextView heading = label(name, 15);
-        heading.setPadding(dp(4),dp(13),0,dp(5));
+        heading.setPadding(dp(4),dp(6),0,dp(2));
         options.addView(heading);
         LinearLayout row = null;
         if (activity.getResources().getConfiguration().screenWidthDp < 380) columns = 2;
@@ -115,14 +107,13 @@ final class Personalization {
         sample.setBackground(manager.backdrop(p, photo));
         sample.apply(p, manager.gauge());
         for (TextView label : labels) label.setTextColor(p.muted);
-        title.setTextColor(p.text);
         caption.setTextColor(p.accent);
         for (Button b : buttons) {
             Object value = b.getTag();
             if (value != null) b.setSelected(value == manager.mode() || value == manager.gauge()
                     || value == manager.accent() || value == manager.background()
                     || value == manager.railOpacity() || value == manager.clock() || value == manager.dockSize() || value == manager.transparency());
-            ThemeViews.button(b, p, false);
+            ThemeViews.choice(b,p);
             if (value instanceof Accent) {
                 int color = p.color((Accent)value);
                 android.graphics.drawable.GradientDrawable dot =

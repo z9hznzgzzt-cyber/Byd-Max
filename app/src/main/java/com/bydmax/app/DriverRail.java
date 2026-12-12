@@ -28,6 +28,7 @@ final class DriverRail {
     private final Context app;
     private final LocationManager locations;
     private ThemeManager.Palette palette;
+    boolean demo;
     private boolean active, online;
     private final Runnable pulse = new Runnable() {
         @Override public void run() {
@@ -104,7 +105,8 @@ final class DriverRail {
 
     private void status(int id, String name, Boolean on) {
         ImageView icon = root.findViewById(id);
-        icon.setColorFilter(Boolean.TRUE.equals(on) ? palette.accent : palette.muted);
+        icon.setVisibility(Boolean.TRUE.equals(on) ? View.VISIBLE : View.GONE);
+        if (palette != null) icon.setColorFilter(palette.accent);
         icon.setAlpha(Boolean.TRUE.equals(on) ? 1f : .68f);
         icon.setContentDescription(name + (on == null ? " indisponível" : on ? " ativo" : " inativo"));
     }
@@ -135,11 +137,23 @@ final class DriverRail {
         try {
             BluetoothManager manager = app.getSystemService(BluetoothManager.class);
             BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
-            if (adapter != null) bluetooth = adapter.isEnabled();
+            if (adapter != null && (android.os.Build.VERSION.SDK_INT < 31 ||
+                    app.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)
+                            == android.content.pm.PackageManager.PERMISSION_GRANTED)) bluetooth = adapter.isEnabled();
         } catch (RuntimeException restricted) { bluetooth = null; }
+        boolean flight = false;
+        try {
+            flight = android.provider.Settings.Global.getInt(app.getContentResolver(),
+                    android.provider.Settings.Global.AIRPLANE_MODE_ON, 0) == 1;
+        } catch (RuntimeException restricted) { /* Sem acesso ao estado do sistema. */ }
+        showConnections(gps,wifi,bluetooth,cell,flight);
+    }
+
+    void showConnections(Boolean gps, Boolean wifi, Boolean bluetooth, Boolean cell, boolean flight) {
+        status(R.id.status_airplane,"Modo avião",flight);
         status(R.id.status_gps,"GPS",gps);
         status(R.id.status_wifi,"Wi-Fi",wifi);
-        status(R.id.status_bluetooth,"Bluetooth",bluetooth);
-        status(R.id.status_cell,"Sinal celular",cell);
+        status(R.id.status_bluetooth,"Bluetooth",demo && !flight ? Boolean.TRUE : bluetooth);
+        status(R.id.status_cell,"Sinal celular",!flight && Boolean.TRUE.equals(cell));
     }
 }

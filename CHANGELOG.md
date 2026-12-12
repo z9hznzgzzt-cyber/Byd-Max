@@ -3,8 +3,9 @@
 ## 0.5.6 • Personalização e launcher • código 17
 
 - Pílula adaptativa com transparência independente, conectividade alinhada e atalhos de Wi-Fi e Bluetooth.
-- Personalização e Apps ocultos dentro de Configurações, com retorno e restauração após rotação.
-- Ícones de 76 dp e edição por toque longo. Fixar, desafixar, ocultar, consultar informações e solicitar desinstalação pelo Android. Sem arrastar.
+- Personalização e Apps ocultos em duas colunas nas telas largas, com títulos fixos e contraste revisado. Em retrato estreito, use Voltar.
+- Vidro com 50% de opacidade (60% em OLED). Indicadores ativos e modo avião na pílula.
+- Ícones de 76 dp e edição por toque longo. Fixar, desafixar, ocultar, consultar informações e solicitar desinstalação pelo Android. Arraste para reorganizar dentro de cada grupo. Dica dispensável, ícones animados e confirmação verde.
 - Edição disponível com velocidade desconhecida. Leitura positiva recente interrompe a edição. Ações do sistema dependem da DiLink.
 - Mantidos SQLite v2, preferências e bloqueio de comandos físicos. Mapa e energia previstos para 0.5.7 e HOME para 0.5.8.
 

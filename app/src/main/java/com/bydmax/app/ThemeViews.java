@@ -20,6 +20,12 @@ final class ThemeViews {
         return drawable;
     }
 
+    static void choice(Button b, ThemeManager.Palette p) {
+        b.setBackgroundTintList(null);
+        b.setBackground(shape(b, b.isSelected() ? p.accent : p.button, 0, 13));
+        b.setTextColor(b.isSelected() ? p.ink : p.text);
+    }
+
     static void button(Button b, ThemeManager.Palette p, boolean highlight) {
         int[][] states = {{android.R.attr.state_selected}, {}};
         StateListDrawable faces = new StateListDrawable();

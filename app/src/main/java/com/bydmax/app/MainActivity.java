@@ -139,7 +139,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         Toast.makeText(this, "Seletor de imagens indisponível.", Toast.LENGTH_LONG).show();
     }
 
-    private int detail, homeScroll;
+    private int detail;
     private long gpsMovingUntil;
     private final OnBackPressedCallback backDetail = new OnBackPressedCallback(false) {
         @Override public void handleOnBackPressed() { settingsHome(); }
@@ -147,13 +147,30 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     void settingsHome() { showDetail(0); }
 
+    private boolean splitSettings() {
+        android.content.res.Configuration config = getResources().getConfiguration();
+        return config.screenWidthDp >= 720 ||
+                config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+    }
+
+    void enterSettings() {
+        if (splitSettings() && detail == 0) showDetail(1);
+    }
+
     private void showDetail(int page) {
-        ScrollView scroll = findViewById(R.id.page_scroll);
-        if (detail == 0 && page != 0) homeScroll = scroll.getScrollY();
+        boolean split = splitSettings();
         detail = page;
-        backDetail.setEnabled(page != 0);
-        findViewById(R.id.settings_home).setVisibility(page == 0 ? View.VISIBLE : View.GONE);
+        backDetail.setEnabled(!split && page != 0);
+        findViewById(R.id.settings_home).setVisibility(split || page == 0 ? View.VISIBLE : View.GONE);
         findViewById(R.id.settings_detail).setVisibility(page == 0 ? View.GONE : View.VISIBLE);
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams)findViewById(R.id.settings_detail).getLayoutParams();
+        params.setMarginStart(split ? ThemeViews.dp(dashboard.root,12) : 0);
+        findViewById(R.id.settings_detail).setLayoutParams(params);
+        findViewById(R.id.settings_back).setVisibility(split ? View.GONE : View.VISIBLE);
+        findViewById(R.id.personalize).setSelected(page == 1);
+        findViewById(R.id.hidden_apps).setSelected(page == 2);
+        ((TextView)findViewById(R.id.detail_title)).setText(page == 2 ? "Apps ocultos" : "Personalização");
+        findViewById(R.id.detail_scroll).scrollTo(0,0);
         LinearLayout body = findViewById(R.id.settings_body);
         dashboard.launcher.hiddenPage(null);
         body.removeAllViews();
@@ -163,9 +180,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         }
         if (page == 2) dashboard.launcher.hiddenPage(body);
         paintTheme();
-        scroll.post(() -> {
-            if (detail == page && dashboard.selectedTab() == 3) scroll.scrollTo(0,page == 0 ? homeScroll : 0);
-        });
     }
 
     void leavingSettings() { if (detail != 0) settingsHome(); }
@@ -265,7 +279,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             dashboard.selectTab(state.getInt("tab"));
             if (state.getInt("detail") != 0) {
                 showDetail(state.getInt("detail"));
-                homeScroll = state.getInt("homeScroll");
             }
             ScrollView scroll = findViewById(R.id.page_scroll);
             scroll.post(() -> scroll.scrollTo(0,state.getInt("scroll")));
@@ -277,7 +290,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     protected void onSaveInstanceState(Bundle state) {
         state.putInt("detail", detail);
-        state.putInt("homeScroll", homeScroll);
+
         state.putInt("scroll", findViewById(R.id.page_scroll).getScrollY());
         state.putBoolean("demo", demo);
         state.putInt("demoSpeed", demoSpeed.getProgress());

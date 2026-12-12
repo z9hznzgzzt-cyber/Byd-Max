@@ -1,11 +1,22 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/page_apps" style="@style/DashCard" android:orientation="vertical"
+    android:id="@+id/page_apps" android:orientation="vertical"
     android:layout_width="match_parent" android:layout_height="wrap_content">
-    <TextView style="@style/DashTitle" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:text="Seus apps"/>
-    <TextView android:id="@+id/launcher_hint" style="@style/DashText"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="4dp" android:text="Carregando aplicativos…"/>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="52dp">
+        <TextView android:id="@+id/apps_title" style="@style/DashTitle" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:gravity="center_vertical" android:paddingStart="12dp"
+            android:paddingEnd="56dp" android:textSize="26sp" android:text="Seus apps"/>
+        <ImageButton android:id="@+id/edit_done" android:layout_width="48dp" android:layout_height="48dp"
+            android:layout_gravity="end|center_vertical" android:src="@drawable/edit_done"
+            android:contentDescription="Concluir edição" android:visibility="invisible"/>
+    </FrameLayout>
+    <LinearLayout android:id="@+id/apps_banner" android:gravity="center_vertical"
+        android:paddingHorizontal="12dp" android:layout_width="wrap_content" android:layout_height="wrap_content">
+        <TextView android:id="@+id/launcher_hint" style="@style/DashText"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"/>
+        <Button android:id="@+id/dismiss_tip" android:layout_width="wrap_content"
+            android:layout_height="48dp" android:background="?android:attr/selectableItemBackground"
+            android:textAllCaps="false" android:text="Entendi"/>
+    </LinearLayout>
     <LinearLayout android:id="@+id/launcher_grid" android:orientation="vertical"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="12dp"/>

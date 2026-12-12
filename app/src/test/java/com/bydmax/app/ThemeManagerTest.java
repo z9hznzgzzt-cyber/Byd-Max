@@ -152,15 +152,55 @@ public class ThemeManagerTest {
         }
     }
 
+    @Test @Config(qualifiers="w960dp-h540dp-land")
+    public void splitAndContrast() {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(a -> a.findViewById(R.id.tab_settings).performClick());
+            scenario.onActivity(a -> {
+                View left = a.findViewById(R.id.settings_home);
+                View right = a.findViewById(R.id.settings_detail);
+                assertTrue(left.isShown() && right.isShown());
+                assertTrue(left.getRight() < right.getLeft());
+                assertTrue(left.getWidth() < right.getWidth());
+                assertFalse(a.findViewById(R.id.settings_back).isShown());
+                View title = a.findViewById(R.id.detail_title);
+                assertSame(right,title.getParent());
+                for (Mode mode : new Mode[]{Mode.DARK,Mode.OLED}) {
+                    right.findViewWithTag(mode).performClick();
+                    Palette p = theme.resolve(0);
+                    android.widget.Button menu = a.findViewById(R.id.personalize);
+                    assertEquals(p.ink,menu.getCurrentTextColor());
+                    assertEquals(p.accent,((android.graphics.drawable.GradientDrawable)
+                            menu.getBackground()).getColor().getDefaultColor());
+                    View preview = right.findViewWithTag("gauge_preview");
+                    assertTrue(preview.getHeight() >= ThemeViews.dp(preview,90));
+                    for (Enum<?> tag : new Enum<?>[]{mode,theme.accent(),theme.gauge(),theme.background(),
+                            theme.clock(),theme.railOpacity(),theme.dockSize(),theme.transparency(),Mode.LIGHT}) {
+                        android.widget.Button b = right.findViewWithTag(tag);
+                        boolean chosen = tag != Mode.LIGHT;
+                        assertEquals(chosen,b.isSelected());
+                        assertEquals(chosen ? p.ink : p.text,b.getCurrentTextColor());
+                        android.graphics.drawable.GradientDrawable bg =
+                                (android.graphics.drawable.GradientDrawable)b.getBackground();
+                        assertEquals(chosen ? p.accent : p.button,bg.getColor().getDefaultColor());
+                    }
+                }
+                a.findViewById(R.id.hidden_apps).performClick();
+                assertTrue(left.isShown() && right.isShown());
+                assertTrue(a.findViewById(R.id.hidden_apps).isSelected());
+            });
+        }
+    }
+
     @Test public void railIndependentFromGlobal() {
         theme.reset();
         assertEquals(214, theme.railAlpha());
         theme.set(Transparency.OPAQUE);
         theme.set(RailOpacity.GLASS);
-        assertEquals(184, theme.railAlpha());
+        assertEquals(128, theme.railAlpha());
         assertEquals(Transparency.OPAQUE, theme.transparency());
         theme.set(Mode.OLED);
-        assertEquals(225, theme.railAlpha());
+        assertEquals(153, theme.railAlpha());
         theme.reset();
         theme.set(Mode.OLED);
         assertEquals(255, theme.railAlpha());

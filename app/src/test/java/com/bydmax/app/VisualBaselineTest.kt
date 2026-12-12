@@ -76,6 +76,53 @@ class VisualBaselineTest {
         theme.reset()
     }
 
+    @Test @Config(qualifiers="w960dp-h540dp-land-xhdpi")
+    fun editorAndSettings() {
+        val theme = ThemeManager(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        theme.set(ThemeManager.Mode.OLED)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var root: View
+            scenario.onActivity {
+                root = it.window.decorView
+                it.findViewById<View>(R.id.tab_apps).performClick()
+            }
+            val from = LauncherFixtures.id(2)
+            val to = LauncherFixtures.id(0)
+            LauncherFixtures.await { root.findViewWithTag<View>(from) != null }
+            scenario.onActivity {
+                it.findViewById<View>(R.id.dismiss_tip).performClick()
+                root.findViewWithTag<View>(from).performLongClick()
+            }
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                .idleFor(java.time.Duration.ofMillis(350))
+            scenario.onActivity {
+                val done = it.findViewById<View>(R.id.edit_done)
+                assertTrue(done.isShown)
+                captureRootView(it,screenshotDir,"056-edicao")
+                val target = root.findViewWithTag<View>(to)
+                assertTrue(target.dispatchDragEvent(drag(android.view.DragEvent.ACTION_DRAG_STARTED,from)))
+                assertTrue(target.dispatchDragEvent(drag(android.view.DragEvent.ACTION_DROP,from)))
+                val firstRow = it.findViewById<ViewGroup>(R.id.launcher_grid).getChildAt(0) as ViewGroup
+                assertNotNull(firstRow.getChildAt(0).findViewWithTag<View>(from))
+                done.performClick()
+                assertEquals(View.GONE,it.findViewById<View>(R.id.apps_banner).visibility)
+                it.findViewById<View>(R.id.tab_settings).performClick()
+            }
+            ShadowLooper.idleMainLooper()
+            scenario.onActivity { captureRootView(it,screenshotDir,"056-configuracoes") }
+        }
+        theme.reset()
+    }
+
+    // DragEvent não expõe construtor público no SDK. Emule a entrega local pelo Android.
+    private fun drag(action: Int, id: String): android.view.DragEvent {
+        val event = org.robolectric.util.ReflectionHelpers.callStaticMethod<android.view.DragEvent>(
+            android.view.DragEvent::class.java,"obtain")
+        org.robolectric.util.ReflectionHelpers.setField(event,"mAction",action)
+        org.robolectric.util.ReflectionHelpers.setField(event,"mLocalState",id)
+        return event
+    }
+
     @Test fun phone() = checkApps(false, "portrait")
     @Test fun phoneCompose() = checkApps(true, "portrait")
     @Test @Config(qualifiers="w800dp-h480dp-land-xhdpi")

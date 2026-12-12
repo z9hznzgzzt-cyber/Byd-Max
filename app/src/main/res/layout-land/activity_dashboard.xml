@@ -10,7 +10,9 @@
             <include layout="@layout/dashboard_panel"/>
             <include layout="@layout/dashboard_trips" android:visibility="gone"/>
             <include layout="@layout/dashboard_apps" android:visibility="gone"/>
-            <include layout="@layout/dashboard_settings" android:visibility="gone"/>
         </LinearLayout>
     </ScrollView>
+    <include layout="@layout/dashboard_settings" android:visibility="gone"
+        android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="match_parent" android:layout_marginStart="12dp"/>
 </LinearLayout>

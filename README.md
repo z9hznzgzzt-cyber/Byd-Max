@@ -4,11 +4,11 @@ Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **
 
 ## Aplicativos instalados
 
-Abra **Apps** para ver os componentes lançáveis que a central disponibiliza ao Android. O BYD Max não aparece na própria grade. Toque em um ícone para abrir o app. Com o veículo estacionado, mantenha o dedo sobre um ícone por cerca de 700 ms. Toque no ícone com × para fixar ou desafixar, ocultar, abrir informações ou solicitar a desinstalação. A confirmação é do Android. Apps de sistema, inclusive atualizados, não oferecem desinstalação. Toque em **Concluir** para sair.
+Abra **Apps** para ver os componentes lançáveis que a central disponibiliza ao Android. O BYD Max não aparece na própria grade. Toque em um ícone para abrir o app. Com o veículo estacionado, mantenha o dedo sobre um ícone por cerca de 700 ms. Toque no ícone com × para fixar ou desafixar, ocultar, abrir informações ou solicitar a desinstalação. A confirmação é do Android. Apps de sistema, inclusive atualizados, não oferecem desinstalação. Para mudar a ordem, mantenha o ícone pressionado novamente e arraste até outro do mesmo grupo. Toque no ✓ verde para sair. Feche a dica com **Entendi** para dispensá-la permanentemente.
 
 Uma leitura real recente acima de zero encerra a edição e bloqueia as ações. Sem velocidade disponível, a edição continua acessível. A simulação não comanda esse bloqueio. Ocultar afeta só esta grade. Em **Configurações → Apps ocultos**, restaure um app ou todos. A preferência de favorito é preservada.
 
-Os favoritos aparecem primeiro, marcados com uma estrela. Cada grupo segue a ordem alfabética.
+Os favoritos aparecem primeiro, marcados com uma estrela. Cada grupo começa em ordem alfabética e guarda a organização personalizada no aparelho.
 
 A lista atualiza ao voltar ao BYD Max e quando o Android informa instalação, atualização ou remoção. Os favoritos ficam no dispositivo. Se a central bloquear a abertura, o painel informa a falha e consulta a lista novamente. A aba não troca o aplicativo de início padrão do DiLink.
 
@@ -16,24 +16,23 @@ A lista atualiza ao voltar ao BYD Max e quando o Android informa instalação, a
 
 Em paisagem, a pílula fica à esquerda. Em retrato, fica no topo. Entrar e sair da tela cheia preserva sua posição e a página selecionada. No centro, toque nos ícones de **Painel**, **Viagens**, **Apps** e **Configurações**. A engrenagem reúne Personalização, Apps ocultos, tela cheia, Barra global e Diagnóstico. Voltar fecha primeiro a subpágina e depois o modo imersivo.
 
-- Ajuste a transparência da pílula separadamente da Barra global. O padrão é Suave e passa a Opaca no OLED se ainda não houver escolha explícita. O OLED mantém pelo menos 88% de opacidade.
+- Ajuste a transparência da pílula separadamente da Barra global. O padrão é Suave e passa a Opaca no OLED se ainda não houver escolha explícita. A opção Vidro usa 50% de opacidade ou 60% em OLED.
 - Toque em Wi-Fi para abrir o painel ou as configurações do sistema. Bluetooth mostra dispositivos pareados quando autorizado. O estado dos perfis de áudio e viva-voz é geral. Para conectar um dispositivo ou desligar o Bluetooth, use **Gerenciar no sistema**. Alguns firmwares restringem essas telas.
 
 - No primeiro grupo, o relógio usa a hora da central. Selecione **Configurações → Personalização → Relógio** para alternar entre 24h e 12h AM/PM.
 - Com localização autorizada e internet, o app envia ao [Open-Meteo](https://open-meteo.com/en/docs) a latitude e a longitude arredondadas a duas casas decimais. Usa a última posição válida de até uma hora e consulta temperatura em °C e código meteorológico WMO. Não exige conta, chave ou GMS.
 - O app conserva localmente o último resultado, a hora e a posição da última tentativa para limitar as consultas a uma por 20 minutos, salvo deslocamento superior a 5 km. Sem conexão, os dados podem estar desatualizados. Sem cache, aparece um ícone neutro e --°.
-- No último grupo, os ícones indicam provedor GPS habilitado, rede Wi-Fi, Bluetooth ligado e rede celular. O destaque indica estado ativo. Leituras restritas ficam discretas e são anunciadas como indisponíveis. A presença de rede não garante internet. O GPS habilitado não garante posição válida.
+- No último grupo, os ícones indicam provedor GPS habilitado, rede Wi-Fi, Bluetooth ligado e rede celular. Somente indicadores ativos aparecem. No modo avião, o avião substitui a rede celular. Em demonstração, o Bluetooth aparece simulado fora do modo avião. A presença de rede não garante internet. O GPS habilitado não garante posição válida.
 - Dados meteorológicos de [Open-Meteo](https://open-meteo.com/) sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Personalizar o painel
 
-Abra **Configurações → Personalização**. Cada escolha é salva no dispositivo e aparece imediatamente. O mostrador de 72 km/h é apenas uma prévia. Toque em **Concluir** para fechar.
+Abra **Configurações → Personalização**. Em paisagem ou com largura de pelo menos 720 dp, o menu e a seção aberta rolam separadamente sob os títulos. Em retrato estreito, use Voltar para retornar ao menu. Cada escolha é salva no dispositivo e aparece imediatamente. O mostrador de 72 km/h é apenas uma prévia. Toque em **Concluir** para fechar.
 
 - **Aparência** — Automático acompanha o modo dia/noite do Android no DiLink. Claro, Escuro e OLED são manuais. Para preto puro (#000000), use OLED com fundo sólido.
 - **Destaque** — Azul BYD, Ciano Elétrico, Âmbar Esportivo ou Esmeralda Eco.
 - **Velocímetro** — Digital, Analógico ou Minimalista.
 - **Fundo** — Sólido, Oceano, Crepúsculo ou Imagem local. Escolha uma imagem pela galeria da central. Se não houver galeria compatível, o app abre o seletor local do Android. O app importa a foto uma vez e aplica uma camada de contraste. A cópia privada em filesDir/wallpaper.jpg tem até 1280 px no maior lado, em JPEG com qualidade 85. O original pode ser removido após a importação. Se a cópia estiver ausente ou inválida, o app avisa e aplica o fundo sólido. Ao atualizar da 0.5.2, escolha a foto novamente.
-- **Restaurar padrão** — volta a Automático, Ciano Elétrico, Digital e Sólido. Remove a cópia privada e restaura a barra expandida com transparência suave. O arquivo de origem e as viagens permanecem intactos.
 
 Para validar na central estacionada, alterne o modo dia/noite em Automático, gire a tela com a prévia aberta, reabra o app após escolher uma foto e confira a restauração. A disponibilidade da telemetria continua a mesma da R3.
 

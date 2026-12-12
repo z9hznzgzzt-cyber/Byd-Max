@@ -33,6 +33,30 @@ import kotlin.math.roundToInt
 internal class LauncherCatalog(private val context: Context) {
     private val prefs = context.getSharedPreferences("launcher", Context.MODE_PRIVATE)
 
+    fun showTip() = !prefs.getBoolean("tipDismissed",false)
+    fun dismissTip() = prefs.edit().putBoolean("tipDismissed",true).apply()
+
+    // IDs de componentes não contêm quebras de linha. Manter posições ocultas na lista.
+    private fun order() = prefs.getString("order","").orEmpty().lines().filter { it.isNotBlank() }
+
+    fun move(entries: List<DashboardAppItem>, from: String, to: String): Boolean {
+        val rows = ordered(entries)
+        val source = rows.firstOrNull { it.id == from } ?: return false
+        val target = rows.firstOrNull { it.id == to } ?: return false
+        if (from == to || source.pinned != target.pinned) return false
+        val group = rows.filter { it.pinned == source.pinned }.map { it.id }.toMutableList()
+        val index = group.indexOf(to)
+        group.remove(from)
+        group.add(index,from)
+        val previous = order()
+        val members = group.toSet()
+        val slots = previous + rows.map { it.id }.filterNot { it in previous }
+        val next = group.iterator()
+        val ids = slots.map { if (it in members) next.next() else it }
+        prefs.edit().putString("order",ids.joinToString("\n")).apply()
+        return true
+    }
+
     private fun favorites() = prefs.getStringSet("pinned", emptySet()).orEmpty().toMutableSet()
 
     fun toggle(id: String) {
@@ -53,6 +77,7 @@ internal class LauncherCatalog(private val context: Context) {
 
     fun ordered(entries: List<DashboardAppItem>, hiddenOnly: Boolean = false): List<DashboardAppItem> {
         val excluded = hidden()
+        val rank = order().withIndex().associate { it.value to it.index }
         val pins = favorites()
         val collator = Collator.getInstance(Locale.forLanguageTag("pt-BR")).apply {
             strength = Collator.PRIMARY
@@ -63,6 +88,7 @@ internal class LauncherCatalog(private val context: Context) {
             .distinctBy { it.id }
             .map { it.copy(pinned = it.id in pins) }
             .sortedWith(compareByDescending<DashboardAppItem> { it.pinned }
+                .thenBy { rank[it.id] ?: Int.MAX_VALUE }
                 .thenComparator { a,b -> collator.compare(a.label,b.label) }
                 .thenBy { it.id })
             .toList()
@@ -112,6 +138,26 @@ class AppLauncher(private val activity: MainActivity, page: View) {
     private val handler = Handler(Looper.getMainLooper())
     private val grid = page.findViewById<LinearLayout>(R.id.launcher_grid)
     private val hint = page.findViewById<TextView>(R.id.launcher_hint)
+    private val title = page.findViewById<TextView>(R.id.apps_title)
+    private val banner = page.findViewById<View>(R.id.apps_banner)
+    private val dismiss = page.findViewById<Button>(R.id.dismiss_tip)
+    private val done = page.findViewById<ImageButton>(R.id.edit_done)
+    private val badges = mutableListOf<View>()
+    var showTip by mutableStateOf(catalog.showTip())
+        private set
+
+    fun dismissTip() {
+        catalog.dismissTip()
+        showTip = false
+        updateHeader()
+    }
+
+    fun move(from: String, to: String) {
+        if (!editing || !allowed() || from == to) return
+        if (catalog.move(all,from,to)) refreshItems()
+        else Toast.makeText(activity,"Mova entre apps do mesmo grupo de favoritos",Toast.LENGTH_SHORT).show()
+    }
+
     private val compose = DashboardFeatureFlags.isAppsComposeEnabled()
     private var palette: ThemeManager.Palette? = null
     private var job: Future<*>? = null
@@ -257,7 +303,7 @@ class AppLauncher(private val activity: MainActivity, page: View) {
     fun edit() {
         if (!allowed() || editing) return
         editing = true
-        render()
+        updateHeader()
     }
 
     fun finishEditing() {
@@ -265,7 +311,7 @@ class AppLauncher(private val activity: MainActivity, page: View) {
         menu = null
         if (!editing) return
         editing = false
-        render()
+        updateHeader()
     }
 
     fun click(item: DashboardAppItem) {
@@ -323,15 +369,54 @@ class AppLauncher(private val activity: MainActivity, page: View) {
         render()
     }
 
+    private fun pop(view: View, visible: Boolean) {
+        if (view.tag == visible) return
+        view.tag = visible
+        view.animate().cancel()
+        if (visible) {
+            view.visibility = View.VISIBLE
+            view.alpha = 0f
+            view.scaleX = .6f
+            view.scaleY = .6f
+        }
+        val scale = if (visible) 1f else .6f
+        view.animate().alpha(if (visible) 1f else 0f).scaleX(scale).scaleY(scale)
+            .setDuration(180).withEndAction { if (!visible) view.visibility = View.INVISIBLE }.start()
+    }
+
+    private fun updateHeader() {
+        if (compose) return
+        val p = palette ?: return
+        val needsStatus = state.loading || state.error || state.items.isEmpty()
+        banner.visibility = if (!editing && (showTip || needsStatus)) View.VISIBLE else View.GONE
+        banner.background = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(p.surface) }
+        dismiss.visibility = if (needsStatus) View.GONE else View.VISIBLE
+        dismiss.setTextColor(p.accent)
+        dismiss.setOnClickListener { dismissTip() }
+        hint.text = state.hint
+        hint.setTextColor(p.text)
+        hint.minHeight = dp(48)
+        hint.gravity = Gravity.CENTER_VERTICAL
+        hint.setOnClickListener { reload() }
+        hint.isClickable = state.error || state.items.isEmpty()
+        title.setTextColor(p.text)
+        title.setShadowLayer(dp(4).toFloat(),0f,1f,p.surface)
+        done.background = android.graphics.drawable.InsetDrawable(GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(0xff16834b.toInt())
+        },dp(3))
+        done.setOnClickListener { finishEditing() }
+        done.isEnabled = editing
+        pop(done,editing)
+        badges.forEach { pop(it,editing) }
+    }
+
     private fun render() {
         renderHidden()
         if (compose) return
         val p = palette ?: return
-        hint.text = if (editing) "Concluir" else state.hint
-        hint.minHeight = dp(48)
-        hint.setTextColor(if (editing) p.accent else p.muted)
-        hint.setOnClickListener { if (editing) finishEditing() else reload() }
-        hint.isClickable = editing || state.error || state.items.isEmpty()
+        badges.clear()
+        updateHeader()
         if (columns == 0) return
         grid.removeAllViews()
         state.items.chunked(columns).forEach { row ->
@@ -340,7 +425,8 @@ class AppLauncher(private val activity: MainActivity, page: View) {
             for (item in row) {
                 val tile = LauncherTile(activity).apply {
                     tag = item.id
-                    gravity = Gravity.CENTER
+                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    setShadowLayer(dp(3).toFloat(),0f,1f,p.surface)
                     text = (if (item.pinned) "★ " else "") + item.label
                     contentDescription = (if (editing) "Opções de " else "") + item.label +
                         if (item.pinned) ", fixado" else ""
@@ -360,24 +446,43 @@ class AppLauncher(private val activity: MainActivity, page: View) {
                     }
                     background = RippleDrawable(ColorStateList.valueOf(p.border),shape,null)
                     setOnClickListener { click(item) }
-                    setOnLongClickListener { edit(); true }
+                    setOnLongClickListener {
+                        if (!editing) edit()
+                        else if (allowed()) startDragAndDrop(null, View.DragShadowBuilder(this), item.id, 0)
+                        true
+                    }
+                    setOnDragListener { view, event ->
+                        val source = event.localState as? String
+                        when (event.action) {
+                            DragEvent.ACTION_DRAG_STARTED -> editing && source != null
+                            DragEvent.ACTION_DRAG_ENTERED -> { view.isPressed = true; true }
+                            DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> {
+                                view.isPressed = false
+                                true
+                            }
+                            DragEvent.ACTION_DROP -> {
+                                if (source != null) move(source,item.id)
+                                true
+                            }
+                            else -> true
+                        }
+                    }
                 }
                 val cell = FrameLayout(activity)
                 cell.addView(tile,-1,-1)
-                if (editing) {
-                    val badge = TextView(activity).apply {
-                        text = "×"
-                        textSize = 24f
-                        gravity = Gravity.CENTER
-                        contentDescription = "Opções de " + item.label
-                        setTextColor(p.ink)
-                        background = GradientDrawable().apply {
-                            shape = GradientDrawable.OVAL
-                            setColor(p.accent)
-                        }
+                val badge = ImageView(activity).apply {
+                    setImageResource(R.drawable.edit_close)
+                    setPadding(dp(5),dp(5),dp(5),dp(5))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(0xffc43243.toInt())
                     }
-                    cell.addView(badge,FrameLayout.LayoutParams(dp(30),dp(30),Gravity.TOP or Gravity.END))
+                    translationX = dp(33).toFloat()
+                    visibility = View.INVISIBLE
                 }
+                cell.addView(badge,FrameLayout.LayoutParams(dp(28),dp(28),Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+                badges.add(badge)
+                pop(badge,editing)
                 val height = dp(106) + (38 * activity.resources.displayMetrics.scaledDensity).roundToInt()
                 line.addView(cell,LinearLayout.LayoutParams(0,height,1f).apply {
                     setMargins(dp(4),dp(4),dp(4),dp(4))
@@ -398,10 +503,12 @@ private class LauncherTile(context: Context) : TextView(context) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 held = false
+                animate().scaleX(.92f).scaleY(.92f).setDuration(90).start()
                 isPressed = true
                 postDelayed(hold,700)
             }
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP -> {
+                animate().scaleX(1f).scaleY(1f).setDuration(120).start()
                 removeCallbacks(hold)
                 isPressed = false
                 if (!held && event.actionMasked == MotionEvent.ACTION_UP) performClick()

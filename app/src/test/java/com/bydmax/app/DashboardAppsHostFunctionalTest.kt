@@ -105,6 +105,30 @@ class DashboardAppsHostFunctionalTest {
         }
     }
 
+    @Test fun customOrderPersistsAndRespectsGroups() {
+        val catalog = LauncherCatalog(app)
+        val rows = listOf("A","B","C","D","E").map { DashboardAppItem(it,it) }
+        catalog.toggle("B")
+        catalog.hide("D",true)
+        assertTrue(catalog.move(rows,"E","A"))
+        assertFalse(catalog.move(rows,"C","B"))
+        assertFalse(catalog.move(rows,"D","C"))
+        val reopened = LauncherCatalog(app)
+        assertEquals(listOf("B","E","A","C"),reopened.ordered(rows).map { it.id })
+        assertTrue(reopened.ordered(rows).first().pinned)
+        reopened.restoreAll()
+        assertEquals(5,reopened.ordered(rows).size)
+        assertTrue(reopened.move(rows,"E","C"))
+        assertEquals(listOf("B","A","C","E","D"),reopened.ordered(rows).map { it.id })
+    }
+
+    @Test fun tipDismissalSurvivesRecreation() {
+        val catalog = LauncherCatalog(app)
+        assertTrue(catalog.showTip())
+        catalog.dismissTip()
+        assertFalse(LauncherCatalog(app).showTip())
+    }
+
     @Test fun orderFilterAndPersistentPins() {
         val catalog = LauncherCatalog(app)
         val rows = listOf(DashboardAppItem("z/Z","Zulu"), DashboardAppItem("a/A","Água"),

@@ -57,7 +57,9 @@ final class DashboardView {
         if (view.getId() == R.id.driver_rail || view.getId() == R.id.launcher_grid) return;
         if (view instanceof androidx.compose.ui.platform.ComposeView) return;
         if (view instanceof Button) {
-            ThemeViews.button((Button)view, palette, view.getId() == R.id.personalize);
+            if (view.getId() == R.id.personalize || view.getId() == R.id.hidden_apps ||
+                    view.getId() == R.id.enter_immersive) ThemeViews.choice((Button)view, palette);
+            else ThemeViews.button((Button)view, palette, false);
         } else if (view instanceof TextView) {
             TextView label = (TextView)view;
             boolean subtle = secondary.computeIfAbsent(label,
@@ -145,6 +147,8 @@ final class DashboardView {
     void showMode(boolean demo) {
         mode.setText(demo ? "DEMONSTRAÇÃO" : "GPS");
         simulated = demo;
+        rail.demo = demo;
+        if (palette != null) rail.refreshStatus();
         if (palette != null) mode.setTextColor(demo ? palette.demo : palette.accent);
         demoButton.setText(demo ? "Sair da simulação" : "Simular");
         demoSpeed.setVisibility(demo ? View.VISIBLE : View.GONE);
@@ -202,6 +206,7 @@ final class DashboardView {
         Button toggle = root.findViewById(R.id.enter_immersive);
         toggle.setText(immersive ? "Sair da tela cheia" : "Ativar tela cheia");
         toggle.setSelected(immersive);
+        if (palette != null) ThemeViews.choice(toggle,palette);
     }
 
     void selectTab(int index) {
@@ -210,6 +215,8 @@ final class DashboardView {
         if (selectedTab == 3 && index != 3) ((MainActivity)context).leavingSettings();
         if (index != 2) launcher.finishEditing();
         selectedTab = index;
+        root.findViewById(R.id.page_scroll).setVisibility(index == 3 ? View.GONE : View.VISIBLE);
+        if (index == 3) ((MainActivity)context).enterSettings();
         for (int item = 0; item < tabs.length; item++) {
             boolean selected = item == index;
             pages[item].setVisibility(selected ? View.VISIBLE : View.GONE);
