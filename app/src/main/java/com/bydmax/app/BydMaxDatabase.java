@@ -13,8 +13,15 @@ final class BydMaxDatabase extends SQLiteOpenHelper {
     private final Context context;
 
     BydMaxDatabase(Context context) {
-        super(context, "bydmax.db", null, 2);
+        super(context, "bydmax.db", null, 3);
         this.context = context.getApplicationContext();
+    }
+
+    static final java.util.concurrent.ExecutorService IO = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    @Override public void onConfigure(SQLiteDatabase db) {
+        super.onConfigure(db);
+        db.setForeignKeyConstraintsEnabled(true);
     }
 
     @Override public void onCreate(SQLiteDatabase db) {
@@ -23,6 +30,24 @@ final class BydMaxDatabase extends SQLiteOpenHelper {
                 + "top_speed_kmh INTEGER NOT NULL, pending INTEGER NOT NULL DEFAULT 0)");
         db.execSQL("CREATE TABLE legacy_import (done INTEGER NOT NULL)");
         addTripMetrics(db);
+        addJournal(db);
+    }
+
+    private static void addJournal(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE trip_points(id INTEGER PRIMARY KEY AUTOINCREMENT, trip_id INTEGER NOT NULL "
+                + "REFERENCES trips(id) ON DELETE CASCADE, segment INTEGER NOT NULL DEFAULT 0, recorded_at INTEGER NOT NULL,"
+                + "elapsed_ms INTEGER, lat REAL NOT NULL CHECK(lat BETWEEN -90 AND 90), lng REAL NOT NULL CHECK(lng BETWEEN -180 AND 180),"
+                + "speed_kmh REAL, accuracy_m REAL, bearing_deg REAL, altitude_m REAL)");
+        db.execSQL("CREATE INDEX points_time ON trip_points(trip_id,recorded_at)");
+        db.execSQL("CREATE UNIQUE INDEX points_sequence ON trip_points(trip_id,elapsed_ms)");
+        db.execSQL("CREATE TABLE energy_logs(id INTEGER PRIMARY KEY AUTOINCREMENT, recorded_at INTEGER NOT NULL,"
+                + "created_at INTEGER NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('charge','fuel')), amount REAL NOT NULL CHECK(amount>0),"
+                + "unit_price_micros INTEGER CHECK(unit_price_micros>=0), total_cost_cents INTEGER CHECK(total_cost_cents>=0),"
+                + "odometer_km REAL, note TEXT, source TEXT NOT NULL DEFAULT 'manual', full_tank INTEGER NOT NULL DEFAULT 0,"
+                + "start_soc REAL, end_soc REAL)");
+        db.execSQL("CREATE INDEX energy_time ON energy_logs(recorded_at)");
+        db.execSQL("CREATE TABLE consumption_markers(kind TEXT PRIMARY KEY, recorded_at INTEGER NOT NULL,"
+                + "odometer_km REAL, energy_log_id INTEGER REFERENCES energy_logs(id) ON DELETE SET NULL)");
     }
 
     private static void addTripMetrics(SQLiteDatabase db) {
@@ -32,8 +57,8 @@ final class BydMaxDatabase extends SQLiteOpenHelper {
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int from, int to) {
-        if (from != 1 || to != 2) throw new IllegalStateException("Migração SQLite ausente");
-        addTripMetrics(db);
+        if (from < 2 && to >= 2) addTripMetrics(db);
+        if (from < 3 && to >= 3) addJournal(db);
     }
 
     void checkpoint(long id, long started, long duration, double meters, int top, boolean pending) {
@@ -85,8 +110,8 @@ final class BydMaxDatabase extends SQLiteOpenHelper {
         } finally {
             db.endTransaction();
         }
-        return db.rawQuery("SELECT started_at,duration_s,distance_m,top_speed_kmh FROM trips "
-                + "WHERE pending = 0 ORDER BY started_at DESC, id DESC LIMIT 30", null);
+        return db.rawQuery("SELECT started_at,duration_s,distance_m,top_speed_kmh,id FROM trips "
+                + "WHERE pending = 0 ORDER BY started_at DESC, id DESC", null);
     }
 
     private static ContentValues values(long started, long duration, double meters, int top) {
