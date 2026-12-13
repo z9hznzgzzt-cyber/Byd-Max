@@ -79,8 +79,14 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         @Override public void run() {
             refreshGauge();
             if (detail == 5 && customization != null) customization.refreshDock();
-            boolean recording = TelemetryService.recording;
-            String label = recording ? "Encerrar trecho" : "Registrar trecho GPS";
+            boolean recording = TelemetryService.active;
+            if(tripRevision != TelemetryService.revision) {
+                tripRevision=TelemetryService.revision;
+                updateTrips();
+            }
+            String label = !recording ? "Registrar trecho GPS" :
+                    !Travel.prefs(MainActivity.this).getBoolean("auto",false) ? "Encerrar trecho" :
+                    "Encerrar automático · "+autoStatus();
             if (!label.contentEquals(recordingButton.getText())) {
                 recordingButton.setText(label);
                 if (!recording) updateTrips();
@@ -141,6 +147,10 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     }
 
     private int detail;
+    Journal journal;
+    private long tripRevision;
+    void refreshSection() { if(detail!=0) showDetail(detail); updateTrips(); refreshGauge(); }
+
     private static final int[] SECTIONS = {0, R.id.personalize, R.id.hidden_apps, R.id.gauge_settings,
             R.id.rail_settings, R.id.global_dock, R.id.about, R.id.open_diagnostics};
     private static final String[] TITLES = {"", "Tela e Tema", "Aplicativos", "Painel e Velocímetro",
@@ -294,6 +304,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             return insets;
         });
         setContentView(content);
+        journal = new Journal(this);
         for (int i=1; i<=6; i++) {
             int section = i;
             findViewById(SECTIONS[i]).setOnClickListener(v -> showDetail(section));
@@ -373,7 +384,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         handler.post(telemetryTick);
         updateTrips();
         if (demo) showDemo();
-        else startGps();
+        else { startGps(); arm(); }
     }
 
     @Override
@@ -420,6 +431,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             return;
         }
         if (code == LOCATION_PERMISSION && hasLocation() && resumed) {
+            arm();
             startGps();
         } else if (code == LOCATION_PERMISSION && !hasLocation()) {
             status.setText("Permita localização precisa para usar o velocímetro");
@@ -541,7 +553,8 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     private void toggleRecording() {
         Intent service = new Intent(this, TelemetryService.class);
-        if (TelemetryService.recording) {
+        if (TelemetryService.active) {
+            Travel.prefs(this).edit().putBoolean("auto",false).apply();
             stopService(service);
         } else if (listening && shownSpeed >= 0) {
             startForegroundService(service);
@@ -550,31 +563,53 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         }
     }
 
-    private void updateTrips() {
-        if (demo) {
-            dashboard.showTrips("Viagens de demonstração · custos ilustrativos",
-                    new String[]{"Percurso urbano", "Rodovia", "Percurso misto"},
-                    new String[]{"18,4 km · 36 min · 2,6 kWh · 0,4 L · R$ 5,00",
-                            "62,8 km · 58 min · 4,1 kWh · 3,5 L · R$ 25,10",
-                            "27,1 km · 42 min · 3,2 kWh · 0,7 L · R$ 7,40"});
+    private String autoStatus() {
+        switch(TelemetryService.phase) {
+            case MOVING: return "confirmando movimento";
+            case RECORDING: return "gravando";
+            case STOPPED: return "parada temporária";
+            case LOST: return "GPS indisponível";
+            default: return "aguardando";
+        }
+    }
+
+    void automatic(boolean enabled) {
+        if (enabled && (demo || TelemetryService.active)) {
+            Toast.makeText(this,"Saia da simulação e encerre a viagem antes de ativar.",Toast.LENGTH_LONG).show();
+            refreshSection();
             return;
         }
-        ArrayList<String> names = new ArrayList<>();
-        ArrayList<String> details = new ArrayList<>();
-        DateFormat dates = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT);
-        try (BydMaxDatabase database = new BydMaxDatabase(this)) {
-            if (!TelemetryService.recording) database.recoverInterruptedTrip();
-            try (android.database.Cursor rows = database.history()) {
-                while (rows.moveToNext()) {
-                    long seconds = rows.getLong(1);
-                    names.add(dates.format(new Date(rows.getLong(0))));
-                    details.add(String.format(Locale.getDefault(), "%.2f km · %d min %02d s · pico %d km/h",
-                            rows.getDouble(2) / 1_000.0, seconds / 60, seconds % 60, rows.getInt(3)));
-                }
-            }
+        Travel.prefs(this).edit().putBoolean("auto",enabled).apply();
+        if (!enabled) stopService(new Intent(this,TelemetryService.class));
+        else if (!hasLocation()) enableGps();
+        else arm();
+    }
+
+    private void arm() {
+        if(!demo && hasLocation() && !TelemetryService.active && Travel.prefs(this).getBoolean("auto",false)) {
+            try { startForegroundService(new Intent(this,TelemetryService.class)); }
+            catch(RuntimeException denied) { Toast.makeText(this,"Monitoramento bloqueado pela central",Toast.LENGTH_LONG).show(); }
         }
-        dashboard.showTrips(names.isEmpty() ? "Nenhum trecho GPS registrado" : "Histórico GPS",
-                names.toArray(new String[0]), details.toArray(new String[0]));
+    }
+
+    void showHistory(java.util.List<Long> ids,java.util.List<String> titles,java.util.List<String> descriptions) {
+        dashboard.showTrips(ids.isEmpty()?"Nenhuma viagem registrada":"Histórico GPS",
+                titles.toArray(new String[0]), descriptions.toArray(new String[0]));
+        LinearLayout rows=findViewById(R.id.trip_rows);
+        for(int i=0;i<ids.size();i++) {
+            int index=i;
+            rows.getChildAt(i).setOnClickListener(v->RouteView.open(this,journal,ids.get(index),
+                    titles.get(index),descriptions.get(index)));
+        }
+    }
+
+    void updateTrips() {
+        if (journal==null) return;
+        if(!demo) { journal.refresh(); return; }
+        journal.hide();
+        UnitManager u=journal.units;
+        dashboard.showTrips("Demonstração · valores ilustrativos",new String[]{"Percurso urbano","Rodovia","Percurso misto"},
+                new String[]{u.format(18.4)+" · 36 min",u.format(62.8)+" · 58 min",u.format(27.1)+" · 42 min"});
     }
 
     void configureDock() {

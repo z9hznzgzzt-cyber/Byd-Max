@@ -19,6 +19,8 @@
         android:id="@+id/record_trip"
         android:text="Registrar trecho GPS"
         android:layout_marginTop="10dp" />
+    <LinearLayout android:id="@+id/energy_center" android:orientation="vertical"
+        android:layout_width="match_parent" android:layout_height="wrap_content"/>
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
