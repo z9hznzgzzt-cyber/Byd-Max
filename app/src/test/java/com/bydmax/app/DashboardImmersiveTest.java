@@ -46,6 +46,7 @@ public final class DashboardImmersiveTest {
                 View rail = a.findViewById(R.id.driver_rail);
                 boolean landscape = a.getResources().getConfiguration().orientation ==
                         android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+                assertEquals(landscape ? 0 : 1,((android.widget.LinearLayout)a.findViewById(R.id.trip_columns)).getOrientation());
                 assertEquals(ThemeViews.dp(rail,76),landscape ? rail.getWidth() : rail.getHeight());
                 for (int id : new int[]{R.id.rail_time, R.id.rail_sky, R.id.rail_temp})
                     assertTrue(axis(rail.findViewById(id),landscape) < axis(rail.findViewById(tabs[0]),landscape));
@@ -74,6 +75,9 @@ public final class DashboardImmersiveTest {
                         assertEquals(j==i ? View.VISIBLE : View.GONE,a.findViewById(pages[j]).getVisibility());
                     }
                 }
+                assertTrue(a.findViewById(R.id.enter_immersive).isSelected());
+                a.findViewById(R.id.enter_immersive).performClick();
+                assertFalse(new ThemeManager(a).fullscreen());
                 before[0] = position(a);
                 a.findViewById(R.id.enter_immersive).performClick();
             });

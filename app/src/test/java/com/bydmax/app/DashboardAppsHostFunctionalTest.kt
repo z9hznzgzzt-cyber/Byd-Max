@@ -97,7 +97,8 @@ class DashboardAppsHostFunctionalTest {
                 a.findViewById<View>(R.id.tab_settings).performClick()
                 a.findViewById<View>(R.id.hidden_apps).performClick()
                 val body = a.findViewById<android.widget.LinearLayout>(R.id.settings_body)
-                val restore = body.getChildAt(2) as TextView
+                val hidden = body.getChildAt(1) as android.widget.LinearLayout
+                val restore = hidden.getChildAt(2) as TextView
                 assertTrue(restore.text.contains("Câmera"))
                 restore.performClick()
                 assertNotNull(root.findViewWithTag<View>(key))

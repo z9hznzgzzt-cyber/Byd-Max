@@ -1,10 +1,16 @@
 # BYD Max
 
-Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.7 · Viagens e Energy Center**, código 18.
+Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.8 · Viagens e tela inicial**, código 19.
+
+## Tela inicial e abertura
+
+Tela cheia e Barra de Tarefas começam habilitadas. A barra só inicia com acessibilidade conectada ou sobreposição autorizada. Desative em Configurações ou na notificação. A escolha permanece após reiniciar. Em **Unidades**, toque diretamente na opção desejada.
+
+Em **Configurações → Aplicativos → Tela inicial (Launcher)**, habilite o BYD Max como opção e toque em **Escolher tela inicial do sistema**. A central decide quais opções aceita. O aplicativo instalado continua disponível no menu de apps. Quando aberto como HOME, Voltar mantém o painel disponível. Para desfazer, use **Restaurar launcher original** e selecione a tela original nos ajustes do Android. Uma atualização não ativa o modo HOME por conta própria.
 
 ## Primeira viagem
 
-Em **Configurações → Veículo → Viagens e Consumo**, escolha o modo manual ou automático. No manual, permita GPS e toque em Registrar trecho GPS. O automático precisa que o app seja aberto com localização autorizada. O serviço aguarda movimento por 10 s a partir de 5 km/h ou deslocamento confirmado de pelo menos 30 m. Encerra após 3, 5 ou 10 minutos de parada observada, ou ao encerrar a central. A opção de desligamento depende do ciclo de vida do Android. Se o processo for interrompido, o app recupera o último checkpoint válido na próxima abertura.
+Em **Configurações → Veículo → Viagens e Consumo**, escolha o modo manual ou automático. No manual, permita GPS e toque em Gravar viagem. O automático precisa que o app seja aberto com localização autorizada. O serviço aguarda movimento por 10 s a partir de 5 km/h ou deslocamento confirmado de pelo menos 30 m. Encerra após 3, 5 ou 10 minutos de parada observada, ou ao encerrar a central. A opção de desligamento depende do ciclo de vida do Android. Se o processo for interrompido, o app recupera o último checkpoint válido na próxima abertura.
 
 Em **Privacidade**, gravar trajetos e permitir mapas online são opções independentes, inicialmente desligadas. O resumo funciona sem gravar coordenadas. Com consentimento, o GPS salva pontos no banco privado a cada 5 s ou 20 m, evitando duplicatas e separando perdas de sinal. Escolha retenção de 30, 90, 180 ou 365 dias ou guarde até apagar. A limpeza ocorre ao acessar o histórico ou iniciar o serviço. Apague um trajeto nos detalhes ou todos em Privacidade. Os resumos permanecem.
 
@@ -12,13 +18,13 @@ Abra uma viagem para ver o traçado local em Canvas. O mapa online é opcional e
 
 ## Energy Center
 
-Na aba **Viagens**, registre recargas e abastecimentos. Informe o odômetro, marque cada tanque cheio e registre o nível final das recargas. Um total informado tem prioridade sobre a tarifa. Deixe o total vazio para recalcular. Tarifas futuras não alteram registros antigos. Em Registros e edição, toque num lançamento para corrigir ou excluir.
+Em paisagem, Viagens mostra Energy Center e viagens recentes lado a lado. Em retrato, os dois ficam empilhados. Toque numa viagem para ver os detalhes. Na aba **Viagens**, registre recargas e abastecimentos. Informe o odômetro, marque cada tanque cheio e registre o nível final das recargas. Um total informado tem prioridade sobre a tarifa. Deixe o total vazio para recalcular. Tarifas futuras não alteram registros antigos. Em Registros, toque num lançamento para corrigir ou excluir.
 
 - Hoje, 7 dias, 30 dias e Tudo filtram desembolsos e distância GPS. O custo por distância divide os gastos registrados pela distância do período. Uma viagem que atravessa o início do período tem a distância proporcional ao tempo.
 - A referência de consumo é independente do período. O cálculo soma volumes entre dois tanques cheios ou energia entre cargas com nível final igual, incluindo registros intermediários. A distância do odômetro inclui a propulsão híbrida. São estimativas, com perdas de recarga e sensíveis a registros incompletos. Sem par comparável aparece —. Redefinir o marco mantém viagens e registros.
 - Unidades alteram apenas a apresentação. A pressão selecionada é reservada para leituras TPMS disponíveis. Telemetria permite escolher cards e ocultar leituras ausentes. O símbolo ≈ indica sinal experimental dependente do firmware.
 
-Em **Sistema → Conectividade**, os atalhos continuam disponíveis mesmo com indicadores ocultos. Em Barra Global, autorize mídia apenas se desejar. A climatização é simulada. O diagnóstico de mídia verifica acesso e sessão sem incluir o conteúdo de notificações.
+Em **Sistema → Conectividade**, os atalhos continuam disponíveis mesmo com indicadores ocultos. Em Barra de Tarefas, autorize mídia apenas se desejar. A climatização é simulada. O diagnóstico de mídia verifica acesso e sessão sem incluir o conteúdo de notificações.
 
 ## Aplicativos instalados
 
@@ -32,12 +38,12 @@ A lista atualiza ao voltar ao BYD Max e quando o Android informa instalação, a
 
 ## Navegação e clima
 
-Em paisagem, a pílula fica à esquerda. Em retrato, fica no topo. Entrar e sair da tela cheia preserva sua posição e a página selecionada. No centro, toque nos ícones de **Painel**, **Viagens**, **Apps** e **Configurações**. A engrenagem reúne Personalização, Apps ocultos, tela cheia, Barra global e Diagnóstico. Voltar fecha primeiro a subpágina e depois o modo imersivo.
+Em paisagem, a pílula fica à esquerda. Em retrato, fica no topo. Entrar e sair da tela cheia preserva sua posição e a página selecionada. No centro, toque nos ícones de **Painel**, **Viagens**, **Apps** e **Configurações**. A engrenagem reúne Personalização, Apps ocultos, tela cheia, Barra de Tarefas e Diagnóstico. Voltar fecha primeiro a subpágina e depois o modo imersivo.
 
-- Ajuste a transparência da pílula separadamente da Barra global. O padrão é Suave e passa a Opaca no OLED se ainda não houver escolha explícita. A opção Vidro usa 50% de opacidade ou 60% em OLED.
+- Ajuste a transparência da pílula separadamente da Barra de Tarefas. O padrão é Suave e passa a Opaca no OLED se ainda não houver escolha explícita. A opção Vidro usa 50% de opacidade ou 60% em OLED.
 - Toque em Wi-Fi para abrir o painel ou as configurações do sistema. Bluetooth mostra dispositivos pareados quando autorizado. O estado dos perfis de áudio e viva-voz é geral. Para conectar um dispositivo ou desligar o Bluetooth, use **Gerenciar no sistema**. Alguns firmwares restringem essas telas.
 
-- No primeiro grupo, o relógio usa a hora da central. Selecione **Configurações → Barra Lateral → Relógio** para alternar entre 24h e 12h AM/PM.
+- No primeiro grupo, o relógio usa a hora da central. Selecione **Configurações → Barra de Status → Relógio** para alternar entre 24h e 12h AM/PM.
 - Com localização autorizada e internet, o app envia ao [Open-Meteo](https://open-meteo.com/en/docs) a latitude e a longitude arredondadas a duas casas decimais. Usa a última posição válida de até uma hora e consulta temperatura em °C e código meteorológico WMO. Não exige conta, chave ou GMS.
 - O app conserva localmente o último resultado, a hora e a posição da última tentativa para limitar as consultas a uma por 20 minutos, salvo deslocamento superior a 5 km. Sem conexão, os dados podem estar desatualizados. Sem cache, aparece um ícone neutro e --°.
 - No último grupo, os ícones indicam provedor GPS habilitado, rede Wi-Fi, Bluetooth ligado e rede celular. Somente indicadores ativos aparecem. No modo avião, o avião substitui a rede celular. Em demonstração, o Bluetooth aparece simulado fora do modo avião. A presença de rede não garante internet. O GPS habilitado não garante posição válida.
@@ -54,22 +60,22 @@ Abra **Configurações → Tela e Tema**. Em paisagem ou com largura de pelo men
 
 Para validar na central estacionada, alterne o modo dia/noite em Automático, gire a tela com a prévia aberta, reabra o app após escolher uma foto e confira a restauração. A disponibilidade da telemetria continua a mesma da R3.
 
-## Barra global
+## Barra de Tarefas
 
-1. Após instalar ou atualizar o APK, abra o BYD Max antes de reativar **BYD Max • Navegação** em Acessibilidade. Entre em **Configurações → Barra global → Acessibilidade** e depois volte a **Barra global → Ativar**.
+1. Após instalar ou atualizar o APK, abra o BYD Max antes de reativar **BYD Max • Navegação** em Acessibilidade. Entre em **Configurações → Barra de Tarefas → Acessibilidade** e volte ao app. Se a barra estiver desativada, toque em Ativar.
 2. Com o serviço conectado, Voltar, Início e Recentes usam ações do Android e a janela de acessibilidade dispensa ADB. Sem ele, autorize a sobreposição comum. Essa alternativa não fornece navegação nem eventos de tela prioritária.
-3. Escolha Opaca, Suave ou Vidro em **Barra Global**. A faixa horizontal tem navegação, simulação do clima e mídia. Em telas estreitas, deslize horizontalmente. O botão de fechar fica fixo.
+3. Escolha Opaca, Suave ou Vidro em **Barra de Tarefas**. A faixa horizontal tem navegação, simulação do clima e mídia. Em telas estreitas, deslize horizontalmente. Os desembaçadores frontal e traseiro têm símbolos distintos.
 4. A climatização começa em OFF. Toque em OFF ou em um dos sinais de temperatura para ativar AUTO. Toque na temperatura para desligar. O ventilador abre sete níveis, OFF e AUTO. Só os níveis manuais mostram o número. Os ajustes de temperatura, ventilação, desembaçadores e circulação são apenas uma simulação local. Não indicam o estado real nem alteram o veículo. Toque fora para fechar as opções.
 5. Toque na capa ou no título para abrir o painel com progresso e cinco controles. Play/Pause também fica disponível na faixa compacta de 56 dp. Anterior, reprodução e próxima usam a sessão disponível ou as teclas de mídia do Android. Para permitir título, artista e capa, use **Gerenciar acesso à mídia** e escolha **BYD Max • Mídia**. A autorização de notificações dá acesso amplo no Android. O app consulta as sessões de mídia e não lê o conteúdo das notificações. Revogue o acesso na mesma tela. Repetir e Aleatório dependem das ações oferecidas pelo player.
-6. Toque no **×** ou em **Desligar** na notificação para encerrar a barra. A exibição da notificação depende das permissões do Android.
+6. Use **Configurações → Barra de Tarefas → Desativar** ou toque em **Desligar** na notificação para encerrar a barra. A exibição da notificação depende das permissões do Android.
 
-A detecção de câmera e AVM é experimental. Usa somente pacote e classe dos eventos de janela, sem consultar o conteúdo da tela. Os nomes e os eventos variam com o firmware. Se a barra cobrir a câmera, desative-a. Verifique na central, com o carro estacionado, o botão Fechar nas duas orientações, a reconexão do serviço e a entrada e saída da tela AVM. Não presuma ocultação garantida.
+A detecção de câmera e AVM é experimental. Usa somente pacote e classe dos eventos de janela, sem consultar o conteúdo da tela. Os nomes e os eventos variam com o firmware. Se a barra cobrir a câmera, desative-a. Verifique na central, com o carro estacionado, o desligamento nas duas orientações, a reconexão do serviço e a entrada e saída da tela AVM. Não presuma ocultação garantida.
 
 ## Uso e compatibilidade
 
 - Use Simular para testar a interface sem atuar no veículo. O histórico local usa SQLite com recuperação de viagens interrompidas.
 - Leituras de velocidade, energia, carga, marcha e climatização dependem do firmware e das permissões. A sondagem de pneus, motor, áudio e luzes identifica interfaces disponíveis. A consulta de metadados das câmeras não captura imagens.
-- A versão 0.5.7 não habilita novos comandos físicos. Os campos adicionais de viagens ficam vazios até haver coleta confiável. A migração é para frente. Não reinstale uma versão antiga sobre o banco v3 sem um plano de restauração.
+- A versão 0.5.8 não habilita novos comandos físicos. Os campos adicionais de viagens ficam vazios até haver coleta confiável. A migração é para frente. Não reinstale uma versão antiga sobre o banco v3 sem um plano de restauração.
 
 ## Compilar e testar no Windows
 

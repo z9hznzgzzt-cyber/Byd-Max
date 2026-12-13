@@ -1,5 +1,12 @@
 # Histórico do BYD Max
 
+## 0.5.8 • Viagens e tela inicial • código 19
+
+- Viagens com quatro indicadores, período compacto, gravação junto ao histórico e horários de 12 ou 24 horas.
+- Barra de Status e Barra de Tarefas com nomenclatura unificada. Desembaçadores simulados com símbolos distintos. Desligamento pela notificação ou nas Configurações.
+- Tela cheia e Barra de Tarefas ativas por padrão, respeitando preferências e autorizações. Unidades com seleção direta.
+- HOME opcional por alias inicialmente desativado. Escolha pelo sistema e restauração em Aplicativos. SQLite v3 preservado.
+
 ## 0.5.7 • Viagens e Energy Center • código 18
 
 - SQLite v3 com migração incremental, pontos em segmentos, lançamentos e marcos. Gravação automática opcional, checkpoints de 15 s e retenção configurável.

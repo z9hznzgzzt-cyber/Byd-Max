@@ -37,11 +37,7 @@ public class DockLayoutTest {
                     View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
             bar.layout(0,0,pixels,bar.getMeasuredHeight());
             assertEquals(orientation, bar.getOrientation());
-            View close = bar.findViewById(R.id.global_close);
-            assertTrue(close.getWidth() >= ThemeViews.dp(bar,48));
-            assertTrue(close.getHeight() >= ThemeViews.dp(bar,48));
-            assertTrue(close.getRight() <= ((View)close.getParent()).getWidth());
-            assertEquals(View.VISIBLE,close.getVisibility());
+            assertEquals(0,bar.getResources().getIdentifier("global_close","id",bar.getContext().getPackageName()));
             assertTrue(bar.findViewById(R.id.global_play).getWidth() >= ThemeViews.dp(bar,48));
             assertEquals(ThemeViews.dp(bar,56),bar.getHeight());
             assertNull(bar.findViewById(R.id.global_next));

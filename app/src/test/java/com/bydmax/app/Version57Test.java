@@ -122,7 +122,7 @@ public class Version57Test {
             Energy.save(db,-1,v);
         }
         units.prefs.edit().putLong("gasPrice",7000000).apply();
-        assertTrue(Energy.summary(db,units,3,3,2000000).contains("150,00"));
+        assertTrue(Energy.metrics(db,units,3,3,2000000).spend.contains("150,00"));
         assertEquals("10,00 km/L",Energy.consumption(db,units,true,0,4));
         assertEquals(3,Energy.reference(db,2));
         Energy.save(db,3,null);
@@ -139,7 +139,7 @@ public class Version57Test {
                 +"('charge',1,1,20,0,90),('charge',2,2,5,40,80),('charge',3,3,15,100,90)");
         assertEquals("20,00 kWh/100 km",Energy.consumption(db,units,false,0,4));
         assertEquals("—",Energy.consumption(db,units,false,1,2));
-        assertTrue(Energy.summary(db,units,3,3,4).contains("Total registrado   —"));
+        assertTrue(Energy.metrics(db,units,3,3,4).spend.equals("—"));
     }
 
     @Test public void unitsAndVisibility() {

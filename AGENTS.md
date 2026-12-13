@@ -1,6 +1,6 @@
 # BYD Max • Guia de desenvolvimento
 
-Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. Base da 0.5.7 em origin/feature/0.5.6 (ae8f577). Verifique a versão em `app/build.gradle` antes de começar.
+Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. Base da 0.5.8 em feature/0.5.7 (8aa7fe2). Verifique a versão em `app/build.gradle` antes de começar.
 
 ## Como trabalhar
 
@@ -36,7 +36,7 @@ A R3 confirmou recusas por assinatura em SPEED_GET e STATISTIC_GET. Consulte a m
    - Manter trajetos e mapas online desligados por padrão. Não incluir coordenadas no diagnóstico. Canvas local deve funcionar sem rede nem MapLibre. Conferir atribuição e retorno ao Canvas na central.
    - Testar períodos com mais de 30 viagens, estimativas por tanque cheio e nível de carga equivalente, tarifas em micros, totais em centavos e marcos após edição ou exclusão. Nunca converter dados armazenados ao trocar unidades.
    - Preservar sinais experimentais identificados e restrições do firmware. Reusar MediaAccess e DockMedia. Testar atalhos bloqueados, rotação e climatização apenas simulada.
-8. **0.5.8 · HOME opcional**. Usar activity-alias desativado por padrão, escolha e reversão pelo Android. Preservar o launcher original, câmera de ré e telas prioritárias da central.
+8. **0.5.8 · Viagens e HOME opcional (code 19)**. Verificar Viagens em ambas as orientações, quatro indicadores sem texto agregado, período e referência independentes, unidades inline e relógio de 12/24 horas. Testar abertura imersiva e Barra de Tarefas autorizada, preferências desligadas e parada pela notificação. A barra não tem botão de fechar nesta versão. Manter a HAL somente leitura e o SQLite v3. Usar activity-alias desativado por padrão, escolha e reversão pelo Android. Preservar o launcher original, câmera de ré e telas prioritárias da central.
 
 Na entrega futura de Controles, validar cada operação isoladamente com controlador simulado, autorização explícita e SafetyGate antes de habilitar qualquer escrita.
 
