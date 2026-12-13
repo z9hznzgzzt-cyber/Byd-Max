@@ -19,8 +19,10 @@ final class Weather {
     private static final long INTERVAL = 20 * 60_000L;
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private final SharedPreferences prefs;
+    private final UnitManager units;
 
     Weather(Context context) {
+        units = new UnitManager(context);
         prefs = context.getSharedPreferences("open_meteo", Context.MODE_PRIVATE);
     }
 
@@ -39,7 +41,7 @@ final class Weather {
     }
 
     int icon() { return icon(prefs.getInt("code",-1)); }
-    String degrees() { return prefs.contains("temp") ? prefs.getInt("temp",0) + "°" : "--°"; }
+    String degrees() { return prefs.contains("temp") ? units.fahrenheit()?units.temperature(prefs.getInt("temp",0)):prefs.getInt("temp",0) + "°" : "--°"; }
 
     void cache(double temp, int code) {
         if (!Double.isFinite(temp) || temp < -100 || temp > 80) return;

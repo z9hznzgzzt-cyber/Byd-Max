@@ -24,15 +24,11 @@ final class QuickSettings {
     }
 
     private boolean open(String action) {
-        try {
-            owner.startActivity(new Intent(action));
-            return true;
-        } catch (RuntimeException blocked) { return false; }
+        return SystemSettingsNavigator.tryOpen(owner,action);
     }
 
     private void system(String action) {
-        if (!open(action) && !open(Settings.ACTION_SETTINGS))
-            Toast.makeText(owner, "Configuração indisponível na central", Toast.LENGTH_SHORT).show();
+        SystemSettingsNavigator.open(owner,Settings.ACTION_WIFI_SETTINGS.equals(action)?"Wi-Fi":"Bluetooth",action);
     }
 
     void wifi() {

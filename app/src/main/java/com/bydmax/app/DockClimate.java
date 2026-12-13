@@ -45,18 +45,22 @@ final class DockClimate {
 
     private void icon(int id, boolean active, String label) {
         ImageView v = bar.findViewById(id);
-        tint(id,active ? colors.accent : id == R.id.global_fan ? gray() : colors.text);
+        v.setBackground(ThemeViews.shape(v,active ? colors.accent : 0,0,16));
+        tint(id,active ? colors.ink : id==R.id.global_fan ? gray() : colors.muted);
         v.setContentDescription(label + " · simulação");
         v.setSelected(active);
     }
 
     private void temperature(int label,int minus,int plus,int value,String side) {
         TextView text = bar.findViewById(label);
-        text.setText(fan == 0 ? "OFF" : value+"°");
+        View group=(View)text.getParent();
+        group.setBackground(ThemeViews.shape(group,colors.button,0,24));
+        UnitManager units=new UnitManager(text.getContext());
+        text.setText(fan == 0 ? "OFF" : units.fahrenheit()?units.temperature(value):value+"°");
         text.setContentDescription(side+" · "+text.getText()+" · simulação");
-        text.setTextColor(fan == 0 ? colors.muted : colors.text);
         int blue = colors.light ? 0xff0959bf : 0xff69baff;
         int red = colors.light ? 0xffbf2239 : 0xffff7474;
+        text.setTextColor(fan==0 ? colors.muted : value>25 ? red : blue);
         tint(minus,fan == 0 ? gray() : blue);
         tint(plus,fan == 0 ? gray() : red);
     }

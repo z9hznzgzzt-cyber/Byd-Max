@@ -15,6 +15,31 @@ import java.util.List;
 import java.util.Locale;
 
 final class DockMedia {
+    static String diagnostic(Context c) {
+        ComponentName component=new ComponentName(c,MediaAccess.class);
+        StringBuilder out=new StringBuilder("Mídia · serviço ").append(MediaAccess.connected?"conectado":"desconectado");
+        try {
+            boolean granted=c.getSystemService(android.app.NotificationManager.class)
+                    .isNotificationListenerAccessGranted(component);
+            out.append(granted?" · autorizado":" · acesso não autorizado");
+            List<MediaController> list=c.getSystemService(MediaSessionManager.class).getActiveSessions(component);
+            out.append(" · sessões ").append(list.size());
+            MediaController selected=null;
+            for(MediaController player:list) {
+                if(selected==null) selected=player;
+                if(playing(player.getPlaybackState())) { selected=player; break; }
+            }
+            if(selected!=null) {
+                MediaMetadata data=selected.getMetadata();
+                out.append(" · ").append(selected.getPackageName())
+                        .append(playing(selected.getPlaybackState())?" · reproduzindo":" · parado/pausado")
+                        .append(data==null?" · sem metadados":" · metadados disponíveis")
+                        .append(data!=null && data.getDescription().getIconBitmap()!=null?" · com capa":" · sem capa");
+            }
+        } catch(RuntimeException denied) { out.append(" · consulta restrita"); }
+        return out.toString();
+    }
+
     private final View bar;
     private final MediaSessionManager sessions;
     private final DockPanel panels;

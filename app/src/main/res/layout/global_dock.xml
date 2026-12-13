@@ -8,9 +8,11 @@
             </LinearLayout>
             <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
                 <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical">
-                    <ImageButton android:id="@+id/global_driver_down" style="@style/GlobalDockButton" android:src="@drawable/dock_minus" android:contentDescription="Diminuir · motorista" />
-                    <TextView android:id="@+id/global_driver" android:layout_width="48dp" android:layout_height="48dp" android:gravity="center" android:textSize="20sp" android:text="OFF" android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="20sp" />
-                    <ImageButton android:id="@+id/global_driver_up" style="@style/GlobalDockButton" android:src="@drawable/dock_plus" android:contentDescription="Aumentar · motorista" />
+                    <LinearLayout android:id="@+id/driver_balloon" android:layout_width="wrap_content" android:layout_height="48dp" android:gravity="center" android:orientation="horizontal">
+                        <ImageButton android:id="@+id/global_driver_down" style="@style/GlobalDockButton" android:src="@drawable/dock_minus" android:contentDescription="Diminuir · motorista" />
+                        <TextView android:id="@+id/global_driver" android:layout_width="48dp" android:layout_height="48dp" android:gravity="center" android:textSize="20sp" android:text="OFF" android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="20sp" />
+                        <ImageButton android:id="@+id/global_driver_up" style="@style/GlobalDockButton" android:src="@drawable/dock_plus" android:contentDescription="Aumentar · motorista" />
+                    </LinearLayout>
                     <ImageButton android:id="@+id/global_defrost" style="@style/GlobalDockButton" android:src="@drawable/dock_defrost" android:contentDescription="Desembaçador" />
                     <FrameLayout android:layout_width="48dp" android:layout_height="48dp">
                         <ImageButton android:id="@+id/global_fan" style="@style/GlobalDockButton" android:src="@drawable/dock_fan" android:contentDescription="Ventilador" />
@@ -20,9 +22,11 @@
                             android:textSize="10sp" android:fontFamily="sans-serif-medium" android:visibility="gone"/>
                     </FrameLayout>
                     <ImageButton android:id="@+id/global_air" style="@style/GlobalDockButton" android:src="@drawable/dock_air" android:contentDescription="Recirculação" />
-                    <ImageButton android:id="@+id/global_passenger_down" style="@style/GlobalDockButton" android:src="@drawable/dock_minus" android:contentDescription="Diminuir · passageiro" />
-                    <TextView android:id="@+id/global_passenger" android:layout_width="48dp" android:layout_height="48dp" android:gravity="center" android:textSize="20sp" android:text="OFF" android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="20sp" />
-                    <ImageButton android:id="@+id/global_passenger_up" style="@style/GlobalDockButton" android:src="@drawable/dock_plus" android:contentDescription="Aumentar · passageiro" />
+                    <LinearLayout android:id="@+id/passenger_balloon" android:layout_width="wrap_content" android:layout_height="48dp" android:gravity="center" android:orientation="horizontal">
+                        <ImageButton android:id="@+id/global_passenger_down" style="@style/GlobalDockButton" android:src="@drawable/dock_minus" android:contentDescription="Diminuir · passageiro" />
+                        <TextView android:id="@+id/global_passenger" android:layout_width="48dp" android:layout_height="48dp" android:gravity="center" android:textSize="20sp" android:text="OFF" android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="20sp" />
+                        <ImageButton android:id="@+id/global_passenger_up" style="@style/GlobalDockButton" android:src="@drawable/dock_plus" android:contentDescription="Aumentar · passageiro" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
             <LinearLayout android:layout_width="252dp" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center">

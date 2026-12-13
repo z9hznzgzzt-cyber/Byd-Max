@@ -43,6 +43,8 @@ final class DriverRail {
         this.root = root;
         this.theme = theme;
         app = root.getContext().getApplicationContext();
+        root.findViewById(R.id.status_gps).setOnClickListener(v->SystemSettingsNavigator.gps(app));
+        root.findViewById(R.id.status_cell).setOnClickListener(v->SystemSettingsNavigator.cell(app));
         locations = app.getSystemService(LocationManager.class);
         weather = new Weather(app);
         boolean vertical = root instanceof android.widget.ScrollView;
@@ -114,8 +116,10 @@ final class DriverRail {
 
     private void status(int id, String name, Boolean on) {
         ImageView icon = root.findViewById(id);
-        icon.setVisibility(Boolean.TRUE.equals(on) ? View.VISIBLE : View.GONE);
-        if (palette != null) icon.setColorFilter(palette.accent);
+        int mode=Travel.prefs(app).getInt("indicators",0);
+        boolean show=mode!=2 && (Boolean.TRUE.equals(on) || mode==1 && id!=R.id.status_airplane);
+        icon.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (palette != null) icon.setColorFilter(Boolean.TRUE.equals(on)?palette.accent:palette.muted);
         icon.setAlpha(Boolean.TRUE.equals(on) ? 1f : .68f);
         icon.setContentDescription(name + (on == null ? " indisponível" : on ? " ativo" : " inativo"));
     }
@@ -163,6 +167,7 @@ final class DriverRail {
         status(R.id.status_gps,"GPS",gps);
         status(R.id.status_wifi,"Wi-Fi",wifi);
         status(R.id.status_bluetooth,"Bluetooth",demo && !flight ? Boolean.TRUE : bluetooth);
-        status(R.id.status_cell,"Sinal celular",!flight && Boolean.TRUE.equals(cell));
+        status(R.id.status_cell,"Sinal celular",cell);
+        if(flight) root.findViewById(R.id.status_cell).setVisibility(View.GONE);
     }
 }

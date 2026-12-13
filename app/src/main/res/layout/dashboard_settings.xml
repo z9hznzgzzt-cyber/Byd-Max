@@ -10,13 +10,22 @@
             android:layout_height="0dp" android:layout_weight="1">
             <LinearLayout android:id="@+id/categories" android:orientation="vertical"
                 android:layout_width="match_parent" android:layout_height="wrap_content">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="Aparência" android:padding="10dp" android:textSize="14sp"/>
                 <include android:id="@+id/personalize" layout="@layout/settings_row"/>
                 <include android:id="@+id/gauge_settings" layout="@layout/settings_row"/>
                 <include android:id="@+id/rail_settings" layout="@layout/settings_row"/>
                 <include android:id="@+id/global_dock" layout="@layout/settings_row"/>
-                <include android:id="@+id/hidden_apps" layout="@layout/settings_row"/>
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="Veículo" android:padding="10dp" android:textSize="14sp"/>
+                <include android:id="@+id/signals" layout="@layout/settings_row"/>
+                <include android:id="@+id/trip_options" layout="@layout/settings_row"/>
+                <include android:id="@+id/units" layout="@layout/settings_row"/>
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:text="Sistema" android:padding="10dp" android:textSize="14sp"/>
+                <include android:id="@+id/hidden_apps" layout="@layout/settings_row"/>
+                <include android:id="@+id/connections" layout="@layout/settings_row"/>
+                <include android:id="@+id/privacy" layout="@layout/settings_row"/>
                 <Switch android:id="@+id/enter_immersive" android:layout_width="match_parent"
                     android:layout_height="56dp" android:paddingHorizontal="10dp" android:text="Tela cheia"/>
                 <include android:id="@+id/open_diagnostics" layout="@layout/settings_row"/>

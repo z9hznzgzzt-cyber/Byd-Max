@@ -26,7 +26,8 @@ final class DashboardView {
     final DriverRail rail;
     final AppLauncher launcher;
     private final View[] pages;
-    private final TextView[] readings;
+    private final TextView[] readings = new TextView[Signals.LABELS.length];
+    private final UnitManager units;
     private final TextView mode;
     private final TextView telemetrySubtitle;
     private final SpeedGaugeView gauge;
@@ -112,11 +113,31 @@ final class DashboardView {
         }
         pages = new View[]{root.findViewById(R.id.page_panel), root.findViewById(R.id.page_trips),
                 appsPage, root.findViewById(R.id.page_settings)};
-        readings = new TextView[]{
-                root.findViewById(R.id.metric_battery), root.findViewById(R.id.metric_fuel),
-                root.findViewById(R.id.metric_range), root.findViewById(R.id.metric_rpm),
-                root.findViewById(R.id.metric_cabin), root.findViewById(R.id.metric_auxiliary)
-        };
+        units=new UnitManager(activity);
+        android.widget.GridLayout grid=root.findViewById(R.id.signal_grid);
+        for(int i=0;i<readings.length;i++) {
+            LinearLayout cell=new LinearLayout(activity);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setBackground(ThemeViews.shape(cell,context.getColor(R.color.dash_background),0,12));
+            int pad=ThemeViews.dp(cell,9);
+            cell.setPadding(pad,pad,pad,pad);
+            TextView name=new TextView(activity);
+            name.setText(Signals.LABELS[i]);
+            name.setTextSize(12);
+            name.setTextColor(context.getColor(R.color.dash_muted));
+            cell.addView(name);
+            TextView value=readings[i]=new TextView(activity);
+            value.setTextSize(18);
+            value.setSingleLine(true);
+            value.setHorizontallyScrolling(false);
+            value.setAutoSizeTextTypeUniformWithConfiguration(10,18,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            cell.addView(value,-1,ThemeViews.dp(cell,32));
+            android.widget.GridLayout.LayoutParams lp=new android.widget.GridLayout.LayoutParams();
+            lp.columnSpec=android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED,1f);
+            lp.width=0;
+            lp.setMargins(4,4,4,4);
+            grid.addView(cell,lp);
+        }
 
         root.findViewById(R.id.open_diagnostics).setOnClickListener(view -> diagnose.run());
         demoButton.setOnClickListener(view -> toggleDemo.run());
@@ -161,15 +182,17 @@ final class DashboardView {
 
     void updateSpeed(int speed, boolean demo) {
         gauge.setContentDescription(speed < 0 ? "Velocidade GPS indisponível"
-                : speed + " quilômetros por hora" + (demo ? ", simulação" : ", GPS"));
+                : units.speed(speed) + (demo ? ", simulação" : ", GPS"));
         gauge.setSpeed(speed);
 
         telemetrySubtitle.setText(demo ? "Dados simulados do veículo" : "Dados do veículo indisponíveis");
-        int rpm = speed == 0 ? 0 : 800 + speed * 19;
-        String[] values = demo ? new String[]{"68%", "54%", "416 km", rpm + " rpm", "24 °C", "12,6 V"}
-                : new String[]{"—", "—", "—", "—", "—", "—"};
-        for (int index = 0; index < readings.length; index++) {
-            readings[index].setText(values[index]);
+        displaySignals(new Signals(),demo);
+    }
+
+    private void displaySignals(Signals signals,boolean demo) {
+        for(int i=0;i<readings.length;i++) {
+            ((View)readings[i].getParent()).setVisibility(signals.visible(units.prefs,i,demo)?View.VISIBLE:View.GONE);
+            readings[i].setText(signals.format(units,i,demo));
         }
     }
 
@@ -183,25 +206,13 @@ final class DashboardView {
         mode.setText(demo ? "SIMULAÇÃO" : bydSpeed != null ? "BYD" : gps >= 0 ? "GPS" : "SEM VELOCIDADE");
         if (demo) return;
         gauge.setContentDescription(speed < 0 ? "Velocidade indisponível"
-                : speed + " quilômetros por hora, " + (bydSpeed != null ? "BYD" : "GPS"));
+                : units.speed(speed)+" , " + (bydSpeed != null ? "BYD" : "GPS"));
         if (!fresh) {
             if (snapshot != null) telemetrySubtitle.setText("Dados BYD desatualizados");
             return;
         }
-        String detail = "Leitura BYD · " + age / 1000 + " s";
-        if (snapshot.gear != null) detail += " · Marcha (código) " + snapshot.gear.intValue();
-        if (snapshot.charging != null) detail += " · Recarga (código) " + snapshot.charging.intValue();
-        if (snapshot.odometer != null) detail += " · Odômetro " + formatReading(snapshot.odometer, " km");
-        telemetrySubtitle.setText(detail);
-        readings[0].setText(formatReading(snapshot.battery, "%"));
-        readings[1].setText(formatReading(snapshot.fuel, "%"));
-        String range = formatReading(snapshot.electricRange, " km EV");
-        if (snapshot.fuelRange != null) range += " / " + formatReading(snapshot.fuelRange, " km combustível");
-        readings[2].setText(range);
-    }
-
-    private static String formatReading(Double value, String unit) {
-        return value == null ? "—" : String.format(java.util.Locale.getDefault(), "%.0f%s", value, unit);
+        telemetrySubtitle.setText("Leitura BYD · "+age/1000+" s · ≈ experimental");
+        if(snapshot.signals!=null) displaySignals(snapshot.signals,false);
     }
 
     void showImmersiveControls(boolean immersive) {

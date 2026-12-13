@@ -97,7 +97,8 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                     VehicleSnapshot read = vehicleRepository.read();
                     runOnUiThread(() -> {
                         telemetryInFlight = false;
-                        if (read.hasReadings()) latestVehicle = read;
+                        latestVehicle = read;
+                        if (detail==8 && customization!=null) customization.signalLabels();
                         if (resumed) refreshGauge();
                     });
                 });
@@ -146,19 +147,30 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         Toast.makeText(this, "Seletor de imagens indisponível.", Toast.LENGTH_LONG).show();
     }
 
+    boolean simulating() { return demo; }
+    Signals signals() {
+        if(latestVehicle==null || latestVehicle.signals==null ||
+                SystemClock.elapsedRealtime()-latestVehicle.capturedAt>5000) return new Signals();
+        return latestVehicle.signals;
+    }
+
     private int detail;
     Journal journal;
     private long tripRevision;
     void refreshSection() { if(detail!=0) showDetail(detail); updateTrips(); refreshGauge(); }
 
     private static final int[] SECTIONS = {0, R.id.personalize, R.id.hidden_apps, R.id.gauge_settings,
-            R.id.rail_settings, R.id.global_dock, R.id.about, R.id.open_diagnostics};
+            R.id.rail_settings, R.id.global_dock, R.id.about, R.id.open_diagnostics,
+            R.id.signals,R.id.trip_options,R.id.units,R.id.connections,R.id.privacy};
     private static final String[] TITLES = {"", "Tela e Tema", "Aplicativos", "Painel e Velocímetro",
-            "Barra Lateral", "Barra Global", "Sobre", "Diagnóstico"};
+            "Barra Lateral", "Barra Global", "Sobre", "Diagnóstico",
+            "Telemetria","Viagens e Consumo","Unidades","Conectividade","Privacidade"};
     private static final String[] HINTS = {"", "Aparência, cor e fundo", "Apps ocultos", "Prévia e estilo",
-            "Relógio e transparência", "Navegação, clima e mídia", "BYD Max", "Teste DiLink"};
+            "Relógio e transparência", "Navegação, clima e mídia", "BYD Max", "Teste DiLink",
+            "Sinais e cards","Gravação, tarifas e marcos","Medidas e consumo","Redes, GPS e Bluetooth","Trajetos e mapas"};
     private static final int[] ICONS = {0,R.drawable.dock_theme,R.drawable.rail_apps,R.drawable.rail_panel,
-            R.drawable.dock_rail,R.drawable.dock_bar,R.drawable.dock_info,R.drawable.rail_settings};
+            R.drawable.dock_rail,R.drawable.dock_bar,R.drawable.dock_info,R.drawable.rail_settings,
+            R.drawable.rail_panel,R.drawable.rail_trips,R.drawable.dock_rail,R.drawable.rail_wifi,R.drawable.dock_info};
 
     private void paintCategories(ThemeManager.Palette p) {
         for (int i=1; i<SECTIONS.length; i++) {
@@ -177,7 +189,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             hint.setTextColor(selected ? p.ink : p.muted);
             TextView arrow = row.findViewById(R.id.category_arrow);
             arrow.setTextColor(selected ? p.ink : p.muted);
-            if (i == 6) { arrow.setText("0.5.6"); arrow.setTextSize(12); }
+            if (i == 6) { arrow.setText("0.5.7"); arrow.setTextSize(12); }
             row.findViewById(R.id.category_line).setBackgroundColor((p.text & 0xffffff) | 0x20000000);
         }
     }
@@ -305,7 +317,8 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         });
         setContentView(content);
         journal = new Journal(this);
-        for (int i=1; i<=6; i++) {
+        for (int i=1; i<SECTIONS.length; i++) {
+            if(i==7) continue;
             int section = i;
             findViewById(SECTIONS[i]).setOnClickListener(v -> showDetail(section));
         }
@@ -413,7 +426,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
                     Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION_PERMISSION);
         } else if (hasGps() && !locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-            open(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+            SystemSettingsNavigator.gps(this);
         } else {
             startGps();
         }
@@ -515,6 +528,10 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     public void onStatusChanged(String provider, int state, Bundle extras) {}
 
     private void toggleDemo() {
+        if (!demo && TelemetryService.active) {
+            Toast.makeText(this,"Encerre o monitoramento GPS antes de simular.",Toast.LENGTH_LONG).show();
+            return;
+        }
         engineSound.stop();
         demo = !demo;
         if (demo) {
@@ -526,6 +543,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             refreshGauge();
             updateTrips();
             startGps();
+            arm();
         }
     }
 
@@ -557,7 +575,8 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             Travel.prefs(this).edit().putBoolean("auto",false).apply();
             stopService(service);
         } else if (listening && shownSpeed >= 0) {
-            startForegroundService(service);
+            try { startForegroundService(service); }
+            catch(RuntimeException denied) { Toast.makeText(this,"Gravação bloqueada pela central",Toast.LENGTH_LONG).show(); }
         } else {
             Toast.makeText(this, "Aguarde uma leitura válida do GPS", Toast.LENGTH_SHORT).show();
         }
@@ -640,9 +659,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                     }
                 })
                 .setNeutralButton("Acessibilidade", (dialog, which) -> {
-                    if (!open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))) {
-                        Toast.makeText(this, "Acessibilidade indisponível", Toast.LENGTH_LONG).show();
-                    }
+                    SystemSettingsNavigator.access(this);
                 })
                 .setNegativeButton("Cancelar", null).show();
     }
@@ -698,6 +715,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         } catch (PackageManager.NameNotFoundException error) {
             report.append("versão indisponível");
         }
+        report.append("\n").append(DockMedia.diagnostic(this));
         report
                 .append("\nData local: ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new Date()))
                 .append("\n\n").append(describeCentral())

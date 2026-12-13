@@ -46,6 +46,7 @@ public final class DockOverlayService extends Service {
         reconcile();
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener preferences = (prefs, key) -> {
+        if (prefs==Travel.prefs(this) && !"temp".equals(key)) return;
         handler.removeCallbacks(rebuild);
         handler.post(rebuild);
     };
@@ -72,6 +73,7 @@ public final class DockOverlayService extends Service {
         running = this;
         theme = new ThemeManager(this);
         theme.prefs.registerOnSharedPreferenceChangeListener(preferences);
+        Travel.prefs(this).registerOnSharedPreferenceChangeListener(preferences);
     }
 
     @Override public void onConfigurationChanged(Configuration configuration) {
@@ -232,6 +234,7 @@ public final class DockOverlayService extends Service {
         active = false;
         running = null;
         theme.prefs.unregisterOnSharedPreferenceChangeListener(preferences);
+        Travel.prefs(this).unregisterOnSharedPreferenceChangeListener(preferences);
         handler.removeCallbacksAndMessages(null);
         detach();
         recoverNavigationPolicy(this);

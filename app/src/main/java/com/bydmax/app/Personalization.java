@@ -25,13 +25,13 @@ final class Personalization {
         manager = theme;
         sheet = column();
         sheet.setPadding(dp(2), dp(6), dp(2), dp(8));
-        caption = label("Prévia  ·  72 km/h", 13);
+        caption = label("Prévia  ·  "+new UnitManager(owner).speed(72), 13);
         caption.setGravity(Gravity.CENTER);
         if (page == 3) sheet.addView(caption);
         sample = new SpeedGaugeView(owner, null);
         sample.setTag("gauge_preview");
         sample.setSpeed(72);
-        sample.setContentDescription("Prévia do velocímetro a 72 km/h");
+        sample.setContentDescription(caption.getText());
         int height = owner.getResources().getConfiguration().screenHeightDp;
         if (page == 3) sheet.addView(sample, MATCH_PARENT, dp(Math.min(112, Math.max(96, height/7))));
         options = column();
@@ -48,6 +48,7 @@ final class Personalization {
         } else if (page == 3) {
             group("Velocímetro", Gauge.values(), new String[]{"Digital","Analógico","Minimalista"}, 3);
         } else if (page == 4) {
+            select("indicators","Indicadores",null,"Ativos","Todos","Ocultos");
             group("Relógio", Clock.values(), new String[]{"24h", "12h"}, 2);
             group("Transparência da pílula", RailOpacity.values(), new String[]{"Opaca","Suave","Vidro"}, 3);
         } else if (page == 5) {
@@ -58,17 +59,102 @@ final class Personalization {
             group("Transparência", Transparency.values(), new String[]{"Opaca","Suave","Vidro"}, 3);
             note("Após atualizar o APK, abra o BYD Max antes de reativar BYD Max • Navegação em Acessibilidade. A climatização é apenas uma simulação.");
             note("Para ver a faixa em reprodução, o Android exige acesso às notificações. É opcional e amplo. O BYD Max consulta apenas as sessões de mídia.");
-            fullButton("Gerenciar acesso à mídia", () -> {
-                try {
-                    owner.startActivity(new android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
-                } catch (RuntimeException blocked) {
-                    Toast.makeText(owner,"Ajuste indisponível nesta central",Toast.LENGTH_SHORT).show();
+            fullButton("Acessibilidade",()->SystemSettingsNavigator.access(owner));
+            fullButton("Gerenciar acesso à mídia",()->SystemSettingsNavigator.media(owner));
+            fullButton("Diagnóstico de mídia",()->new android.app.AlertDialog.Builder(owner)
+                    .setMessage(DockMedia.diagnostic(owner)).setPositiveButton("OK",null).show());
+        } else if (page == 6) {
+            note("BYD Max · 0.5.7 (18)\nAplicativo independente para DiLink.");
+            note("Clima por https://open-meteo.com/ · Com localização autorizada, o app consulta o clima usando coordenadas aproximadas.");
+        } else if(page==8) {
+            toggle("hideMissing","Ocultar indisponíveis automaticamente");
+            note("Leituras experimentais dependem da versão da central. Um sinal sem leitura recente aparece como indisponível.");
+            for(int i=0;i<signals.length;i++) signals[i]=toggle("signal"+i,Signals.LABELS[i]);
+            signalLabels();
+        } else if(page==9) {
+            toggle("auto","Gravação automática").setOnClickListener(v->owner.automatic(((Switch)v).isChecked()));
+            note("Desligado para modo manual. No automático, abra o app com GPS ativo. A gravação começa com movimento sustentado. Se a central desligar, o último ponto de controle permite recuperar a viagem.");
+            select("stop","Encerrar viagem automática",new int[]{3,5,10,0},"Parado por 3 min","Parado por 5 min","Parado por 10 min","Ao encerrar a central");
+            select("ref","Referência de consumo",null,Energy.REFS);
+            for(boolean fuel:new boolean[]{false,true}) {
+                String key=fuel?"gasPrice":"chargePrice";
+                String price=prefs().contains(key)?Journal.price(prefs().getLong(key,0),6):"—";
+                fullButton((fuel?"Combustível · R$/L   ":"Recarga · R$/kWh   ")+price,()->owner.journal.tariff(fuel));
+            }
+            fullButton("Resetar histórico de consumo",()->owner.journal.confirm("Redefinir o marco de consumo para agora? Viagens e lançamentos serão mantidos.",
+                    ()->owner.journal.write(db->db.execSQL("INSERT OR REPLACE INTO consumption_markers(kind,recorded_at) VALUES('reset',?)",new Object[]{System.currentTimeMillis()}))));
+        } else if(page==10) {
+            select("distance","Distância e velocidade",null,"km · km/h","mi · mph");
+            select("fuelUnit","Combustível",null,"km/L","L/100 km");
+            select("powerUnit","Eletricidade",null,"kWh/100 km","kWh/km");
+            select("pressure","Pressão dos pneus",null,"PSI","bar","kPa");
+            select("temp","Temperatura",null,"°C","°F");
+        } else if(page==11) {
+            QuickSettings quick=new QuickSettings(owner,theme);
+            fullButton("Wi-Fi",quick::wifi);
+            fullButton("Bluetooth",quick::bluetooth);
+            fullButton("Localização",()->SystemSettingsNavigator.gps(owner));
+            fullButton("Rede celular",()->SystemSettingsNavigator.cell(owner));
+        } else if(page==12) {
+            note("Durante viagens, as coordenadas ficam no banco local até a exclusão ou o fim da retenção. Desligar a gravação mantém os trajetos anteriores.");
+            Switch routes=toggle("routes","Gravar trajeto");
+            routes.setOnClickListener(v->{
+                if(!routes.isChecked()) Travel.consent(owner,false);
+                else {
+                    routes.setChecked(false);
+                    owner.journal.confirm("Permitir salvar pontos GPS durante as viagens, inclusive com o app em segundo plano?",()->{
+                        Travel.consent(owner,true);
+                        routes.setChecked(true);
+                    });
                 }
             });
-        } else if (page == 6) {
-            note("BYD Max · 0.5.6 (17)\nAplicativo independente para DiLink.");
-            note("Clima por https://open-meteo.com/ · Com localização autorizada, o app consulta o clima usando coordenadas aproximadas.");
+            note("Ao abrir um mapa online, o OpenFreeMap recebe pedidos de mapas da região exibida. O traçado é desenhado no dispositivo.");
+            toggle("online","Permitir mapas online");
+            select("days","Guardar coordenadas",new int[]{0,30,90,180,365},"Até apagar","30 dias","90 dias","180 dias","365 dias");
+            fullButton("Apagar trajetos",()->owner.journal.erase(-1));
         }
+    }
+
+    private final Switch[] signals=new Switch[Signals.LABELS.length];
+
+    void signalLabels() {
+        Signals current=activity.signals();
+        for(int i=0;i<signals.length;i++) if(signals[i]!=null)
+            signals[i].setText(Signals.LABELS[i]+" · "+current.status(i,activity.simulating()));
+    }
+
+    private android.content.SharedPreferences prefs() { return Travel.prefs(activity); }
+
+    private Switch toggle(String key,String title) {
+        Switch item=new Switch(activity);
+        item.setText(title);
+        item.setMinHeight(dp(52));
+        item.setChecked(prefs().getBoolean(key,key.startsWith("signal")));
+        item.setOnClickListener(v->prefs().edit().putBoolean(key,item.isChecked()).apply());
+        labels.add(item);
+        options.addView(item,MATCH_PARENT,WRAP_CONTENT);
+        return item;
+    }
+
+    private void select(String key,String title,int[] values,String... names) {
+        int value=prefs().getInt(key,key.equals("stop")?5:0);
+        int index=values==null?value:0;
+        if(values!=null) for(int i=0;i<values.length;i++) if(values[i]==value) index=i;
+        int selected=index;
+        fullButton(title+" · "+names[selected],()->new android.app.AlertDialog.Builder(activity)
+                .setTitle(title).setSingleChoiceItems(names,selected,(dialog,i)->{
+                    dialog.dismiss();
+                    int next=values==null?i:values[i];
+                    Runnable apply=()->{
+                        prefs().edit().putInt(key,next).apply();
+                        if ("days".equals(key) && next>0)
+                            activity.journal.write(db->Travel.prune(db,next,System.currentTimeMillis()));
+                        activity.refreshSection();
+                    };
+                    if(key.equals("days") && next>0)
+                        activity.journal.confirm("Apagar coordenadas com mais de "+next+" dias e aplicar esta retenção?",apply);
+                    else apply.run();
+                }).setNegativeButton("Cancelar",null).show());
     }
 
     private void note(String text) {

@@ -4,7 +4,7 @@ import java.util.EnumMap;
 
 /** Escopo de uma central e firmware. Descartar ao trocar a origem. */
 final class VehicleCapabilities {
-    enum State { UNKNOWN, DETECTED, EXPERIMENTAL, UNAVAILABLE, VALIDATED }
+    enum State { UNKNOWN, RESTRICTED, SIMULATED, DETECTED, EXPERIMENTAL, UNAVAILABLE, VALIDATED }
     enum Operation {
         READ_TYRES, READ_ENGINE, READ_LIGHTS, READ_AUDIO,
         WINDOW, LOCK, SEAT, TRUNK
