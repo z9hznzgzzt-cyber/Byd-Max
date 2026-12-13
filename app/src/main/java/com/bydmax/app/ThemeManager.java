@@ -28,6 +28,11 @@ public final class ThemeManager {
     }
 
     public enum Clock { H24, H12 }
+    boolean fullscreen() { return prefs.getBoolean("fullscreen",true); }
+    boolean taskbar() { return prefs.getBoolean("taskbar",true); }
+    void fullscreen(boolean on) { prefs.edit().putBoolean("fullscreen",on).apply(); }
+    void taskbar(boolean on) { prefs.edit().putBoolean("taskbar",on).apply(); }
+
     Clock clock() { return read(Clock.H24); }
     public enum Transparency { OPAQUE, SOFT, GLASS }
     Transparency transparency() { return read(Transparency.SOFT); }
@@ -71,7 +76,8 @@ public final class ThemeManager {
 
     void reset() {
         forgetSource();
-        prefs.edit().clear().putString("Mode", Mode.AUTO.name())
+        prefs.edit().clear().putBoolean("fullscreen",fullscreen()).putBoolean("taskbar",taskbar())
+                .putString("Mode", Mode.AUTO.name())
                 .putString("Accent", Accent.CYAN.name()).apply();
         if (!app.deleteFile("wallpaper.jpg") && wallpaperFile().exists()) {
             android.util.Log.w("BYDMax", "Não foi possível remover a cópia do fundo");

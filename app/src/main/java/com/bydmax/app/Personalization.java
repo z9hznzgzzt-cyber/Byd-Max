@@ -45,6 +45,21 @@ final class Personalization {
                     "Grafite Prata","Rosa Coral"}, 4);
             group("Fundo e papel de parede", Background.values(),
                     new String[]{"Sólido","Oceano","Crepúsculo","Galeria…"}, 2);
+        } else if(page==2) {
+            note("Tela inicial (Launcher)");
+            Switch home=new Switch(owner);
+            home.setMinHeight(dp(52));
+            home.setText("Disponibilizar BYD Max como tela inicial");
+            home.setChecked(HomeMode.enabled(owner));
+            home.setOnClickListener(v->home.setChecked(HomeMode.set(owner,home.isChecked())));
+            labels.add(home);
+            options.addView(home,MATCH_PARENT,WRAP_CONTENT);
+            note("O Android controla a escolha padrão. Para voltar à tela da central, desative esta opção e selecione o launcher original.");
+            fullButton("Escolher tela inicial do sistema",()->HomeMode.choose(owner));
+            fullButton("Restaurar launcher original",()->{
+                home.setChecked(HomeMode.set(owner,false));
+                if(!home.isChecked()) HomeMode.choose(owner);
+            });
         } else if (page == 3) {
             group("Velocímetro", Gauge.values(), new String[]{"Digital","Analógico","Minimalista"}, 3);
         } else if (page == 4) {
@@ -54,8 +69,10 @@ final class Personalization {
         } else if (page == 5) {
             access = label("",15);
             options.addView(access);
-            dockButton = fullButton("Barra Global",owner::configureDock);
+            dockButton = fullButton("Barra de Tarefas",owner::configureDock);
             refreshDock();
+            fullButton("Permitir sobreposição",()->SystemSettingsNavigator.open(owner,"Apps → Exibir sobre outros apps",
+                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION));
             group("Transparência", Transparency.values(), new String[]{"Opaca","Suave","Vidro"}, 3);
             note("Após atualizar o APK, abra o BYD Max antes de reativar BYD Max • Navegação em Acessibilidade. A climatização é apenas uma simulação.");
             note("Para ver a faixa em reprodução, o Android exige acesso às notificações. É opcional e amplo. O BYD Max consulta apenas as sessões de mídia.");
@@ -64,7 +81,7 @@ final class Personalization {
             fullButton("Diagnóstico de mídia",()->new android.app.AlertDialog.Builder(owner)
                     .setMessage(DockMedia.diagnostic(owner)).setPositiveButton("OK",null).show());
         } else if (page == 6) {
-            note("BYD Max · 0.5.7 (18)\nAplicativo independente para DiLink.");
+            note("BYD Max · 0.5.8 (19)\nAplicativo independente para DiLink.");
             note("Clima por https://open-meteo.com/ · Com localização autorizada, o app consulta o clima usando coordenadas aproximadas.");
         } else if(page==8) {
             toggle("hideMissing","Ocultar indisponíveis automaticamente");
@@ -84,11 +101,11 @@ final class Personalization {
             fullButton("Resetar histórico de consumo",()->owner.journal.confirm("Redefinir o marco de consumo para agora? Viagens e lançamentos serão mantidos.",
                     ()->owner.journal.write(db->db.execSQL("INSERT OR REPLACE INTO consumption_markers(kind,recorded_at) VALUES('reset',?)",new Object[]{System.currentTimeMillis()}))));
         } else if(page==10) {
-            select("distance","Distância e velocidade",null,"km · km/h","mi · mph");
-            select("fuelUnit","Combustível",null,"km/L","L/100 km");
-            select("powerUnit","Eletricidade",null,"kWh/100 km","kWh/km");
-            select("pressure","Pressão dos pneus",null,"PSI","bar","kPa");
-            select("temp","Temperatura",null,"°C","°F");
+            unit("distance","Distância e velocidade","km · km/h","mi · mph");
+            unit("fuelUnit","Combustível","km/L","L/100 km");
+            unit("powerUnit","Eletricidade","kWh/100 km","kWh/km");
+            unit("pressure","Pressão dos pneus","PSI","bar","kPa");
+            unit("temp","Temperatura","°C","°F");
         } else if(page==11) {
             QuickSettings quick=new QuickSettings(owner,theme);
             fullButton("Wi-Fi",quick::wifi);
@@ -170,11 +187,12 @@ final class Personalization {
     }
 
     void refreshDock() {
-        boolean enabled = DockOverlayService.active;
+        boolean enabled = manager.taskbar();
         String status = DockAccessibilityService.current() != null
                 ? "Acessibilidade conectada" : "Acessibilidade desconectada";
+        if(enabled && !DockOverlayService.active) status+=" · Aguardando autorização ou conexão";
         if (!status.contentEquals(access.getText())) access.setText(status);
-        String action = enabled ? "Desativar Barra Global" : "Ativar Barra Global";
+        String action = enabled ? "Desativar Barra de Tarefas" : "Ativar Barra de Tarefas";
         if (!action.contentEquals(dockButton.getText())) dockButton.setText(action);
     }
 
@@ -210,6 +228,24 @@ final class Personalization {
         row.addView(b, lp);
         buttons.add(b);
         return b;
+    }
+
+    private void unit(String key,String title,String... names) {
+        TextView heading=label(title,15);
+        heading.setPadding(dp(4),dp(8),0,dp(3));
+        options.addView(heading);
+        LinearLayout line=new LinearLayout(activity);
+        options.addView(line,MATCH_PARENT,WRAP_CONTENT);
+        for(int i=0;i<names.length;i++) {
+            int index=i;
+            Button b=action(line,names[i],()->{
+                prefs().edit().putInt(key,index).apply();
+                for(int k=0;k<line.getChildCount();k++) line.getChildAt(k).setSelected(index==k);
+                activity.refreshTheme();
+                activity.updateTrips();
+            });
+            b.setSelected(i==prefs().getInt(key,0));
+        }
     }
 
     private void group(String name, Enum<?>[] entries, String[] names, int columns) {

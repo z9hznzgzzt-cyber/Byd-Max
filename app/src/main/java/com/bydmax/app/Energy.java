@@ -98,17 +98,28 @@ final class Energy {
         return units.consumption(fuel,total,distance);
     }
 
-    static String summary(SQLiteDatabase db,UnitManager units,int period,int ref,long now) {
+    static final class Metrics {
+        final String electric,fuel,spend,split,rate,distance,reference;
+        Metrics(String electric,String fuel,String spend,String split,String rate,String distance,String reference) {
+            this.electric=electric;
+            this.fuel=fuel;
+            this.spend=spend;
+            this.split=split;
+            this.rate=rate;
+            this.distance=distance;
+            this.reference=reference;
+        }
+    }
+
+    static Metrics metrics(SQLiteDatabase db,UnitManager units,int period,int ref,long now) {
         long start=from(period,now);
         double distance=km(db,start,now);
         Long[] costs=new Long[2];
-        String[] amounts={"—","—"};
         boolean known=true;
         try (Cursor c=db.rawQuery("SELECT kind,SUM(amount),SUM(total_cost_cents),COUNT(*),COUNT(total_cost_cents) "
                 +"FROM energy_logs WHERE recorded_at BETWEEN ? AND ? GROUP BY kind",new String[]{""+start,""+now})) {
             while (c.moveToNext()) {
                 int i="fuel".equals(c.getString(0)) ? 1 : 0;
-                amounts[i]=UnitManager.decimal(c.getDouble(1))+(i==1?" L":" kWh");
                 if (c.getLong(3)==c.getLong(4)) costs[i]=c.getLong(2);
                 else known=false;
             }
@@ -120,16 +131,10 @@ final class Energy {
         double covered=mark<0?Double.NaN:km(db,mark,now);
         String electric=mark<0?"—":consumption(db,units,false,mark,now);
         String fuel=mark<0?"—":consumption(db,units,true,mark,now);
-        return "GPS · "+(Double.isNaN(distance)?"—":units.format(distance))
-                +"\nRegistros manuais · "+PERIODS[period]
-                +"\nRecargas   "+amounts[0]+"   ·   "+money(costs[0])
-                +"\nAbastecimentos   "+amounts[1]+"   ·   "+money(costs[1])
-                +"\nTotal registrado   "+money(sum)
-                +"\nDesembolso estimado   "+(sum==null || !(distance>0) ? "—" :
-                "R$ "+UnitManager.decimal(sum/100.0/units.distance(distance))+"/"+units.length())
-                +"\n\nEstimativas · "+REFS[ref]
-                +"\nDistância de referência   "+(Double.isNaN(covered)?"—":units.format(covered))
-                +"\nElétrico   "+electric+"     Combustível   "+fuel
-                +"\n— Dados insuficientes. Registre o odômetro em dois tanques cheios ou recargas com o mesmo nível final.";
+        return new Metrics(electric,fuel,money(sum),
+                money(costs[0])+" elétrico · "+money(costs[1])+" comb.",
+                sum==null || !(distance>0)?"—":"R$ "+UnitManager.decimal(sum/100.0/units.distance(distance)),
+                Double.isNaN(distance)?"—":units.format(distance)+" percorridos",
+                REFS[ref]+(Double.isNaN(covered)?"":" · "+units.format(covered)));
     }
 }

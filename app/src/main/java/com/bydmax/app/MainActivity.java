@@ -84,9 +84,8 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                 tripRevision=TelemetryService.revision;
                 updateTrips();
             }
-            String label = !recording ? "Registrar trecho GPS" :
-                    !Travel.prefs(MainActivity.this).getBoolean("auto",false) ? "Encerrar trecho" :
-                    "Encerrar automático · "+autoStatus();
+            String label = recording ? "Parar gravação" : "● Gravar viagem";
+            recordingButton.setContentDescription(recording ? label+" · "+autoStatus() : label);
             if (!label.contentEquals(recordingButton.getText())) {
                 recordingButton.setText(label);
                 if (!recording) updateTrips();
@@ -163,7 +162,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             R.id.rail_settings, R.id.global_dock, R.id.about, R.id.open_diagnostics,
             R.id.signals,R.id.trip_options,R.id.units,R.id.connections,R.id.privacy};
     private static final String[] TITLES = {"", "Tela e Tema", "Aplicativos", "Painel e Velocímetro",
-            "Barra Lateral", "Barra Global", "Sobre", "Diagnóstico",
+            "Barra de Status", "Barra de Tarefas", "Sobre", "Diagnóstico",
             "Telemetria","Viagens e Consumo","Unidades","Conectividade","Privacidade"};
     private static final String[] HINTS = {"", "Aparência, cor e fundo", "Apps ocultos", "Prévia e estilo",
             "Relógio e transparência", "Navegação, clima e mídia", "BYD Max", "Teste DiLink",
@@ -189,7 +188,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             hint.setTextColor(selected ? p.ink : p.muted);
             TextView arrow = row.findViewById(R.id.category_arrow);
             arrow.setTextColor(selected ? p.ink : p.muted);
-            if (i == 6) { arrow.setText("0.5.7"); arrow.setTextSize(12); }
+            if (i == 6) { arrow.setText("0.5.8"); arrow.setTextSize(12); }
             row.findViewById(R.id.category_line).setBackgroundColor((p.text & 0xffffff) | 0x20000000);
         }
     }
@@ -231,7 +230,14 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             customization = new Personalization(this, theme, page);
             body.addView(customization.sheet);
         }
-        if (page == 2) dashboard.launcher.hiddenPage(body);
+        if (page == 2) {
+            customization=new Personalization(this,theme,page);
+            body.addView(customization.sheet);
+            LinearLayout hidden=new LinearLayout(this);
+            hidden.setOrientation(LinearLayout.VERTICAL);
+            body.addView(hidden);
+            dashboard.launcher.hiddenPage(hidden);
+        }
         paintTheme();
     }
 
@@ -327,6 +333,8 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         findViewById(R.id.status_wifi).setOnClickListener(v -> quick.wifi());
         findViewById(R.id.status_bluetooth).setOnClickListener(v -> quick.bluetooth());
         findViewById(R.id.enter_immersive).setOnClickListener(view -> setDashboardImmersive(!immersive));
+        getOnBackPressedDispatcher().addCallback(this, homeBack);
+        homeBack.setEnabled(HomeMode.launched(getIntent()));
         getOnBackPressedDispatcher().addCallback(this, exitImmersive);
         getOnBackPressedDispatcher().addCallback(this, backDetail);
 
@@ -339,9 +347,20 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             }
             ScrollView scroll = findViewById(R.id.page_scroll);
             scroll.post(() -> scroll.scrollTo(0,state.getInt("scroll")));
-            if (state.getBoolean("immersive")) setDashboardImmersive(true);
+
         }
+        setDashboardImmersive(theme.fullscreen());
         updateTrips();
+    }
+
+    private final OnBackPressedCallback homeBack=new OnBackPressedCallback(false) {
+        @Override public void handleOnBackPressed() { dashboard.selectTab(0); }
+    };
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        homeBack.setEnabled(HomeMode.launched(intent));
     }
 
     @Override
@@ -352,7 +371,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         state.putBoolean("demo", demo);
         state.putInt("demoSpeed", demoSpeed.getProgress());
         state.putInt("tab", dashboard.selectedTab());
-        state.putBoolean("immersive", immersive);
+
         super.onSaveInstanceState(state);
     }
 
@@ -364,6 +383,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     private void setDashboardImmersive(boolean enabled) {
         immersive = enabled;
+        if(theme.fullscreen()!=enabled) theme.fullscreen(enabled);
         exitImmersive.setEnabled(enabled);
         dashboard.showImmersiveControls(enabled);
         updateSystemBars();
@@ -392,6 +412,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         refreshTheme();
         if (!DockOverlayService.active) DockOverlayService.recoverNavigationPolicy(this);
         resumed = true;
+        startTaskbar();
         dashboard.rail.start();
         dashboard.launcher.start();
         handler.post(telemetryTick);
@@ -612,7 +633,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     }
 
     void showHistory(java.util.List<Long> ids,java.util.List<String> titles,java.util.List<String> descriptions) {
-        dashboard.showTrips(ids.isEmpty()?"Nenhuma viagem registrada":"Histórico GPS",
+        dashboard.showTrips(ids.isEmpty()?"Nenhuma viagem registrada":"",
                 titles.toArray(new String[0]), descriptions.toArray(new String[0]));
         LinearLayout rows=findViewById(R.id.trip_rows);
         for(int i=0;i<ids.size();i++) {
@@ -631,16 +652,27 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                 new String[]{u.format(18.4)+" · 36 min",u.format(62.8)+" · 58 min",u.format(27.1)+" · 42 min"});
     }
 
+    private void startTaskbar() {
+        if(!theme.taskbar() || DockOverlayService.active) return;
+        try {
+            if(DockAccessibilityService.current()!=null || Settings.canDrawOverlays(this))
+                startForegroundService(new Intent(this,DockOverlayService.class));
+        } catch(RuntimeException blocked) {
+            Toast.makeText(this,"Barra de Tarefas indisponível",Toast.LENGTH_SHORT).show();
+        }
+    }
+
     void configureDock() {
-        boolean active = DockOverlayService.active;
+        boolean active = theme.taskbar();
         String message = "Após atualizar o APK, abra o BYD Max antes de reativar BYD Max • Navegação em Acessibilidade. "
                 + "Com o serviço conectado, use Voltar, Início e Recentes sem ADB. Sem ele, autorize a sobreposição. "
-                + "A barra pode cobrir controles. Use Fechar ou a notificação para desligar. "
+                + "A barra pode cobrir controles. Desative nas Configurações ou na notificação para desligar. "
                 + "A ocultação automática depende da identificação da tela pela central.";
         new AlertDialog.Builder(this)
-                .setTitle("Barra global")
+                .setTitle("Barra de Tarefas")
                 .setMessage(message)
                 .setPositiveButton(active ? "Desligar" : "Ativar", (dialog, which) -> {
+                    theme.taskbar(!active);
                     Intent service = new Intent(this, DockOverlayService.class);
                     if (active) {
                         stopService(service);
@@ -649,7 +681,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 47);
                         }
-                        startForegroundService(service);
+                        startTaskbar();
                     } else {
                         Intent settings = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                                 Uri.parse("package:" + getPackageName()));
@@ -658,9 +690,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                                 : "Ajustes de sobreposição indisponíveis", Toast.LENGTH_LONG).show();
                     }
                 })
-                .setNeutralButton("Acessibilidade", (dialog, which) -> {
-                    SystemSettingsNavigator.access(this);
-                })
+                .setNeutralButton("Acessibilidade", (dialog, which) -> SystemSettingsNavigator.access(this))
                 .setNegativeButton("Cancelar", null).show();
     }
 

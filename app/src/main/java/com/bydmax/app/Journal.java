@@ -54,17 +54,25 @@ final class Journal {
         });
     }
 
-    void hide() { ticket++; center.setVisibility(View.GONE); }
+    void hide() {
+        ticket++;
+        center.removeAllViews();
+        center.setVisibility(View.GONE);
+        View pane=host.findViewById(R.id.energy_pane);
+        if(pane!=null) pane.setVisibility(View.GONE);
+    }
 
     void refresh() {
         int stamp=++ticket, filter=period, max=limit;
         boolean records=logs;
         center.setVisibility(View.VISIBLE);
+        View pane=host.findViewById(R.id.energy_pane);
+        if(pane!=null) pane.setVisibility(View.VISIBLE);
         BydMaxDatabase.IO.execute(()->{
             List<Long> ids=new ArrayList<>();
             List<String> titles=new ArrayList<>(), details=new ArrayList<>();
             List<ContentValues> entries=new ArrayList<>();
-            DateFormat dates=DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT);
+            DateFormat dates=new SimpleDateFormat(new ThemeManager(host).clock()==ThemeManager.Clock.H12?"dd/MM · hh:mm a":"dd/MM · HH:mm",Locale.US);
             try(BydMaxDatabase helper=new BydMaxDatabase(host)) {
                 SQLiteDatabase db=helper.getWritableDatabase();
                 if (!TelemetryService.active && !TelemetryService.recording) helper.recoverInterruptedTrip();
@@ -76,11 +84,10 @@ final class Journal {
                         titles.add(dates.format(new Date(c.getLong(0))));
                         long sec=c.getLong(1);
                         double km=c.getDouble(2)/1000;
-                        details.add(units.format(km)+" · "+sec/60+" min "+sec%60+" s · pico "+units.speed(c.getDouble(3))
-                                +" · média "+(sec>0?units.speed(km*3600/sec):"—"));
+                        details.add(units.format(km)+" · "+sec/60+" min "+sec%60+" s · "+(sec>0?units.speed(km*3600/sec):"—"));
                     }
                 }
-                String summary=Energy.summary(db,units,filter,prefs.getInt("ref",0),now);
+                Energy.Metrics summary=Energy.metrics(db,units,filter,prefs.getInt("ref",0),now);
                 if(records) try(Cursor c=db.rawQuery("SELECT * FROM energy_logs WHERE recorded_at BETWEEN ? AND ? ORDER BY recorded_at DESC,id DESC",
                         new String[]{""+Energy.from(filter,now),""+now})) {
                     while(c.moveToNext()) {
@@ -130,23 +137,97 @@ final class Journal {
         center.addView(label);
     }
 
-    private void show(String summary,List<ContentValues> entries,DateFormat dates) {
+    private int dp(int n) { return ThemeViews.dp(center,n); }
+
+    private TextView label(LinearLayout parent,String text,int size,int color,boolean bold) {
+        TextView view=new TextView(host);
+        view.setText(text);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        if(bold) view.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        parent.addView(view,-1,-2);
+        return view;
+    }
+
+    private void metric(LinearLayout row,String name,String value,String caption,boolean tag) {
+        LinearLayout box=new LinearLayout(host);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(11),dp(12),dp(11),dp(12));
+        box.setBackground(ThemeViews.shape(box,(colors.button&0xffffff)|0x99000000,colors.border,16));
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,-1,1);
+        size.setMargins(dp(3),dp(4),dp(3),dp(4));
+        row.addView(box,size);
+        label(box,name,14,colors.muted,false);
+        TextView main=label(box,value,28,colors.text,true);
+        int space=value.indexOf(' ');
+        if(space>0 && !value.startsWith("R$")) {
+            android.text.SpannableString span=new android.text.SpannableString(value);
+            span.setSpan(new android.text.style.RelativeSizeSpan(.55f),space,value.length(),0);
+            main.setText(span);
+        }
+        main.setGravity(Gravity.CENTER_VERTICAL);
+        main.setSingleLine(true);
+        main.setHorizontallyScrolling(false);
+        main.setAutoSizeTextTypeUniformWithConfiguration(10,29,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        main.getLayoutParams().height=dp(56);
+        TextView sub=label(box,caption,12,tag?colors.accent:colors.muted,false);
+        if(tag) {
+            sub.setBackground(ThemeViews.shape(sub,(colors.accent&0xffffff)|0x19000000,0,8));
+            sub.setPadding(dp(6),dp(3),dp(6),dp(3));
+            sub.getLayoutParams().width=-2;
+        }
+    }
+
+    private void show(Energy.Metrics m,List<ContentValues> entries,DateFormat dates) {
         colors=new ThemeManager(host).resolve(host.getResources().getConfiguration().uiMode);
         center.removeAllViews();
-        text("Energy Center",21);
-        LinearLayout periods=row();
-        for(int i=0;i<Energy.PERIODS.length;i++) {
+        LinearLayout header=row();
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title=label(header,"Energy Center",19,colors.text,true);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0,dp(48),1));
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        title.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.trip_energy,0,0,0);
+        title.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(colors.accent));
+        title.setCompoundDrawablePadding(dp(5));
+        title.setMaxLines(2);
+        title.setAutoSizeTextTypeUniformWithConfiguration(10,19,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        LinearLayout periods=new LinearLayout(host);
+        periods.setBackground(ThemeViews.shape(periods,0,colors.border,19));
+        header.addView(periods,new LinearLayout.LayoutParams(0,dp(42),1.25f));
+        String[] shortNames={"Hoje","7d","30d","Tudo"};
+        for(int i=0;i<shortNames.length;i++) {
             int n=i;
-            Button b=button(periods,Energy.PERIODS[i],()->{period=n;refresh();});
+            Button b=button(periods,shortNames[i],()->{period=n;refresh();});
+            b.setContentDescription(Energy.PERIODS[i]);
             b.setPadding(0,0,0,0);
+            b.setMinimumWidth(0);
+            b.setMinHeight(0);
+            b.setMaxLines(1);
+            b.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             b.setSelected(i==period);
-            ThemeViews.choice(b,colors);
+            b.setBackground(ThemeViews.shape(b,i==period?colors.accent:0,0,18));
+            b.setTextColor(i==period?colors.ink:colors.muted);
+            b.getLayoutParams().height=-1;
         }
-        text(summary,15);
+        LinearLayout top=row(),bottom=row();
+        for(LinearLayout pair:new LinearLayout[]{top,bottom})
+            ((LinearLayout.LayoutParams)pair.getLayoutParams()).weight=1;
+        metric(top,"Consumo Elétrico",m.electric,"Estimativa · "+m.reference,true);
+        metric(top,"Consumo Combustível",m.fuel,"Tanque cheio · "+m.reference,true);
+        metric(bottom,"Gasto no Período",m.spend,m.split,false);
+        metric(bottom,"Custo por "+units.length(),m.rate,m.distance,false);
         LinearLayout buttons=row();
         button(buttons,"+ Recarga",()->editor(null,false));
         button(buttons,"+ Abastecimento",()->editor(null,true));
-        button(center,logs?"Fechar registros":"Registros e edição",()->{logs=!logs;refresh();});
+        button(buttons,logs?"Fechar":"Registros",()->{logs=!logs;refresh();});
+        for(int i=0;i<3;i++) {
+            Button b=(Button)buttons.getChildAt(i);
+            b.setPadding(0,0,0,0);
+            b.setSingleLine(true);
+            b.setHorizontallyScrolling(false);
+            b.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            b.getLayoutParams().height=dp(48);
+        }
         if(logs && entries.isEmpty()) text("Sem registros neste período",14);
         for(ContentValues item:entries) {
             boolean fuel="fuel".equals(item.getAsString("kind"));

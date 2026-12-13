@@ -1,42 +1,31 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    style="@style/DashCard"
-    android:orientation="vertical"
-    android:id="@+id/page_trips">
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        style="@style/DashTitle"
-        android:text="Viagens" />
-    <Button
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        style="@style/DashButton"
-        android:id="@+id/record_trip"
-        android:text="Registrar trecho GPS"
-        android:layout_marginTop="10dp" />
-    <LinearLayout android:id="@+id/energy_center" android:orientation="vertical"
-        android:layout_width="match_parent" android:layout_height="wrap_content"/>
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        style="@style/DashText"
-        android:id="@+id/trip_status"
-        android:fontFamily="sans-serif-medium"
-        android:layout_marginTop="10dp"
-        tools:text="Viagens de demonstração · custos ilustrativos" />
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:id="@+id/trip_rows"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:id="@+id/page_trips">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        style="@style/DashTitle" android:textSize="28sp" android:text="Viagens" android:layout_marginBottom="14dp"/>
+    <LinearLayout android:id="@+id/trip_columns" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical">
-        <include
-            layout="@layout/dashboard_trip_item"
-            android:visibility="gone"
-            tools:visibility="visible" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+             android:id="@+id/energy_center"
+            style="@style/DashCard" android:orientation="vertical" android:padding="12dp">
+
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+             android:layout_marginTop="12dp"
+            style="@style/DashCard" android:orientation="vertical" android:padding="12dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                <TextView android:id="@+id/recent_title" style="@style/DashTitle" android:text="Viagens recentes"
+                    android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                    android:drawableStart="@drawable/trip_recent" android:drawablePadding="6dp" android:gravity="center_vertical"
+                    android:singleLine="true" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="19sp"/>
+                <Button android:id="@+id/record_trip" android:layout_width="wrap_content" android:layout_height="48dp"
+                    android:layout_marginStart="4dp" android:paddingHorizontal="9dp" android:textSize="13sp"
+                    android:textAllCaps="false" android:text="● Gravar viagem"/>
+            </LinearLayout>
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                style="@style/DashText" android:id="@+id/trip_status" android:layout_marginTop="8dp"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:id="@+id/trip_rows" android:orientation="vertical"/>
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

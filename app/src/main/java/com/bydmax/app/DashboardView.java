@@ -41,6 +41,8 @@ final class DashboardView {
     void applyTheme(ThemeManager.Palette colors, ThemeManager.Gauge style) {
         palette = colors;
         paintChildren((ViewGroup) root);
+        ((TextView)root.findViewById(R.id.recent_title)).setCompoundDrawableTintList(
+                android.content.res.ColorStateList.valueOf(colors.muted));
         rail.apply(colors);
         launcher.applyPalette(colors);
         gauge.apply(colors, style);
@@ -155,6 +157,7 @@ final class DashboardView {
 
     void showTrips(String title, String[] names, String[] details) {
         tripStatus.setText(title);
+        tripStatus.setVisibility(title.isEmpty()?View.GONE:View.VISIBLE);
         trips.removeAllViews();
         for (int index = 0; index < names.length; index++) {
             View row = inflater.inflate(R.layout.dashboard_trip_item, trips, false);
@@ -162,7 +165,7 @@ final class DashboardView {
             TextView detail = row.findViewById(R.id.trip_details);
             name.setText(names[index]);
             detail.setText(details[index]);
-            if (palette != null) paintView(row);
+            if (palette != null) paintChildren((ViewGroup)row);
             trips.addView(row);
         }
     }
@@ -227,7 +230,8 @@ final class DashboardView {
         if (selectedTab == 3 && index != 3) ((MainActivity)context).leavingSettings();
         if (index != 2) launcher.finishEditing();
         selectedTab = index;
-        root.findViewById(R.id.page_scroll).setVisibility(index == 3 ? View.GONE : View.VISIBLE);
+        boolean separateTrips=index==1 && root.findViewById(R.id.energy_pane)!=null;
+        root.findViewById(R.id.page_scroll).setVisibility(index == 3 || separateTrips ? View.GONE : View.VISIBLE);
         if (index == 3) ((MainActivity)context).enterSettings();
         for (int item = 0; item < tabs.length; item++) {
             boolean selected = item == index;

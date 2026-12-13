@@ -128,7 +128,14 @@ final class DockClimate {
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
             lp.width = ThemeViews.dp(bar,level ? levelWidth : ventilation ? 58 : 108);
             lp.height = ThemeViews.dp(bar,48);
-            lp.setMargins(0,2,0,2);
+            if(!ventilation) {
+                Button b=(Button)option;
+                android.graphics.drawable.Drawable symbol=bar.getContext().getDrawable(i==0?R.drawable.dock_defrost:R.drawable.dock_rear);
+                symbol.mutate().setTint(b.isSelected()?colors.ink:colors.text);
+                b.setPadding(pad,0,pad,0);
+                b.setCompoundDrawablesRelativeWithIntrinsicBounds(symbol,null,null,null);
+            }
+            lp.setMargins(!ventilation && i==1 ? ThemeViews.dp(bar,10) : 0,2,0,2);
             grid.addView(option,lp);
         }
         DockPanel.feedback(grid,colors);

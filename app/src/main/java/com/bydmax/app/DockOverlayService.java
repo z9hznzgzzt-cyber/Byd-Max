@@ -46,6 +46,7 @@ public final class DockOverlayService extends Service {
         reconcile();
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener preferences = (prefs, key) -> {
+        if ("fullscreen".equals(key) || "taskbar".equals(key)) return;
         if (prefs==Travel.prefs(this) && !"temp".equals(key)) return;
         handler.removeCallbacks(rebuild);
         handler.post(rebuild);
@@ -83,7 +84,8 @@ public final class DockOverlayService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && "stop".equals(intent.getAction())) {
+        if (intent != null && "stop".equals(intent.getAction())) theme.taskbar(false);
+        if (!theme.taskbar()) {
             active = false;
             detach();
             stopSelf();
@@ -92,7 +94,7 @@ public final class DockOverlayService extends Service {
         if (active) { reconcile(); return START_STICKY; }
         NotificationManager notifications = getSystemService(NotificationManager.class);
         notifications.createNotificationChannel(new NotificationChannel(
-                CHANNEL, "Barra global", NotificationManager.IMPORTANCE_LOW));
+                CHANNEL, "Barra de Tarefas", NotificationManager.IMPORTANCE_LOW));
         startForeground(41, notification(false));
         active = true;
         DockAccessibilityService access = DockAccessibilityService.current();
@@ -117,7 +119,7 @@ public final class DockOverlayService extends Service {
             startForeground(41, notification(true));
             return;
         }
-        Toast.makeText(this, "A central recusou a barra global", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "A central recusou a Barra de Tarefas", Toast.LENGTH_LONG).show();
         active = false;
         stopSelf();
     }
@@ -126,7 +128,7 @@ public final class DockOverlayService extends Service {
         PendingIntent stop = PendingIntent.getService(this, 0,
                 new Intent(this, DockOverlayService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_menu_view)
-                .setContentTitle(waiting ? "BYD Max • Aguardando Acessibilidade" : "BYD Max • Barra global ativa")
+                .setContentTitle(waiting ? "Barra de Tarefas • Aguardando Acessibilidade" : "BYD Max • Barra de Tarefas ativa")
                 .setOngoing(true).addAction(new Notification.Action.Builder(null, "Desligar", stop).build()).build();
     }
 
@@ -178,7 +180,6 @@ public final class DockOverlayService extends Service {
         bind(bar, R.id.global_back, AccessibilityService.GLOBAL_ACTION_BACK);
         bind(bar, R.id.global_home, AccessibilityService.GLOBAL_ACTION_HOME);
         bind(bar, R.id.global_recent, AccessibilityService.GLOBAL_ACTION_RECENTS);
-        bar.findViewById(R.id.global_close).setOnClickListener(v -> stopSelf());
     }
 
     static void styleBar(LinearLayout bar, ThemeManager theme, Configuration config) {
@@ -190,7 +191,6 @@ public final class DockOverlayService extends Service {
         bar.setPadding(pad,pad,pad,pad);
         tint(bar,p);
         ((TextView)bar.findViewById(R.id.global_artist)).setTextColor(p.muted);
-        bar.findViewById(R.id.global_close).setAlpha(.8f);
     }
 
     static void tint(View v,ThemeManager.Palette p) {

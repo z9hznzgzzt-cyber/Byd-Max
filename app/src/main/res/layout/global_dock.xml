@@ -13,16 +13,16 @@
                         <TextView android:id="@+id/global_driver" android:layout_width="48dp" android:layout_height="48dp" android:gravity="center" android:textSize="20sp" android:text="OFF" android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="20sp" />
                         <ImageButton android:id="@+id/global_driver_up" style="@style/GlobalDockButton" android:src="@drawable/dock_plus" android:contentDescription="Aumentar · motorista" />
                     </LinearLayout>
-                    <ImageButton android:id="@+id/global_defrost" style="@style/GlobalDockButton" android:src="@drawable/dock_defrost" android:contentDescription="Desembaçador" />
-                    <FrameLayout android:layout_width="48dp" android:layout_height="48dp">
+                    <ImageButton android:id="@+id/global_defrost" android:layout_marginStart="6dp" style="@style/GlobalDockButton" android:src="@drawable/dock_defrost" android:contentDescription="Desembaçador" />
+                    <FrameLayout android:layout_marginStart="6dp" android:layout_width="48dp" android:layout_height="48dp">
                         <ImageButton android:id="@+id/global_fan" style="@style/GlobalDockButton" android:src="@drawable/dock_fan" android:contentDescription="Ventilador" />
                         <TextView android:id="@+id/fan_badge" android:layout_width="16dp" android:layout_height="16dp"
                             android:layout_gravity="top|end" android:layout_margin="3dp" android:gravity="center"
                             android:importantForAccessibility="no" android:includeFontPadding="false"
                             android:textSize="10sp" android:fontFamily="sans-serif-medium" android:visibility="gone"/>
                     </FrameLayout>
-                    <ImageButton android:id="@+id/global_air" style="@style/GlobalDockButton" android:src="@drawable/dock_air" android:contentDescription="Recirculação" />
-                    <LinearLayout android:id="@+id/passenger_balloon" android:layout_width="wrap_content" android:layout_height="48dp" android:gravity="center" android:orientation="horizontal">
+                    <ImageButton android:id="@+id/global_air" android:layout_marginStart="6dp" style="@style/GlobalDockButton" android:src="@drawable/dock_air" android:contentDescription="Recirculação" />
+                    <LinearLayout android:id="@+id/passenger_balloon" android:layout_marginStart="6dp" android:layout_width="wrap_content" android:layout_height="48dp" android:gravity="center" android:orientation="horizontal">
                         <ImageButton android:id="@+id/global_passenger_down" style="@style/GlobalDockButton" android:src="@drawable/dock_minus" android:contentDescription="Diminuir · passageiro" />
                         <TextView android:id="@+id/global_passenger" android:layout_width="48dp" android:layout_height="48dp" android:gravity="center" android:textSize="20sp" android:text="OFF" android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="20sp" />
                         <ImageButton android:id="@+id/global_passenger_up" style="@style/GlobalDockButton" android:src="@drawable/dock_plus" android:contentDescription="Aumentar · passageiro" />
@@ -41,5 +41,4 @@
             </LinearLayout>
         </LinearLayout>
     </HorizontalScrollView>
-    <ImageButton android:id="@+id/global_close" style="@style/GlobalDockButton" android:src="@drawable/edit_close" android:contentDescription="Desligar Barra Global" />
 </LinearLayout>
