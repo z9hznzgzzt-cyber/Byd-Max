@@ -25,7 +25,7 @@ public final class TelemetryService extends Service implements LocationListener 
     private BydMaxDatabase database;
     private Travel trip = new Travel();
     private long id, wall, start, last, lastSave;
-    private int count, peak;
+    private int count, peak, ticks;
     private double meters;
     private boolean automatic, running;
     private Location previous;
@@ -85,6 +85,11 @@ public final class TelemetryService extends Service implements LocationListener 
             submit(() -> {
                 if (trip.lastFix >= 0 && SystemClock.elapsedRealtime()-trip.lastFix >= 30000) lost();
                 if (running) save(true);
+                if (++ticks >= 240) {
+                    ticks=0;
+                    Travel.prune(database.getWritableDatabase(),Travel.prefs(TelemetryService.this)
+                            .getInt("days",0),System.currentTimeMillis());
+                }
             });
             main.postDelayed(this,15000);
         }
@@ -101,6 +106,11 @@ public final class TelemetryService extends Service implements LocationListener 
         long ms = p.getElapsedRealtimeNanos()/1000000;
         if (ms <= trip.lastFix) return;
         if (trip.lastFix >= 0 && ms-trip.lastFix >= 30000) lost();
+        // Uma lacuna curta interrompe a confirmação de movimento ou parada.
+        else if (trip.lastFix>=0 && ms-trip.lastFix>5000) {
+            trip.first=null;
+            trip.phase=running ? Travel.Phase.RECORDING : Travel.Phase.WAITING;
+        }
         trip.lastFix = ms;
         if (!running) {
             if (automatic && !trip.start(p,ms)) { phase = trip.phase; return; }

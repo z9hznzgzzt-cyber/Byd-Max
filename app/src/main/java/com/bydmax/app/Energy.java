@@ -117,6 +117,7 @@ final class Energy {
         if (known && (costs[0]!=null || costs[1]!=null))
             sum=(costs[0]==null?0:costs[0])+(costs[1]==null?0:costs[1]);
         long mark=reference(db,ref);
+        double covered=mark<0?Double.NaN:km(db,mark,now);
         String electric=mark<0?"—":consumption(db,units,false,mark,now);
         String fuel=mark<0?"—":consumption(db,units,true,mark,now);
         return "GPS · "+(Double.isNaN(distance)?"—":units.format(distance))
@@ -127,6 +128,7 @@ final class Energy {
                 +"\nDesembolso estimado   "+(sum==null || !(distance>0) ? "—" :
                 "R$ "+UnitManager.decimal(sum/100.0/units.distance(distance))+"/"+units.length())
                 +"\n\nEstimativas · "+REFS[ref]
+                +"\nDistância de referência   "+(Double.isNaN(covered)?"—":units.format(covered))
                 +"\nElétrico   "+electric+"     Combustível   "+fuel
                 +"\n— Dados insuficientes. Registre o odômetro em dois tanques cheios ou recargas com o mesmo nível final.";
     }

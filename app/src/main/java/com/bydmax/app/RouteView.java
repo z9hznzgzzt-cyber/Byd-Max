@@ -101,9 +101,13 @@ final class RouteView extends View {
                         Button map=new Button(owner);
                         map.setText("Abrir mapa online");
                         map.setOnClickListener(v->{
-                            if(online(owner)) owner.startActivity(new Intent(owner,RouteMapActivity.class)
+                            try {
+                                if(online(owner)) owner.startActivity(new Intent(owner,RouteMapActivity.class)
                                     .putExtra("trip",id).putExtra("color",p.accent).putExtra("light",p.light));
-                            else Toast.makeText(owner,"Mapa offline · traçado local",Toast.LENGTH_SHORT).show();
+                                else Toast.makeText(owner,"Mapa offline · traçado local",Toast.LENGTH_SHORT).show();
+                            } catch(RuntimeException blocked) {
+                                Toast.makeText(owner,"Mapa indisponível nesta central",Toast.LENGTH_SHORT).show();
+                            }
                         });
                         body.addView(map);
                     }
