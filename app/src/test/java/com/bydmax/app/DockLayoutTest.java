@@ -68,10 +68,20 @@ public class DockLayoutTest {
                 int red = tint(bar,id);
                 assertTrue(android.graphics.Color.red(red) > android.graphics.Color.blue(red));
             }
-            assertEquals(theme.resolve(0).accent,tint(bar,R.id.global_fan));
+            assertEquals(theme.resolve(0).ink,tint(bar,R.id.global_fan));
+            assertTrue(bar.findViewById(R.id.global_fan).isSelected());
+            assertSame(bar.findViewById(R.id.passenger_balloon),passenger.getParent());
             assertEquals("22°",passenger.getText());
             bar.findViewById(R.id.global_driver_up).performClick();
             assertEquals("23°",((android.widget.TextView)bar.findViewById(R.id.global_driver)).getText());
+            android.widget.TextView driver=bar.findViewById(R.id.global_driver);
+            for(int degree=24;degree<=25;degree++) bar.findViewById(R.id.global_driver_up).performClick();
+            assertEquals(tint(bar,R.id.global_driver_down),driver.getCurrentTextColor());
+            Travel.prefs(bar.getContext()).edit().putInt("temp",1).apply();
+            bar.findViewById(R.id.global_driver_up).performClick();
+            assertEquals("79°F",driver.getText());
+            assertEquals(tint(bar,R.id.global_driver_up),driver.getCurrentTextColor());
+            Travel.prefs(bar.getContext()).edit().remove("temp").apply();
             android.widget.GridLayout fan = climate.choices(true);
             assertEquals(9,fan.getChildCount());
             int height = 0;

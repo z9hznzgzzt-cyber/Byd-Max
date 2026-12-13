@@ -71,7 +71,7 @@ class VisualBaselineTest {
         val theme = ThemeManager(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         for (mode in listOf(ThemeManager.Mode.LIGHT, ThemeManager.Mode.DARK, ThemeManager.Mode.OLED)) {
             theme.set(mode)
-            checkApps(false, "056-$orientation-$mode")
+            checkApps(false, "057-$orientation-$mode")
         }
         theme.reset()
     }
@@ -98,7 +98,7 @@ class VisualBaselineTest {
             scenario.onActivity {
                 val done = it.findViewById<View>(R.id.edit_done)
                 assertTrue(done.isShown)
-                captureRootView(it,screenshotDir,"056-edicao")
+                captureRootView(it,screenshotDir,"057-edicao")
                 val target = root.findViewWithTag<View>(to)
                 assertTrue(target.dispatchDragEvent(drag(android.view.DragEvent.ACTION_DRAG_STARTED,from)))
                 assertTrue(target.dispatchDragEvent(drag(android.view.DragEvent.ACTION_DROP,from)))
@@ -110,7 +110,14 @@ class VisualBaselineTest {
             }
             ShadowLooper.idleMainLooper()
             scenario.onActivity { activity ->
-                captureRootView(activity,screenshotDir,"056-configuracoes")
+                captureRootView(activity,screenshotDir,"057-configuracoes")
+                for ((section, title) in listOf(R.id.signals to "Telemetria", R.id.trip_options to "Viagens e Consumo",
+                    R.id.units to "Unidades", R.id.connections to "Conectividade", R.id.privacy to "Privacidade")) {
+                    activity.findViewById<View>(section).performClick()
+                    assertEquals(title,activity.findViewById<android.widget.TextView>(R.id.detail_title).text.toString())
+                }
+                assertTrue(!RouteView.online(activity))
+                assertTrue(!Travel.prefs(activity).getBoolean("routes",false))
                 val bar = activity.layoutInflater.inflate(R.layout.global_dock,null) as android.widget.LinearLayout
                 DockOverlayService.styleBar(bar,theme,activity.resources.configuration)
                 val climate = DockClimate()
@@ -130,7 +137,7 @@ class VisualBaselineTest {
                 bar.layout(0,0,root.width,bar.measuredHeight)
                 val bitmap = Bitmap.createBitmap(root.width,bar.height,Bitmap.Config.ARGB_8888)
                 bar.draw(Canvas(bitmap))
-                saveScreenshot(bitmap,screenshotDir,"056-barra")
+                saveScreenshot(bitmap,screenshotDir,"057-barra")
                 fun capture(view: View, name: String, width: Int) {
                     view.animate().cancel()
                     view.alpha = 1f
@@ -143,10 +150,10 @@ class VisualBaselineTest {
                     saveScreenshot(image,screenshotDir,name)
                 }
                 climate.choices(true).getChildAt(4).performClick()
-                capture(bar,"056-clima",root.width)
-                capture(climate.choices(true),"056-ventilador",ThemeViews.dp(bar,464))
+                capture(bar,"057-clima",root.width)
+                capture(climate.choices(true),"057-ventilador",ThemeViews.dp(bar,464))
                 bar.findViewById<View>(R.id.global_player).performClick()
-                capture(requireNotNull(shown),"056-player",ThemeViews.dp(bar,360))
+                capture(requireNotNull(shown),"057-player",ThemeViews.dp(bar,360))
                 media.stop()
                 climate.detach()
             }

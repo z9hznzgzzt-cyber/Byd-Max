@@ -1,5 +1,13 @@
 # Histórico do BYD Max
 
+## 0.5.7 • Viagens e Energy Center • código 18
+
+- SQLite v3 com migração incremental, pontos em segmentos, lançamentos e marcos. Gravação automática opcional, checkpoints de 15 s e retenção configurável.
+- Histórico paginado, indicadores calculados sobre o período completo e preços históricos em micros de real por unidade. Totais em centavos.
+- Traçado local e mapa OpenFreeMap opcional. As duas permissões de privacidade começam desativadas.
+- Configurações por Aparência, Veículo e Sistema, conversões de unidades, telemetria configurável, atalhos e diagnóstico de mídia.
+- Balões térmicos simulados com limiar de 25 °C e destaque dos controles ativos. HAL somente leitura.
+
 ## 0.5.6 • Personalização e launcher • código 17
 
 - Configurações por categoria, oito cores e relógio de 12 horas com sufixo reduzido.

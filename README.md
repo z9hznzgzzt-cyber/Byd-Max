@@ -1,6 +1,24 @@
 # BYD Max
 
-Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.6 · Personalização e launcher**, código 17.
+Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.7 · Viagens e Energy Center**, código 18.
+
+## Primeira viagem
+
+Em **Configurações → Veículo → Viagens e Consumo**, escolha o modo manual ou automático. No manual, permita GPS e toque em Registrar trecho GPS. O automático precisa que o app seja aberto com localização autorizada. O serviço aguarda movimento por 10 s a partir de 5 km/h ou deslocamento confirmado de pelo menos 30 m. Encerra após 3, 5 ou 10 minutos de parada observada, ou ao encerrar a central. A opção de desligamento depende do ciclo de vida do Android. Se o processo for interrompido, o app recupera o último checkpoint válido na próxima abertura.
+
+Em **Privacidade**, gravar trajetos e permitir mapas online são opções independentes, inicialmente desligadas. O resumo funciona sem gravar coordenadas. Com consentimento, o GPS salva pontos no banco privado a cada 5 s ou 20 m, evitando duplicatas e separando perdas de sinal. Escolha retenção de 30, 90, 180 ou 365 dias ou guarde até apagar. A limpeza ocorre ao acessar o histórico ou iniciar o serviço. Apague um trajeto nos detalhes ou todos em Privacidade. Os resumos permanecem.
+
+Abra uma viagem para ver o traçado local em Canvas. O mapa online é opcional e usa MapLibre com OpenFreeMap, OpenMapTiles e dados © OpenStreetMap contributors. O provedor recebe pedidos da região visível. A linha é desenhada localmente. O mapa abre em processo separado e permite voltar ao desenho sem rede.
+
+## Energy Center
+
+Na aba **Viagens**, registre recargas e abastecimentos. Informe o odômetro, marque cada tanque cheio e registre o nível final das recargas. Um total informado tem prioridade sobre a tarifa. Deixe o total vazio para recalcular. Tarifas futuras não alteram registros antigos. Em Registros e edição, toque num lançamento para corrigir ou excluir.
+
+- Hoje, 7 dias, 30 dias e Tudo filtram desembolsos e distância GPS. O custo por distância divide os gastos registrados pela distância do período. Uma viagem que atravessa o início do período tem a distância proporcional ao tempo.
+- A referência de consumo é independente do período. O cálculo soma volumes entre dois tanques cheios ou energia entre cargas com nível final igual, incluindo registros intermediários. A distância do odômetro inclui a propulsão híbrida. São estimativas, com perdas de recarga e sensíveis a registros incompletos. Sem par comparável aparece —. Redefinir o marco mantém viagens e registros.
+- Unidades alteram apenas a apresentação. A pressão selecionada é reservada para leituras TPMS disponíveis. Telemetria permite escolher cards e ocultar leituras ausentes. O símbolo ≈ indica sinal experimental dependente do firmware.
+
+Em **Sistema → Conectividade**, os atalhos continuam disponíveis mesmo com indicadores ocultos. Em Barra Global, autorize mídia apenas se desejar. A climatização é simulada. O diagnóstico de mídia verifica acesso e sessão sem incluir o conteúdo de notificações.
 
 ## Aplicativos instalados
 
@@ -51,7 +69,7 @@ A detecção de câmera e AVM é experimental. Usa somente pacote e classe dos e
 
 - Use Simular para testar a interface sem atuar no veículo. O histórico local usa SQLite com recuperação de viagens interrompidas.
 - Leituras de velocidade, energia, carga, marcha e climatização dependem do firmware e das permissões. A sondagem de pneus, motor, áudio e luzes identifica interfaces disponíveis. A consulta de metadados das câmeras não captura imagens.
-- A versão 0.5.6 não habilita novos comandos físicos. Os campos adicionais de viagens ficam vazios até haver coleta confiável. A migração é para frente. Não reinstale uma versão antiga sobre o banco v2 sem um plano de restauração.
+- A versão 0.5.7 não habilita novos comandos físicos. Os campos adicionais de viagens ficam vazios até haver coleta confiável. A migração é para frente. Não reinstale uma versão antiga sobre o banco v3 sem um plano de restauração.
 
 ## Compilar e testar no Windows
 
