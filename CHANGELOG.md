@@ -5,6 +5,8 @@
 - Quinta aba e atalho configurável, com carroceria, luzes configuráveis, condução, som e recarga em simulação.
 - Climatização com as imagens da cabine, fluxo animado, duas zonas, níveis térmicos dos bancos e integração com a Barra de Tarefas.
 - Políticas por operação, tratamento dos códigos de hardware ausente, diagnóstico e verificação de retorno sem retentativa automática. Escritas físicas desativadas. SQLite v3 preservado.
+- Corrigidos os sete modos de ventilação, as leituras por área e as configurações de bancos, espelhos, vidros, luzes e recarga. A sondagem inclui oito domínios adicionais e os nomes dos grupos de recursos.
+- Adaptador de comandos com lista de validação vazia e verificação de permissão dos vidros. Nenhuma assinatura descoberta habilita escrita.
 - Validação da HAL na DiLink física pendente. Redesign geral previsto para a 0.6.
 
 ## 0.5.8 • Viagens e tela inicial • código 19

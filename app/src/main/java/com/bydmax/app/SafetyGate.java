@@ -30,6 +30,7 @@ final class SafetyGate {
         if (op == null) return Policy.DENY;
         switch (op) {
             case WINDOW: case LOCK: case SEAT: case TRUNK: case MEMORY: case MIRROR:
+            case ALL_WINDOWS: case SEAT_RETURN: case ENGINE_SOURCE: case OPERATION_MODE:
                 return Policy.PARK;
             case FAN: case DRIVER: case PASSENGER: case COMPRESSOR: case SYNC: case MAX_AC:
             case FACE: case FEET: case GLASS: case FRONT: case REAR: case RECIRCULATE:

@@ -134,8 +134,18 @@ final class VehiclePages extends LinearLayout {
         if(c.command(op,value)==CommandResult.BLOCKED)
             Toast.makeText(host,c.message,Toast.LENGTH_SHORT).show();
     }
+    private void reading(LinearLayout body, Operation op, String title, String suffix) {
+        if (c.demo || !c.visible(op)) return;
+        TextView text = label(body, "", 15);
+        bindings.add(() -> text.setText(title + " · " + (c.known(op) ? c.get(op) + suffix : "—")));
+    }
+
     private void options(LinearLayout body,Operation op,String title,String... labels) {
         if(!c.visible(op)) return;
+        if (!c.demo && (op == WINDOW || op == AUDIO || op == STEERING || op == ENGINE_SOUND)) {
+            reading(body, op, title + " · código", "");
+            return;
+        }
         label(body,title,15);
         LinearLayout row=new LinearLayout(host);
         body.addView(row,-1,-2);
@@ -189,27 +199,45 @@ final class VehiclePages extends LinearLayout {
             case 1:
                 options(body,LOCK,"Travas","Destravar","Travar");
                 options(body,WINDOW,"Vidros","Fechar","Abrir");
-                options(body,MIRROR,"Retrovisores","Abrir","Rebater");
-                options(body,TRUNK,"Porta-malas","Fechar","Abrir");
+                reading(body, WINDOW_PERCENT, "Abertura do vidro · área 1", "%");
+                options(body,MIRROR,"Rebatimento automático","Desativar","Ativar");
+                reading(body, MIRROR_FLIP, "Inclinação dos retrovisores · código", "");
+                options(body,TRUNK,"Modo elétrico do porta-malas","Desativar","Ativar");
+                options(body,SEAT_RETURN,"Recuo automático do motorista","Desativar","Ativar");
                 options(body,SEAT,"Posição do banco","Neutra","Conforto","Condução","Saída");
                 options(body,MEMORY,"Memória do banco","Padrão","1","2","3");
                 break;
             case 2:
                 options(body,DRL,"DRL · luz diurna","Desativar","Ativar");
                 options(body,ADB,"ADB · farol alto adaptativo","Desativar","Ativar");
+                reading(body, ADB_SECOND, "ADB · área 1 · código", "");
                 break;
             case 3:
                 options(body,STEERING,"Assistência da direção","Conforto","Normal","Esporte");
                 options(body,CALL_REDUCTION,"Reduzir ventilação em chamadas Bluetooth","Não","Sim");
                 options(body,ENGINE_SOUND,"Simulador de motor","OFF","Suave","Esporte");
                 options(body,AUDIO,"Áudio","Padrão","Voz","Música","Cinema");
+                reading(body, ENGINE_SOURCE, "Fonte do som do motor · código", "");
+                reading(body, OPERATION_MODE, "Modo de operação · código", "");
                 options(body,AVAS,"AVAS · perfil de som","Padrão","Perfil 1","Perfil 2");
                 break;
             case 4:
                 TextView status=label(body,"",16);
                 bindings.add(()->status.setText(c.demo?"Cabo conectado · Carregando":
                     "Cabo · "+code(CABLE)+"    Recarga · "+code(CHARGING)));
-                if(c.visible(SCHEDULE)) {
+                if (!c.demo) {
+                    if (c.visible(SCHEDULE_ENABLED) || c.visible(SCHEDULE)) {
+                        TextView schedule = label(body, "", 16);
+                        bindings.add(() -> {
+                            String state = !c.known(SCHEDULE_ENABLED) ? "—" :
+                                    c.on(SCHEDULE_ENABLED) ? "Ativo" : "Desativado";
+                            int minutes = c.get(SCHEDULE);
+                            String time = c.known(SCHEDULE) ? String.format(Locale.ROOT, "%02d:%02d",
+                                    minutes / 60, minutes % 60) : "—";
+                            schedule.setText("Agendamento · " + state + " · " + time);
+                        });
+                    }
+                } else if(c.visible(SCHEDULE)) {
                     Button start=button(body,"",()->{
                         int minutes=Math.max(0,c.get(SCHEDULE));
                         new android.app.TimePickerDialog(host,(v,h,m)->send(SCHEDULE,60*h+m),

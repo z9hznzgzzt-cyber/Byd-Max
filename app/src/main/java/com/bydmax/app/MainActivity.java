@@ -288,6 +288,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     public void onCreate(Bundle state) {
         super.onCreate(state);
         vehicleRepository = new BydVehicleRepository(getApplicationContext());
+        VehicleCommandController.shared.connect(getApplicationContext());
         theme = new ThemeManager(this);
         photos = new androidx.lifecycle.ViewModelProvider(this).get(WallpaperModel.class);
         photos.changed = this::paintTheme;

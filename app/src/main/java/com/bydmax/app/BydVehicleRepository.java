@@ -50,7 +50,7 @@ final class BydVehicleRepository implements VehicleRepository {
         Object body = resolve.apply("bodywork.BYDAutoBodyworkDevice");
         sample.probe(8, ac, "getTemprature", -50, 70, 4);
         if (sample.values[8] == null) sample.probe(8, body, "getOutsideTemperature", -50, 70);
-        sample.probe(9, body, "getBatteryVoltage", 6, 18);
+        sample.probe(9, body, "getBatteryVoltageLevel", 6, 18);
         // Sondagens opcionais de leitura. A descoberta não autoriza nenhum setter.
         alternatives(v, ac, FAN, "getAcWindLevel", "getWindLevel");
         Double mode = number(ac, "getAcControlMode");
@@ -65,35 +65,41 @@ final class BydVehicleRepository implements VehicleRepository {
         observe(v, ac, DRIVER, "getTemprature", 1);
         observe(v, ac, PASSENGER, "getTemprature", 2);
         alternatives(v, ac, COMPRESSOR, "getAcCompressorMode", "getAcStartState");
-        observe(v, ac, SYNC, "getDualZoneSyncState");
+        observe(v, ac, SYNC, "getAcTemperatureControlMode");
         alternatives(v, ac, MAX_AC, "getAcMaxCoolingState", "getMaxAcState");
         alternatives(v, ac, RECIRCULATE, "getAcCycleMode", "getInnerLoopState");
         Double wind = number(ac, "getAcWindMode");
         if (wind != null && wind == Math.rint(wind) && wind >= 1 && wind <= 7) {
-            // Máscara experimental. Conferir o código bruto no diagnóstico do firmware.
-            direction(v, FACE, wind.intValue() & 1);
-            direction(v, FEET, wind.intValue() & 2);
-            direction(v, GLASS, wind.intValue() & 4);
+            int mask = WindModes.mask(wind.intValue());
+            direction(v, FACE, mask & 1);
+            direction(v, FEET, mask & 2);
+            direction(v, GLASS, mask & 4);
         } else {
             observe(v, ac, FACE, "getFaceWindState");
             observe(v, ac, FEET, "getFootWindState");
             observe(v, ac, GLASS, "getWindshieldWindState");
         }
-        observe(v, ac, FRONT, "getFrontDefrostState");
-        observe(v, ac, REAR, "getRearDefrostState");
+        observe(v, ac, FRONT, "getAcDefrostState", 1);
+        observe(v, ac, REAR, "getAcDefrostState", 2);
         alternatives(v, ac, PURIFY, "getQuickCleanAirState", "getAutoCleanAirState", "getRapidPurificationState");
-        observe(v, ac, HEAT_LEFT, "getSeatHeatingLevel", 1);
-        observe(v, ac, HEAT_RIGHT, "getSeatHeatingLevel", 2);
-        observe(v, ac, COOL_LEFT, "getSeatVentilationLevel", 1);
-        observe(v, ac, COOL_RIGHT, "getSeatVentilationLevel", 2);
+        Object settings = resolve.apply("setting.BYDAutoSettingDevice");
+        observe(v, settings, HEAT_LEFT, "getSeatHeatingState", 1);
+        observe(v, settings, HEAT_RIGHT, "getSeatHeatingState", 2);
+        observe(v, settings, COOL_LEFT, "getSeatVentilatingState", 1);
+        observe(v, settings, COOL_RIGHT, "getSeatVentilatingState", 2);
         Double low=number(ac,"getMinTemprature"), high=number(ac,"getMaxTemprature");
         if(low!=null && high!=null && low==Math.rint(low) && high==Math.rint(high)) {
             v.minTemp=low.intValue(); v.maxTemp=high.intValue();
         }
-        Object lights=resolve.apply("light.BYDAutoLightDevice"), settings=resolve.apply("setting.BYDAutoSettingDevice");
+        Object lights=resolve.apply("light.BYDAutoLightDevice");
         alternatives(v, lights, DRL, "getDayTimeLightState", "getDayRunningLightState");
-        observe(v, lights, ADB, "getAdbState");
-        observe(v, settings, STEERING, "getSteeringAssistMode");
+        observe(v, lights, ADB, "getLightAdbState", 0);
+        observe(v, lights, ADB_SECOND, "getLightAdbState", 1);
+        if (!v.controls.containsKey(ADB) && v.controls.containsKey(ADB_SECOND)) {
+            v.controls.put(ADB, v.controls.get(ADB_SECOND));
+            v.capabilities.observe(ADB, v.controls.get(ADB_SECOND));
+        }
+        observe(v, settings, STEERING, "getSteerAssis");
         alternatives(v, settings, CALL_REDUCTION, "getACBTWind", "getBluetoothCallFanReduction");
         observe(v, engine, ENGINE_SOUND, "getEngineVoiceSimulatorState");
         Object audio=resolve.apply("audio.BYDAutoAudioDevice");
@@ -101,19 +107,49 @@ final class BydVehicleRepository implements VehicleRepository {
         observe(v, audio, AVAS, "getAvasMode");
         observe(v, charging, CABLE, "getChargingGunState");
         observe(v, charging, CHARGING, "getChargingState");
-        observe(v, charging, SCHEDULE, "getChargingStartTime");
-        Object locks = resolve.apply("doorlock.BYDAutoDoorLockDevice");
-        observe(v, locks, LOCK, "getDoorLockState");
-        if (!v.controls.containsKey(LOCK)) observe(v, locks, LOCK, "getDoorLockStatus", 1);
-        observe(v, body, WINDOW, "getWindowState");
-        observe(v, body, MIRROR, "getMirrorFoldState");
-        observe(v, body, TRUNK, "getTrunkState");
-        observe(v, body, SEAT, "getSeatPosition");
-        observe(v, body, MEMORY, "getSeatMemory");
-        v.engineVoiceSource = number(engine, "getEngineSimulatorVoiceSource");
-        v.operationMode = number(energy, "getOperationMode");
+        observe(v, charging, SCHEDULE_ENABLED, "getChargingScheduleEnableState");
+        schedule(v, charging);
+        observe(v, settings, LOCK, "getDoorLock");
+        if (!v.controls.containsKey(LOCK)) {
+            Object locks = resolve.apply("doorlock.BYDAutoDoorLockDevice");
+            observe(v, locks, LOCK, "getDoorLockStatus", 1);
+            if (!v.controls.containsKey(LOCK)) observe(v, locks, LOCK, "getDoorLockState");
+        }
+        observe(v, body, WINDOW, "getWindowState", 1);
+        observe(v, body, WINDOW_PERCENT, "getWindowOpenPercent", 1);
+        observe(v, settings, MIRROR, "getRearViewMirrorAutoFoldMode");
+        observe(v, settings, MIRROR_FLIP, "getRearViewMirrorFlip");
+        observe(v, settings, TRUNK, "getBackDoorElectricMode");
+        observe(v, settings, SEAT_RETURN, "getDriverSeatAutoReturn");
+        observe(v, engine, ENGINE_SOURCE, "getEngineSimulatorVoiceSource");
+        observe(v, energy, OPERATION_MODE, "getOperationMode");
+        if (v.controls.containsKey(ENGINE_SOURCE)) v.engineVoiceSource = v.controls.get(ENGINE_SOURCE).doubleValue();
+        if (v.controls.containsKey(OPERATION_MODE)) v.operationMode = v.controls.get(OPERATION_MODE).doubleValue();
+        for (Operation op : new Operation[]{SEAT, MEMORY, AVAS, LOCK, WINDOW, WINDOW_PERCENT,
+                MIRROR, MIRROR_FLIP, TRUNK, SEAT_RETURN, DRL, ADB, ADB_SECOND, STEERING, CALL_REDUCTION,
+                ENGINE_SOUND, ENGINE_SOURCE, OPERATION_MODE, AUDIO, SCHEDULE, SCHEDULE_ENABLED,
+                HEAT_LEFT, HEAT_RIGHT, COOL_LEFT, COOL_RIGHT}) {
+            if (!v.controls.containsKey(op) && v.capabilities.state(op) != VehicleCapabilities.State.RESTRICTED)
+                v.capabilities.record(op, VehicleCapabilities.State.UNAVAILABLE);
+        }
         v.signals = sample;
         return v;
+    }
+
+    private void schedule(VehicleSnapshot v, Object charging) {
+        if (charging == null) return;
+        try {
+            Method getter = charging.getClass().getMethod("getChargingScheduleTime");
+            if (getter.getReturnType() != int[].class) return;
+            int[] time = (int[]) getter.invoke(charging);
+            if (time == null || time.length != 2 || time[0] < 0 || time[0] > 23
+                    || time[1] < 0 || time[1] > 59) return;
+            int minutes = time[0] * 60 + time[1];
+            v.controls.put(SCHEDULE, minutes);
+            v.capabilities.observe(SCHEDULE, minutes);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            if (denied(error)) v.capabilities.record(SCHEDULE, VehicleCapabilities.State.RESTRICTED);
+        }
     }
 
     private static void direction(VehicleSnapshot v, Operation op, int bit) {
@@ -148,7 +184,8 @@ final class BydVehicleRepository implements VehicleRepository {
             double value=n.doubleValue();
             if(!Double.isFinite(value) || VehicleCapabilities.absent(value) || value!=Math.rint(value)) return;
             int limit=op==FAN?7:op==SCHEDULE?1439:op==DRIVER || op==PASSENGER?40:
-                    op==CABLE || op==CHARGING?255:3;
+                    op==WINDOW_PERCENT ? 100 :
+                    op==CABLE || op==CHARGING || op==AUDIO || op==ENGINE_SOURCE || op==OPERATION_MODE ? 255 : 3;
             if(value>=0 && value<=limit && ((op!=DRIVER && op!=PASSENGER) || value>=10))
                 v.controls.put(op,n.intValue());
         } catch(ReflectiveOperationException | RuntimeException | LinkageError e) {
@@ -156,7 +193,7 @@ final class BydVehicleRepository implements VehicleRepository {
         }
     }
 
-    private Object device(String name) {
+    Object device(String name) {
         try {
             Method factory;
             if (deviceFactories.containsKey(name)) {

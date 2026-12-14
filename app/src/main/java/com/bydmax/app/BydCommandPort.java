@@ -1,0 +1,147 @@
+package com.bydmax.app;
+
+import android.content.Context;
+import android.os.SystemClock;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import com.bydmax.app.VehicleCapabilities.Operation;
+import static com.bydmax.app.VehicleCapabilities.Operation.*;
+
+/** Adaptador DiLink. Uma assinatura conhecida não comprova o protocolo de escrita. */
+final class BydCommandPort implements VehicleCommandController.Port {
+    static final class Blocked extends Exception {
+        Blocked(String reason) { super(reason); }
+    }
+
+    // Um perfil precisa validar ordem, área, origem e códigos de retorno no firmware.
+    interface Profile {
+        int[] encode(Operation op, String setter, int value) throws Blocked;
+        boolean accepts(int status);
+        default boolean permitsWindows(int permit) { return false; }
+    }
+
+    private static EnumMap<Operation, Profile> validatedProfiles() {
+        // Única lista de operações validadas. Vazia na feature/0.5.9.
+        return new EnumMap<>(Operation.class);
+    }
+
+    private final EnumMap<Operation, Profile> profiles = validatedProfiles();
+    private VehicleCommandController owner;
+    private BydVehicleRepository repository;
+
+    static VehicleCommandController controller() {
+        BydCommandPort port = new BydCommandPort();
+        EnumSet<Operation> allowed = EnumSet.noneOf(Operation.class);
+        allowed.addAll(port.profiles.keySet());
+        port.owner = new VehicleCommandController(new SafetyGate(allowed), port);
+        return port.owner;
+    }
+
+    void connect(Context context) {
+        repository = new BydVehicleRepository(context.getApplicationContext());
+    }
+
+    static final class Signature {
+        final String device, name;
+        final int count;
+        Signature(String device, String name, int count) {
+            this.device = device;
+            this.name = name;
+            this.count = count;
+        }
+        Method resolve(Object target) throws ReflectiveOperationException, Blocked {
+            Class<?>[] parameters = new Class<?>[count];
+            Arrays.fill(parameters, int.class);
+            Method method = target.getClass().getMethod(name, parameters);
+            if (method.getReturnType() != int.class || Modifier.isStatic(method.getModifiers()))
+                throw new Blocked("Assinatura incompatível");
+            return method;
+        }
+    }
+
+    private static final String AC = "ac.BYDAutoAcDevice", LIGHT = "light.BYDAutoLightDevice",
+            SETTINGS = "setting.BYDAutoSettingDevice", ENGINE = "engine.BYDAutoEngineDevice",
+            BODY = "bodywork.BYDAutoBodyworkDevice";
+
+    static Signature signature(Operation op, int value) throws Blocked {
+        switch (op) {
+            case DRIVER: case PASSENGER: return new Signature(AC, "setAcTemperature", 4);
+            case FAN: return new Signature(AC, value == 8 ? "setAcControlMode" : "setAcWindLevel", 2);
+            case COMPRESSOR: return new Signature(AC, "setAcCompressorMode", 2);
+            case RECIRCULATE: return new Signature(AC, "setAcCycleMode", 2);
+            case FACE: case FEET: case GLASS: return new Signature(AC, "setAcWindMode", 2);
+            case MAX_AC: return new Signature(AC, "setAcMaxCoolingState", 1);
+            case FRONT: case REAR: return new Signature(AC, "setAcDefrostState", 3);
+            case PURIFY: return new Signature(AC, "setQuickCleanAirState", 1);
+            case SYNC: return new Signature(AC, "setAcTemperatureControlMode", 2);
+            case DRL: return new Signature(LIGHT, "setDayTimeLightState", 1);
+            case ADB: return new Signature(LIGHT, "setAcLightAdbState", 1);
+            case STEERING: return new Signature(SETTINGS, "setSteerAssis", 1);
+            case CALL_REDUCTION: return new Signature(SETTINGS, "setACBTWind", 1);
+            case LOCK: return new Signature(SETTINGS, "setDoorLock", 1);
+            case MIRROR: return new Signature(SETTINGS, "setRearViewMirrorAutoFoldMode", 1);
+            case TRUNK: return new Signature(SETTINGS, "setBackDoorElectricMode", 1);
+            case SEAT_RETURN: return new Signature(SETTINGS, "setDriverSeatAutoReturn", 1);
+            case HEAT_LEFT: case HEAT_RIGHT: return new Signature(SETTINGS, "setSeatHeatingState", 2);
+            case COOL_LEFT: case COOL_RIGHT: return new Signature(SETTINGS, "setSeatVentilatingState", 2);
+            case ENGINE_SOUND: return new Signature(ENGINE, "setEngineVoiceSimulatorState", 1);
+            case ENGINE_SOURCE: return new Signature(ENGINE, "setEngineSimulatorVoiceSource", 1);
+            case OPERATION_MODE: return new Signature("energy.BYDAutoEnergyDevice", "setOperationMode", 1);
+            case AUDIO: return new Signature("audio.BYDAutoAudioDevice", "setSoundEffect", 1);
+            case WINDOW: return new Signature(BODY, "setBodyWindowCtrlState", 2);
+            case ALL_WINDOWS: return new Signature(BODY, "setAllWindowState", 4);
+            default: throw new Blocked("Sem assinatura validável");
+        }
+    }
+
+    private void requireAllowed(Operation op) throws Blocked {
+        if (owner == null || repository == null || !profiles.containsKey(op)
+                || owner.check(op, SystemClock.elapsedRealtime()) != SafetyGate.Decision.ALLOWED)
+            throw new Blocked("Operação não autorizada");
+    }
+
+    private static int integer(Object device, String getter) throws ReflectiveOperationException, Blocked {
+        Method method = device.getClass().getMethod(getter);
+        if (method.getReturnType() != int.class) throw new Blocked("Leitura incompatível");
+        int value = (Integer) method.invoke(device);
+        if (value < 0 || VehicleCapabilities.absent(value)) throw new Blocked("Leitura inválida");
+        return value;
+    }
+
+    @Override public void send(Operation op, int value) throws Exception {
+        requireAllowed(op);
+        Signature signature = signature(op, value);
+        Profile profile = profiles.get(op);
+        Object target = repository.device(signature.device);
+        if (target == null) throw new Blocked("Dispositivo indisponível");
+        Method setter;
+        Object[] arguments;
+        try {
+            setter = signature.resolve(target);
+            if ((op == WINDOW || op == ALL_WINDOWS)
+                    && !profile.permitsWindows(integer(target, "getWindowPermitState")))
+                throw new Blocked("Vidros sem permissão");
+            if (op == FACE || op == FEET || op == GLASS)
+                value = WindModes.change(integer(target, "getAcWindMode"), op, value);
+            int[] encoded = profile.encode(op, signature.name, value);
+            if (encoded == null || encoded.length != signature.count) throw new Blocked("Parâmetros inválidos");
+            arguments = new Object[encoded.length];
+            for (int i = 0; i < encoded.length; i++) arguments[i] = encoded[i];
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            throw new Blocked("Pré-condição da HAL indisponível");
+        }
+        requireAllowed(op);
+        int status = (Integer) setter.invoke(target, arguments);
+        if (!profile.accepts(status)) throw new IllegalStateException("Retorno não confirmado");
+    }
+
+    @Override public Integer read(Operation op) throws Blocked {
+        if (repository == null || !profiles.containsKey(op)) throw new Blocked("Sem perfil");
+        // Não inferir o estado dos quatro vidros a partir da área 1.
+        if (op == ALL_WINDOWS) return null;
+        return repository.read().controls.get(op);
+    }
+}

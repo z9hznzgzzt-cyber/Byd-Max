@@ -1,0 +1,174 @@
+package com.bydmax.app;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import org.robolectric.RuntimeEnvironment;
+import static org.junit.Assert.*;
+import com.bydmax.app.VehicleCapabilities.Operation;
+import static com.bydmax.app.VehicleCapabilities.Operation.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=35)
+public class SongProTest {
+    public static class BYDAutoAcDevice {
+        int mode = 1;
+        public int getAcWindMode() { return mode; }
+        public int getAcDefrostState(int zone) { return zone == 1 ? 1 : 0; }
+        public int getAcTemperatureControlMode() { return 1; }
+        public int getTemprature(int zone) { return zone == 4 ? 35 : 20 + zone; }
+        public int setAcWindMode(int a, int b) { throw new AssertionError(); }
+    }
+    public static class BYDAutoSettingDevice {
+        public int getSteerAssis() { return 2; }
+        public int getDoorLock() { return 1; }
+        public int getRearViewMirrorAutoFoldMode() { return 1; }
+        public int getRearViewMirrorFlip() { return 0; }
+        public int getBackDoorElectricMode() { return 1; }
+        public int getDriverSeatAutoReturn() { return 1; }
+        public int getSeatHeatingState(int area) { return area == 1 ? 2 : 65535; }
+        public int getSeatVentilatingState(int area) { return area == 1 ? -10011 : 3; }
+    }
+    public static class BYDAutoBodyworkDevice {
+        public int getBatteryVoltageLevel() { return 13; }
+        public int getWindowState(int area) { return area; }
+        public int getWindowOpenPercent(int area) { return 20 * area; }
+        public int getDoorState(int area) { return area % 2; }
+    }
+    public static class BYDAutoTyreDevice {
+        public int getTyrePressureValue(int area) { return 220 + area; }
+        public int getTyreBatteryValue(int area) { return 90 + area; }
+    }
+    public static class Lights {
+        public int getLightAdbState(int area) { return area; }
+        public int getDayTimeLightState() { return 1; }
+    }
+    public static class Charging {
+        int[] time = {21, 15};
+        public int getChargingScheduleEnableState() { return 1; }
+        public int[] getChargingScheduleTime() { return time; }
+    }
+    private final BYDAutoAcDevice ac = new BYDAutoAcDevice();
+    private final Charging charging = new Charging();
+    private final BydVehicleRepository repo = new BydVehicleRepository(null);
+    private VehicleSnapshot snapshot() {
+        return repo.read(name -> {
+            switch (name) {
+                case "ac.BYDAutoAcDevice": return ac;
+                case "setting.BYDAutoSettingDevice": return new BYDAutoSettingDevice();
+                case "bodywork.BYDAutoBodyworkDevice": return new BYDAutoBodyworkDevice();
+                case "charging.BYDAutoChargingDevice": return charging;
+                case "light.BYDAutoLightDevice": return new Lights();
+                default: return null;
+            }
+        });
+    }
+
+    @Test public void sevenModesAndEveryOutletChange() {
+        int[] masks = {0, 1, 3, 2, 6, 4, 5, 7};
+        Operation[] outlets = {FACE, FEET, GLASS};
+        for (int code = 1; code <= 7; code++) {
+            ac.mode = code;
+            VehicleSnapshot v = snapshot();
+            for (int i = 0; i < 3; i++) {
+                assertEquals(Integer.valueOf((masks[code] >> i) & 1), v.controls.get(outlets[i]));
+                for (int value = 0; value <= 1; value++) {
+                    int expected = (masks[code] & ~(1 << i)) | (value << i);
+                    try {
+                        int next = WindModes.change(code, outlets[i], value);
+                        assertTrue(next > 0);
+                        assertEquals(expected, masks[next]);
+                    } catch (IllegalArgumentException blocked) { assertEquals(0, expected); }
+                }
+            }
+        }
+    }
+
+    @Test public void readsAreasAndHidesAbsentHardware() {
+        VehicleSnapshot v = snapshot();
+        assertEquals(35, v.signals.values[8], 0);
+        assertEquals(13, v.signals.values[9], 0);
+        for (Operation op : new Operation[]{FRONT, SYNC, LOCK, MIRROR, TRUNK, SEAT_RETURN,
+                WINDOW, DRL, ADB_SECOND, SCHEDULE_ENABLED}) assertEquals(op.name(), Integer.valueOf(1), v.controls.get(op));
+        for (Operation op : new Operation[]{REAR, MIRROR_FLIP, ADB}) assertEquals(Integer.valueOf(0), v.controls.get(op));
+        assertEquals(Integer.valueOf(2), v.controls.get(STEERING));
+        assertEquals(Integer.valueOf(20), v.controls.get(WINDOW_PERCENT));
+        assertEquals(Integer.valueOf(1275), v.controls.get(SCHEDULE));
+        assertEquals(Integer.valueOf(2), v.controls.get(HEAT_LEFT));
+        assertEquals(Integer.valueOf(3), v.controls.get(COOL_RIGHT));
+        for (Operation op : new Operation[]{COOL_LEFT, HEAT_RIGHT, MEMORY, SEAT, AVAS}) {
+            assertFalse(v.capabilities.visible(op, false));
+            assertTrue(v.capabilities.visible(op, true));
+        }
+        for (int[] invalid : new int[][]{null, {}, {24, 0}, {0, 60}, {-10013, 1}, {12, 1, 3}})
+            { charging.time = invalid; assertFalse(snapshot().controls.containsKey(SCHEDULE)); }
+    }
+
+    @Test public void portRefusesEvenDetectedOrManuallyMarkedHardware() throws Exception {
+        BydCommandPort port = new BydCommandPort();
+        port.connect(RuntimeEnvironment.getApplication());
+        VehicleCommandController c = BydCommandPort.controller();
+        c.connect(RuntimeEnvironment.getApplication());
+        VehicleSnapshot v = new VehicleSnapshot(100, 0d,null,null,null,null,null,null,null,null,null,null);
+        for (Operation op : Operation.values()) {
+            v.capabilities.record(op, VehicleCapabilities.State.VALIDATED);
+            c.update(v, SafetyGate.Gear.P);
+            assertEquals(CommandResult.BLOCKED, c.execute(op, 1, 101));
+            try { port.send(op, 1); fail(); } catch (BydCommandPort.Blocked expected) { }
+        }
+        assertEquals("setAcWindMode", BydCommandPort.signature(FACE, 1).resolve(ac).getName());
+        assertEquals(4, BydCommandPort.signature(DRIVER, 21).count);
+        assertEquals(4, BydCommandPort.signature(ALL_WINDOWS, 1).count);
+        assertEquals("setAcControlMode", BydCommandPort.signature(FAN, 8).name);
+        assertEquals("setAcWindLevel", BydCommandPort.signature(FAN, 4).name);
+    }
+
+    public static class Extra {
+        int forbidden;
+        public int getAutoVIN() { return ++forbidden; }
+        public int getRealAutoVIN() { return ++forbidden; }
+        public int getBTMacAddr() { return ++forbidden; }
+        public int getFeatureList() { return ++forbidden; }
+        public int getAllStatus() { return ++forbidden; }
+        public int getGetPermission() { return ++forbidden; }
+        public int getSetPermission() { return ++forbidden; }
+        public void setState() { forbidden++; }
+        public String getName() { return "01:23:45:67:89:AB"; }
+        public int getInvalid() { return -10013; }
+        public int getDenied() { throw new SecurityException("sensitive"); }
+        public int getDrivingMode() { return 0; }
+        public boolean getOk() { return true; }
+    }
+    private String scan(Object o) {
+        StringBuilder out = new StringBuilder();
+        BydTelemetryProbe.scan(out, o.getClass(), o);
+        return out.toString();
+    }
+    @Test public void privateAndInvalidReadingsNeverReachReport() {
+        Extra extra = new Extra();
+        assertEquals("\ngetDrivingMode(): 0\ngetOk(): true", scan(extra));
+        assertEquals(0, extra.forbidden);
+        assertNull(BydTelemetryProbe.printable(65535));
+        assertNull(BydTelemetryProbe.printable(-10011));
+        assertNull(BydTelemetryProbe.printable(Double.NaN));
+        assertTrue(BydTelemetryProbe.groups(SongProTest.class).contains("BYDAutoAcDevice"));
+    }
+    @Test public void indexedReadsAndDeadline() {
+        String tyres = scan(new BYDAutoTyreDevice());
+        String body = scan(new BYDAutoBodyworkDevice());
+        String climate = scan(ac);
+        for (int i = 1; i <= 6; i++) {
+            assertTrue(body.contains("getDoorState(" + i + ")"));
+            if (i > 4) continue;
+            assertTrue(body.contains("getWindowOpenPercent(" + i + ")"));
+            assertTrue(tyres.contains("getTyrePressureValue(" + i + ")"));
+            assertTrue(tyres.contains("getTyreBatteryValue(" + i + ")"));
+            assertTrue(climate.contains("getTemprature(" + i + ")"));
+            if (i <= 2) assertTrue(climate.contains("getAcDefrostState(" + i + ")"));
+        }
+        assertTrue(BydTelemetryProbe.bounded(new StringBuffer(), () -> {
+            try { Thread.sleep(10000); } catch (InterruptedException ignored) {}
+        }, 50).contains("Tempo limite"));
+    }
+}

@@ -12,6 +12,12 @@ O ventilador da Barra de Tarefas abre Climatização. Também é possível entra
 - Na cápsula de cada banco, toque acima para aquecer, abaixo para ventilar ou no centro para desligar. O modo real depende da detecção individual de cada função.
 - As leituras reais são experimentais. Ausência de leitura, permissão negada ou operação sem validação impedem atuação. Nenhuma escrita física está liberada nesta versão. A agenda e os perfis da simulação não são enviados ao veículo. O diagnóstico registra resultados locais sem parâmetros pessoais.
 
+### Diagnóstico do Song Pro
+
+Em **Teste DiLink**, a sondagem lista assinaturas sem executar setters, testa getters públicos e consulta áreas específicas de pneus, vidros, portas e climatização. O limite é de 12 segundos e 192 getters sem parâmetros por dispositivo. Uma chamada bloqueada pode deixar o relatório parcial. O app omite texto livre, VIN, MAC e códigos de ausência.
+
+O diagnóstico de 14/12/2026 confirmou temperatura externa de 35 °C na área 4, fluxo 1 e efeito de áudio 11. O recuo do banco, o rebatimento e o modo elétrico do porta-malas são configurações. A posição física não pode ser deduzida delas. O horário só é interpretado com dois números compatíveis com hora e minuto. A unidade de tensão e a estrutura do horário ainda precisam de conferência na central.
+
 ## Tela inicial e abertura
 
 Tela cheia e Barra de Tarefas começam habilitadas. A barra só inicia com acessibilidade conectada ou sobreposição autorizada. Desative em Configurações ou na notificação. A escolha permanece após reiniciar. Em **Unidades**, toque diretamente na opção desejada.

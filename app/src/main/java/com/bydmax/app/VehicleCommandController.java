@@ -7,7 +7,11 @@ import static com.bydmax.app.CommandResult.*;
 
 /** Estado compartilhado na thread da interface. A simulação nunca chama o adaptador real. */
 final class VehicleCommandController {
-    static final VehicleCommandController shared = new VehicleCommandController();
+    static final VehicleCommandController shared = BydCommandPort.controller();
+
+    void connect(android.content.Context context) {
+        if (port instanceof BydCommandPort) ((BydCommandPort) port).connect(context);
+    }
     interface Port {
         void send(Operation op, int value) throws Exception;
         Integer read(Operation op) throws Exception;
@@ -120,6 +124,7 @@ final class VehicleCommandController {
             case HEAT_LEFT: case COOL_LEFT: case HEAT_RIGHT: case COOL_RIGHT:
             case AUDIO: case SEAT: case MEMORY: return v>=0 && v<=3;
             case SCHEDULE: return v>=-1 && v<1440;
+            case ENGINE_SOURCE: case OPERATION_MODE:
             case STEERING: case ENGINE_SOUND: case AVAS: return v>=0 && v<=2;
             default: return v==0 || v==1;
         }
@@ -145,6 +150,8 @@ final class VehicleCommandController {
             if (actual!=v) return result(op,UNCERTAIN,"Retorno divergente");
             values.put(op,v);
             return result(op,CONFIRMED,"Confirmado");
+        } catch (BydCommandPort.Blocked blocked) {
+            return result(op, BLOCKED, blocked.getMessage());
         } catch (Exception | LinkageError error) {
             return result(op,UNCERTAIN,"Falha de comunicação");
         }
