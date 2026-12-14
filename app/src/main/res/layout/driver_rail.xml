@@ -16,6 +16,8 @@
             android:id="@+id/tab_apps" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/rail_apps" android:contentDescription="@string/dock_apps" />
         <ImageButton android:layout_gravity="center_vertical" android:padding="12dp" android:scaleType="centerInside"
             android:id="@+id/tab_settings" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/rail_settings" android:contentDescription="@string/settings_title" />
+        <ImageButton android:layout_gravity="center_vertical" android:padding="12dp" android:scaleType="centerInside"
+            android:id="@+id/tab_controls" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/rail_controls" android:contentDescription="@string/controls_title" />
         <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
         <FrameLayout android:id="@+id/future_vehicle_shortcuts" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" />
         <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"

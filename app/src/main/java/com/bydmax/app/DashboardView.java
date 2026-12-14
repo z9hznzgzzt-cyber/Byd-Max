@@ -38,6 +38,7 @@ final class DashboardView {
     private final View pageScroll;
     private final android.widget.Switch immersiveToggle;
     private final boolean hasEnergyPane;
+    final VehiclePages vehicle;
     private int selectedTab;
     private ThemeManager.Palette palette;
     private boolean simulated;
@@ -49,6 +50,7 @@ final class DashboardView {
         recentTitle.setCompoundDrawableTintList(
                 android.content.res.ColorStateList.valueOf(colors.muted));
         rail.apply(colors);
+        vehicle.theme(colors);
         launcher.applyPalette(colors);
         gauge.apply(colors, style);
         mode.setTextColor(simulated ? colors.demo : colors.accent);
@@ -62,6 +64,7 @@ final class DashboardView {
     }
 
     private void paintView(View view) {
+        if (view == vehicle) return;
         if (view.getId() == R.id.driver_rail || view.getId() == R.id.launcher_grid) return;
         if (view instanceof androidx.compose.ui.platform.ComposeView) return;
         if (view instanceof Button) {
@@ -106,7 +109,7 @@ final class DashboardView {
         immersiveToggle = root.findViewById(R.id.enter_immersive);
         hasEnergyPane = root.findViewById(R.id.energy_pane) != null;
         tabs = new View[]{root.findViewById(R.id.tab_panel), root.findViewById(R.id.tab_trips),
-                root.findViewById(R.id.tab_apps), root.findViewById(R.id.tab_settings)};
+                root.findViewById(R.id.tab_apps), root.findViewById(R.id.tab_settings),root.findViewById(R.id.tab_controls)};
         rail = new DriverRail(root.findViewById(R.id.driver_rail), theme);
         View legacyAppsPage = root.findViewById(R.id.page_apps);
         launcher = new AppLauncher(activity, legacyAppsPage);
@@ -122,8 +125,13 @@ final class DashboardView {
         } else {
             appsPage = legacyAppsPage;
         }
+        vehicle = new VehiclePages(activity,root);
+        vehicle.setId(R.id.page_controls);
+        LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(
+                (LinearLayout.LayoutParams)root.findViewById(R.id.page_settings).getLayoutParams());
+        ((ViewGroup)root).addView(vehicle,layout);
         pages = new View[]{root.findViewById(R.id.page_panel), root.findViewById(R.id.page_trips),
-                appsPage, root.findViewById(R.id.page_settings)};
+                appsPage, root.findViewById(R.id.page_settings), vehicle};
         units=new UnitManager(activity);
         android.widget.GridLayout grid=root.findViewById(R.id.signal_grid);
         for(int i=0;i<readings.length;i++) {
@@ -248,7 +256,8 @@ final class DashboardView {
         if (index != 2) launcher.finishEditing();
         selectedTab = index;
         boolean separateTrips = index == 1 && hasEnergyPane;
-        pageScroll.setVisibility(index == 3 || separateTrips ? View.GONE : View.VISIBLE);
+        vehicle.open(index==4);
+        pageScroll.setVisibility(index >= 3 || separateTrips ? View.GONE : View.VISIBLE);
         if (index == 3) ((MainActivity)context).enterSettings();
         for (int item = 0; item < tabs.length; item++) {
             boolean selected = item == index;
@@ -260,6 +269,11 @@ final class DashboardView {
             tabs[item].setSelected(selected);
 
         }
+    }
+
+    void openVehicle(int section) {
+        vehicle.section=section;
+        selectTab(4);
     }
 
     int selectedTab() {

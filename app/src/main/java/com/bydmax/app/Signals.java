@@ -28,7 +28,7 @@ final class Signals {
             Object raw=args.length==0?m.invoke(device):m.invoke(device,args[0]);
             if(raw instanceof Number) {
                 double v=((Number)raw).doubleValue();
-                if(Double.isFinite(v) && v>=min && v<=max) {
+                if(Double.isFinite(v) && !VehicleCapabilities.absent(v) && v>=min && v<=max) {
                     values[i]=v;
                     states[i]=State.EXPERIMENTAL;
                 }

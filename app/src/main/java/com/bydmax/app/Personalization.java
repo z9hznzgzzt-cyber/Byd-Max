@@ -63,6 +63,7 @@ final class Personalization {
         } else if (page == 3) {
             group("Velocímetro", Gauge.values(), new String[]{"Digital","Analógico","Minimalista"}, 3);
         } else if (page == 4) {
+            select("vehicleShortcut","Atalho de controles",null,"Climatização","Carroceria","Luzes","Condução e som","Recarga","Oculto");
             select("indicators","Indicadores",null,"Ativos","Todos","Ocultos");
             group("Relógio", Clock.values(), new String[]{"24h", "12h"}, 2);
             group("Transparência da pílula", RailOpacity.values(), new String[]{"Opaca","Suave","Vidro"}, 3);
@@ -74,14 +75,14 @@ final class Personalization {
             fullButton("Permitir sobreposição",()->SystemSettingsNavigator.open(owner,"Apps → Exibir sobre outros apps",
                     android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION));
             group("Transparência", Transparency.values(), new String[]{"Opaca","Suave","Vidro"}, 3);
-            note("Após atualizar o APK, abra o BYD Max antes de reativar BYD Max • Navegação em Acessibilidade. A climatização é apenas uma simulação.");
+            note("Após atualizar o APK, abra o BYD Max antes de reativar BYD Max • Navegação em Acessibilidade. Para testar os comandos, use Simular no Painel. A atuação física está bloqueada.");
             note("Para ver a faixa em reprodução, o Android exige acesso às notificações. É opcional e amplo. O BYD Max consulta apenas as sessões de mídia.");
             fullButton("Acessibilidade",()->SystemSettingsNavigator.access(owner));
             fullButton("Gerenciar acesso à mídia",()->SystemSettingsNavigator.media(owner));
             fullButton("Diagnóstico de mídia",()->new android.app.AlertDialog.Builder(owner)
                     .setMessage(DockMedia.diagnostic(owner)).setPositiveButton("OK",null).show());
         } else if (page == 6) {
-            note("BYD Max · 0.5.8 (19)\nAplicativo independente para DiLink.");
+            note("BYD Max · 0.5.9 (20)\nAplicativo independente para DiLink.");
             note("Clima por https://open-meteo.com/ · Com localização autorizada, o app consulta o clima usando coordenadas aproximadas.");
         } else if(page==8) {
             toggle("hideMissing","Ocultar indisponíveis automaticamente");

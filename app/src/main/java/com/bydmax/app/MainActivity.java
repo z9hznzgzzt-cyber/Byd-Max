@@ -77,6 +77,8 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     private final Runnable telemetryTick = new Runnable() {
         @Override public void run() {
             refreshGauge();
+            dashboard.vehicle.checkDock();
+            VehicleCommandController.shared.expire(SystemClock.elapsedRealtime());
             if (detail == 5 && customization != null) customization.refreshDock();
             boolean recording = TelemetryService.active;
             long currentRevision = TelemetryService.revision.get();
@@ -97,6 +99,8 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                     runOnUiThread(() -> {
                         telemetryInFlight = false;
                         latestVehicle = read;
+                        if (!demo && resumed && !isDestroyed())
+                            VehicleCommandController.shared.update(read,SafetyGate.Gear.UNKNOWN);
                         if (detail==8 && customization!=null) customization.signalLabels();
                         if (resumed) refreshGauge();
                     });
@@ -300,6 +304,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                 if (!demo) return;
                 shownSpeed = value;
+                VehicleCommandController.shared.simulation(true,value);
                 refreshGauge();
             }
         });
@@ -335,6 +340,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         if (state != null) {
             demo = state.getBoolean("demo");
             demoSpeed.setProgress(state.getInt("demoSpeed", 50));
+            dashboard.vehicle.section=state.getInt("vehicleSection");
             dashboard.selectTab(state.getInt("tab"));
             if (state.getInt("detail") != 0) {
                 showDetail(state.getInt("detail"));
@@ -343,6 +349,8 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             scroll.post(() -> scroll.scrollTo(0,state.getInt("scroll")));
 
         }
+        VehicleCommandController.shared.simulation(demo,demoSpeed.getProgress());
+        if(state==null) openClimateIntent(getIntent());
         setDashboardImmersive(theme.fullscreen());
         updateTrips();
     }
@@ -353,12 +361,17 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     @Override protected void onNewIntent(@androidx.annotation.NonNull Intent intent) {
         super.onNewIntent(intent);
+        if (CLIMATE.equals(intent.getAction())) {
+            openClimateIntent(intent);
+            return;
+        }
         setIntent(intent);
         homeBack.setEnabled(HomeMode.launched(intent));
     }
 
     @Override
     protected void onSaveInstanceState(Bundle state) {
+        state.putInt("vehicleSection",dashboard.vehicle.section);
         state.putInt("detail", detail);
 
         state.putInt("scroll", findViewById(R.id.page_scroll).getScrollY());
@@ -395,6 +408,13 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         }
     }
 
+    static final String CLIMATE="com.bydmax.app.CLIMATE";
+    private void openClimateIntent(Intent intent) {
+        if (intent!=null && CLIMATE.equals(intent.getAction())) dashboard.openVehicle(0);
+    }
+
+    void parkedDemo() { demoSpeed.setProgress(0); }
+
     private void refreshGauge() {
         if (moving()) dashboard.launcher.finishEditing();
         dashboard.updateLiveSpeed(shownSpeed, demo ? mockRepository.read() : latestVehicle, demo);
@@ -418,6 +438,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     protected void onPause() {
         resumed = false;
+        VehicleCommandController.shared.clearReading();
         dashboard.launcher.stop();
         dashboard.rail.stop();
         engineSound.stop();
@@ -549,6 +570,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         }
         engineSound.stop();
         demo = !demo;
+        VehicleCommandController.shared.simulation(demo,demoSpeed.getProgress());
         if (demo) {
             stopGps();
             showDemo();
@@ -578,6 +600,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     @Override
     protected void onDestroy() {
+        if(isFinishing() && demo) VehicleCommandController.shared.simulation(false,0);
         dashboard.launcher.close();
         photos.changed = null;
         telemetryExecutor.shutdownNow();
@@ -741,6 +764,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             report.append("versão indisponível");
         }
         report.append("\n").append(DockMedia.diagnostic(this));
+        report.append("\n").append(VehicleCommandController.shared.diagnostic());
         report
                 .append("\nData local: ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new Date()))
                 .append("\n\n").append(describeCentral())

@@ -15,10 +15,16 @@
                 android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="17sp"/>
         </LinearLayout>
         <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1"/>
-        <ImageButton android:layout_gravity="center_horizontal" android:padding="12dp" android:scaleType="centerInside"
-            android:id="@+id/tab_panel" android:layout_width="48dp" android:layout_height="48dp"
-            android:src="@drawable/rail_panel"
-            android:contentDescription="@string/dock_panel"/>
+
+        <ImageButton
+            android:id="@+id/tab_panel"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="center_horizontal"
+            android:contentDescription="@string/dock_panel"
+            android:padding="12dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/rail_panel" />
         <ImageButton android:layout_gravity="center_horizontal" android:padding="12dp" android:scaleType="centerInside"
             android:id="@+id/tab_trips" android:layout_width="48dp" android:layout_height="48dp"
             android:src="@drawable/rail_trips"
@@ -31,6 +37,10 @@
             android:id="@+id/tab_settings" android:layout_width="48dp" android:layout_height="48dp"
             android:src="@drawable/rail_settings"
             android:contentDescription="@string/settings_title"/>
+        <ImageButton android:layout_gravity="center_horizontal" android:padding="12dp" android:scaleType="centerInside"
+            android:id="@+id/tab_controls" android:layout_width="48dp" android:layout_height="48dp"
+            android:src="@drawable/rail_controls"
+            android:contentDescription="@string/controls_title"/>
         <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1"/>
         <FrameLayout android:id="@+id/future_vehicle_shortcuts" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:visibility="gone"/>

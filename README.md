@@ -1,6 +1,16 @@
 # BYD Max
 
-Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.8 · Viagens e tela inicial**, código 19.
+Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.9 · Controles e Climatização**, código 20.
+
+## Controles e Climatização
+
+No Painel, toque em **Simular**. Abra o quinto ícone da Barra de Status e escolha uma seção. Para testar travas, vidros, retrovisores, porta-malas e bancos, use **Simular estacionamento em P**. A simulação atua somente na interface e não grava viagens.
+
+O ventilador da Barra de Tarefas abre Climatização. Também é possível entrar pela aba Controles. Em Configurações → Barra de Status, escolha o atalho de seção ou oculte-o. O atalho abre a tela sem executar um comando.
+
+- Arraste nas escalas de temperatura e nas sete barras do ventilador. SYNC vincula as duas zonas. AUTO regula a ventilação simulada. Rosto, pés e para-brisa são combináveis.
+- Na cápsula de cada banco, toque acima para aquecer, abaixo para ventilar ou no centro para desligar. O modo real depende da detecção individual de cada função.
+- As leituras reais são experimentais. Ausência de leitura, permissão negada ou operação sem validação impedem atuação. Nenhuma escrita física está liberada nesta versão. A agenda e os perfis da simulação não são enviados ao veículo. O diagnóstico registra resultados locais sem parâmetros pessoais.
 
 ## Tela inicial e abertura
 
@@ -30,7 +40,7 @@ Em paisagem, Viagens mostra Energy Center e viagens recentes lado a lado. Em ret
 - A referência de consumo é independente do período. O cálculo soma volumes entre dois tanques cheios ou energia entre cargas com nível final igual, incluindo registros intermediários. A distância do odômetro inclui a propulsão híbrida. São estimativas, com perdas de recarga e sensíveis a registros incompletos. Sem par comparável aparece —. Redefinir o marco mantém viagens e registros.
 - Unidades alteram apenas a apresentação. A pressão selecionada é reservada para leituras TPMS disponíveis. Telemetria permite escolher cards e ocultar leituras ausentes. O símbolo ≈ indica sinal experimental dependente do firmware.
 
-Em **Sistema → Conectividade**, os atalhos continuam disponíveis mesmo com indicadores ocultos. Em Barra de Tarefas, autorize mídia apenas se desejar. A climatização é simulada. O diagnóstico de mídia verifica acesso e sessão sem incluir o conteúdo de notificações.
+Em **Sistema → Conectividade**, os atalhos continuam disponíveis mesmo com indicadores ocultos. Em Barra de Tarefas, autorize mídia apenas se desejar. A atuação de climatização está disponível em Simular. O diagnóstico de mídia verifica acesso e sessão sem incluir o conteúdo de notificações.
 
 ## Aplicativos instalados
 
@@ -71,7 +81,7 @@ Para validar na central estacionada, alterne o modo dia/noite em Automático, gi
 1. Após instalar ou atualizar o APK, abra o BYD Max antes de reativar **BYD Max • Navegação** em Acessibilidade. Entre em **Configurações → Barra de Tarefas → Acessibilidade** e volte ao app. Se a barra estiver desativada, toque em Ativar.
 2. Com o serviço conectado, Voltar, Início e Recentes usam ações do Android e a janela de acessibilidade dispensa ADB. Sem ele, autorize a sobreposição comum. Essa alternativa não fornece navegação nem eventos de tela prioritária.
 3. Escolha Opaca, Suave ou Vidro em **Barra de Tarefas**. A faixa horizontal tem navegação, simulação do clima e mídia. Em telas estreitas, deslize horizontalmente. Os desembaçadores frontal e traseiro têm símbolos distintos.
-4. A climatização começa em OFF. Toque em OFF ou em um dos sinais de temperatura para ativar AUTO. Toque na temperatura para desligar. O ventilador abre sete níveis, OFF e AUTO. Só os níveis manuais mostram o número. Os ajustes de temperatura, ventilação, desembaçadores e circulação são apenas uma simulação local. Não indicam o estado real nem alteram o veículo. Toque fora para fechar as opções.
+4. Em Simular, toque em OFF ou nos sinais para ativar AUTO. Toque na temperatura para desligar. O ventilador abre a cabine e os desembaçadores têm um seletor próprio.
 5. Toque na capa ou no título para abrir o painel com progresso e cinco controles. Play/Pause também fica disponível na faixa compacta de 56 dp. Anterior, reprodução e próxima usam a sessão disponível ou as teclas de mídia do Android. Para permitir título, artista e capa, use **Gerenciar acesso à mídia** e escolha **BYD Max • Mídia**. A autorização de notificações dá acesso amplo no Android. O app consulta as sessões de mídia e não lê o conteúdo das notificações. Revogue o acesso na mesma tela. Repetir e Aleatório dependem das ações oferecidas pelo player.
 6. Use **Configurações → Barra de Tarefas → Desativar** ou toque em **Desligar** na notificação para encerrar a barra. A exibição da notificação depende das permissões do Android.
 
@@ -81,7 +91,7 @@ A detecção de câmera e AVM é experimental. Usa somente pacote e classe dos e
 
 - Use Simular para testar a interface sem atuar no veículo. O histórico local usa SQLite com recuperação de viagens interrompidas.
 - Leituras de velocidade, energia, carga, marcha e climatização dependem do firmware e das permissões. A sondagem de pneus, motor, áudio e luzes identifica interfaces disponíveis. A consulta de metadados das câmeras não captura imagens.
-- A versão 0.5.8 não habilita novos comandos físicos. Os campos adicionais de viagens ficam vazios até haver coleta confiável. A migração é para frente. Não reinstale uma versão antiga sobre o banco v3 sem um plano de restauração.
+- A versão 0.5.9 não habilita novos comandos físicos. Os campos adicionais de viagens ficam vazios até haver coleta confiável. A migração é para frente. Não reinstale uma versão antiga sobre o banco v3 sem um plano de restauração.
 
 ## Compilar e testar no Windows
 

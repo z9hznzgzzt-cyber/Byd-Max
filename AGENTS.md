@@ -1,6 +1,6 @@
 # BYD Max • Guia de desenvolvimento
 
-Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. Base da 0.5.8 em feature/0.5.7 (8aa7fe2). Verifique a versão em `app/build.gradle` antes de começar.
+Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. 0.5.9 sobre feature/0.5.9 (a7e52e6). Verifique a versão em `app/build.gradle` antes de começar.
 
 ## Como trabalhar
 
@@ -44,7 +44,11 @@ A R3 confirmou recusas por assinatura em SPEED_GET e STATISTIC_GET. Consulte a m
    - Preservar sinais experimentais identificados e restrições do firmware. Reusar MediaAccess e DockMedia. Testar atalhos bloqueados, rotação e climatização apenas simulada.
 8. **0.5.8 · Viagens e HOME opcional (code 19)**. Verificar Viagens em ambas as orientações, quatro indicadores sem texto agregado, período e referência independentes, unidades inline e relógio de 12/24 horas. Testar abertura imersiva e Barra de Tarefas autorizada, preferências desligadas e parada pela notificação. A barra não tem botão de fechar nesta versão. Manter a HAL somente leitura e o SQLite v3. Usar activity-alias desativado por padrão, escolha e reversão pelo Android. Preservar o launcher original, câmera de ré e telas prioritárias da central.
 
-Na entrega futura de Controles, validar cada operação isoladamente com controlador simulado, autorização explícita e SafetyGate antes de habilitar qualquer escrita.
+9. **0.5.9 · Controles e Climatização (code 20)**. Manter a Barra de Status e a Barra de Tarefas atuais. O quinto ícone abre Controles. Testar cabine clara e escura, zonas, bancos, direção combinada, atalho e rotação. Usar BYDAutoAcDevice nas sondagens. Os nomes opcionais dependem do firmware. Não conceder permissões artificialmente.
+   - O controlador compartilhado de produção não possui operações de escrita validadas. O adaptador de envio e retorno é injetado nos testes. Não converter presença de método ou resultado de simulação em autorização. Não mapear códigos de marcha sem evidência local.
+   - Em operações físicas, exigir amostra monotônica de até 1 s, velocidade válida e marcha conhecida. Carroceria, espelhos e bancos de posição exigem P e zero exato. DRL, ADB, direção e agendamento exigem zero sem exigir P. Clima, conforto térmico, som e redução do ventilador não exigem P. Validar operação e parâmetros em todos os casos.
+   - Tratar 65535, -10011 e -10013 como indisponíveis. Separar calor e ventilação de cada banco. Registrar envio, confirmação, incerteza e bloqueio sem repetir automaticamente. Diagnóstico limitado aos 24 últimos eventos em memória.
+   - **0.6** fica reservada para o redesign visual completo do aplicativo.
 
 Depois, em 0.6.x, celular primeiro em leitura, depois automação, Valet com PIN e remoto. Criar safe_zones só com locais seguros e nova migração. Reservar 0.7 para voz, 0.8 para câmeras e sentinela com limites térmicos, proteção da bateria e prioridade da ré, 0.9 para pesquisa do cluster Qt/QML separado e 1.0 para estabilização.
 

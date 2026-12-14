@@ -1,5 +1,12 @@
 # Histórico do BYD Max
 
+## 0.5.9 • Controles e Climatização • código 20
+
+- Quinta aba e atalho configurável, com carroceria, luzes configuráveis, condução, som e recarga em simulação.
+- Climatização com as imagens da cabine, fluxo animado, duas zonas, níveis térmicos dos bancos e integração com a Barra de Tarefas.
+- Políticas por operação, tratamento dos códigos de hardware ausente, diagnóstico e verificação de retorno sem retentativa automática. Escritas físicas desativadas. SQLite v3 preservado.
+- Validação da HAL na DiLink física pendente. Redesign geral previsto para a 0.6.
+
 ## 0.5.8 • Viagens e tela inicial • código 19
 
 - Viagens com quatro indicadores, período compacto, gravação junto ao histórico e horários de 12 ou 24 horas.

@@ -41,8 +41,8 @@ public final class DashboardImmersiveTest {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             int[][] before = new int[1][];
             scenario.onActivity(a -> {
-                int[] tabs = {R.id.tab_panel,R.id.tab_trips,R.id.tab_apps,R.id.tab_settings};
-                int[] pages = {R.id.page_panel,R.id.page_trips,R.id.page_apps,R.id.page_settings};
+                int[] tabs = {R.id.tab_panel,R.id.tab_trips,R.id.tab_apps,R.id.tab_settings,R.id.tab_controls};
+                int[] pages = {R.id.page_panel,R.id.page_trips,R.id.page_apps,R.id.page_settings,R.id.page_controls};
                 View rail = a.findViewById(R.id.driver_rail);
                 boolean landscape = a.getResources().getConfiguration().orientation ==
                         android.content.res.Configuration.ORIENTATION_LANDSCAPE;
@@ -75,6 +75,7 @@ public final class DashboardImmersiveTest {
                         assertEquals(j==i ? View.VISIBLE : View.GONE,a.findViewById(pages[j]).getVisibility());
                     }
                 }
+                a.findViewById(R.id.tab_settings).performClick();
                 assertTrue(a.findViewById(R.id.enter_immersive).isSelected());
                 a.findViewById(R.id.enter_immersive).performClick();
                 assertFalse(new ThemeManager(a).fullscreen());

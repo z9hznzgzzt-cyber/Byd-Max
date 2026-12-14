@@ -45,7 +45,9 @@ public class DockLayoutTest {
             assertNull(bar.findViewById(R.id.global_repeat));
             assertNull(bar.findViewById(R.id.global_shuffle));
             assertEquals("Sem mídia",((android.widget.TextView)bar.findViewById(R.id.global_song)).getText());
-            DockClimate climate = new DockClimate();
+            VehicleCommandController commands=new VehicleCommandController();
+            commands.simulation(true,0);
+            DockClimate climate = new DockClimate(commands);
             climate.attach(bar,new DockPanel(bar,null,0),theme.resolve(0));
             android.widget.TextView passenger = bar.findViewById(R.id.global_passenger);
             android.widget.TextView badge = bar.findViewById(R.id.fan_badge);
@@ -149,6 +151,10 @@ public class DockLayoutTest {
             assertNotNull(shown[0].findViewById(id).getForeground());
         }
         bar.findViewById(R.id.global_fan).performClick();
+        assertNull(shown[0]);
+        assertEquals(MainActivity.CLIMATE,org.robolectric.Shadows.shadowOf(
+                org.robolectric.RuntimeEnvironment.getApplication()).getNextStartedActivity().getAction());
+        bar.findViewById(R.id.global_defrost).performClick();
         assertNotNull(shown[0]);
         android.view.MotionEvent outside = android.view.MotionEvent.obtain(0,1,
                 android.view.MotionEvent.ACTION_OUTSIDE,0,0,0);

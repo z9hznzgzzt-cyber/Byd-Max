@@ -66,11 +66,51 @@ class VisualBaselineTest {
     @Test @Config(qualifiers="w540dp-h960dp-port-xhdpi")
     fun songPortrait() = song("retrato")
 
+    @Test @Config(qualifiers="w960dp-h540dp-land-xhdpi")
+    fun climateLandscape() = climatePage("paisagem", ThemeManager.Mode.LIGHT)
+
+    @Test @Config(qualifiers="w540dp-h960dp-port-xhdpi")
+    fun climatePortrait() = climatePage("retrato", ThemeManager.Mode.DARK)
+
+    private fun climatePage(name: String, mode: ThemeManager.Mode) {
+        val theme=ThemeManager(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        theme.set(mode)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity {
+                it.findViewById<View>(R.id.toggle_demo).performClick()
+                it.parkedDemo()
+                it.findViewById<View>(R.id.tab_controls).performClick()
+            }
+            ShadowLooper.idleMainLooper()
+            scenario.onActivity {
+                assertTrue(it.findViewById<View>(R.id.tab_controls).isSelected)
+                captureRootView(it,screenshotDir,"059-controles-$name")
+                it.onNewIntent(android.content.Intent(MainActivity.CLIMATE))
+                val c=VehicleCommandController.shared
+                c.command(VehicleCapabilities.Operation.FAN,5)
+                c.command(VehicleCapabilities.Operation.PASSENGER,27)
+                c.command(VehicleCapabilities.Operation.COOL_LEFT,2)
+                c.command(VehicleCapabilities.Operation.HEAT_RIGHT,3)
+                c.command(VehicleCapabilities.Operation.FEET,1)
+                c.command(VehicleCapabilities.Operation.GLASS,1)
+            }
+            ShadowLooper.idleMainLooper()
+            scenario.onActivity {
+                captureRootView(it,screenshotDir,"059-cabine-$name")
+                VehicleCommandController.shared.command(VehicleCapabilities.Operation.FAN,0)
+                it.findViewById<View>(R.id.tab_panel).performClick()
+            }
+            BydMaxDatabase.IO.submit(Runnable {}).get(10,java.util.concurrent.TimeUnit.SECONDS)
+            ShadowLooper.idleMainLooper()
+        }
+        theme.reset()
+    }
+
     private fun song(orientation: String) {
         val theme = ThemeManager(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         for (mode in listOf(ThemeManager.Mode.LIGHT, ThemeManager.Mode.DARK, ThemeManager.Mode.OLED)) {
             theme.set(mode)
-            checkApps(compose = false, "058-$orientation-$mode")
+            checkApps(compose = false, "059-$orientation-$mode")
         }
         theme.reset()
     }
@@ -89,7 +129,7 @@ class VisualBaselineTest {
             LauncherFixtures.await { (root.findViewById<ViewGroup>(R.id.energy_center)).childCount>=4 }
             ShadowLooper.idleMainLooper()
             scenario.onActivity {
-                captureRootView(it,screenshotDir,"058-viagens")
+                captureRootView(it,screenshotDir,"059-viagens")
                 it.findViewById<View>(R.id.tab_apps).performClick()
             }
             val from = LauncherFixtures.id(2)
@@ -104,7 +144,7 @@ class VisualBaselineTest {
             scenario.onActivity {
                 val done = it.findViewById<View>(R.id.edit_done)
                 assertTrue(done.isShown)
-                captureRootView(it,screenshotDir,"058-edicao")
+                captureRootView(it,screenshotDir,"059-edicao")
                 val target = root.findViewWithTag<View>(to)
                 assertTrue(target.dispatchDragEvent(drag(android.view.DragEvent.ACTION_DRAG_STARTED,from)))
                 assertTrue(target.dispatchDragEvent(drag(android.view.DragEvent.ACTION_DROP,from)))
@@ -116,7 +156,7 @@ class VisualBaselineTest {
             }
             ShadowLooper.idleMainLooper()
             scenario.onActivity { activity ->
-                captureRootView(activity,screenshotDir,"058-configuracoes")
+                captureRootView(activity,screenshotDir,"059-configuracoes")
                 for ([section, title] in listOf(
                     R.id.signals to "Telemetria",
                     R.id.trip_options to "Viagens e Consumo",
@@ -131,7 +171,7 @@ class VisualBaselineTest {
                 assertTrue(!Travel.prefs(activity).getBoolean("routes",false))
                 val bar = activity.layoutInflater.inflate(R.layout.global_dock,null) as android.widget.LinearLayout
                 DockOverlayService.styleBar(bar,theme,activity.resources.configuration)
-                val climate = DockClimate()
+                val climate = DockClimate(VehicleCommandController().apply { simulation(true,0) })
                 var shown: View? = null
                 val manager = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader,
                     arrayOf(android.view.WindowManager::class.java)) { _,method,args ->
@@ -148,7 +188,7 @@ class VisualBaselineTest {
                 bar.layout(0,0,root.width,bar.measuredHeight)
                 val bitmap = Bitmap.createBitmap(root.width,bar.height,Bitmap.Config.ARGB_8888)
                 bar.draw(Canvas(bitmap))
-                saveScreenshot(bitmap,screenshotDir,"058-barra")
+                saveScreenshot(bitmap,screenshotDir,"059-barra")
                 fun capture(view: View, name: String, width: Int) {
                     view.animate().cancel()
                     view.alpha = 1f
@@ -161,10 +201,10 @@ class VisualBaselineTest {
                     saveScreenshot(image,screenshotDir,name)
                 }
                 climate.choices(true).getChildAt(4).performClick()
-                capture(bar,"058-clima",root.width)
-                capture(climate.choices(true),"058-ventilador",ThemeViews.dp(bar,464))
+                capture(bar,"059-clima",root.width)
+                capture(climate.choices(true),"059-ventilador",ThemeViews.dp(bar,464))
                 bar.findViewById<View>(R.id.global_player).performClick()
-                capture(requireNotNull(shown),"058-player",ThemeViews.dp(bar,360))
+                capture(requireNotNull(shown),"059-player",ThemeViews.dp(bar,360))
                 media.stop()
                 climate.detach()
             }

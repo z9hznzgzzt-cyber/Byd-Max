@@ -71,7 +71,7 @@ final class DriverRail {
                 root.findViewById(R.id.tab_panel),
                 root.findViewById(R.id.tab_trips),
                 root.findViewById(R.id.tab_apps),
-                root.findViewById(R.id.tab_settings)
+                root.findViewById(R.id.tab_settings), root.findViewById(R.id.tab_controls)
         };
         statusGps.setOnClickListener(v -> SystemSettingsNavigator.gps(app));
         statusCell.setOnClickListener(v -> SystemSettingsNavigator.cell(app));
@@ -79,7 +79,8 @@ final class DriverRail {
         weather = new Weather(app);
         boolean vertical = root instanceof android.widget.ScrollView;
         View row = ((android.view.ViewGroup) root).getChildAt(0);
-        int fixed = ThemeViews.dp(root, vertical ? 400 : 410);
+        // Cinco páginas, atalho de 48 dp, relógio e até quatro indicadores.
+        int fixed = ThemeViews.dp(root, vertical ? 536 : 546);
         int maxPad = ThemeViews.dp(root, vertical ? 30 : 28);
         root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             int length = vertical ? b - t : r - l;

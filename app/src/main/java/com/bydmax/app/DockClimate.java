@@ -4,8 +4,13 @@ import android.view.*;
 import android.widget.*;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
-// Prévia local. Não possui referência ao veículo, à HAL ou ao repositório de telemetria.
+import static com.bydmax.app.VehicleCapabilities.Operation.*;
 final class DockClimate {
+    private final VehicleCommandController commands;
+    private final Runnable listener=this::render;
+    DockClimate() { this(VehicleCommandController.shared); }
+    DockClimate(VehicleCommandController commands) { this.commands=commands; }
+
     private int driver = 22, passenger = 22, fan = 0;
     private boolean front, rear, inside;
     private View bar;
@@ -19,22 +24,36 @@ final class DockClimate {
         for (int id : new int[]{R.id.global_driver,R.id.global_passenger,R.id.global_driver_down,R.id.global_driver_up,
                 R.id.global_passenger_down,R.id.global_passenger_up,R.id.global_air}) {
             bar.findViewById(id).setOnClickListener(v -> {
-                if (id == R.id.global_air) inside = !inside;
-                else if (fan == 0) fan = 8;
-                else if (id == R.id.global_driver || id == R.id.global_passenger) fan = 0;
-                else if (id == R.id.global_driver_up || id == R.id.global_driver_down)
-                    driver = adjust(driver,id == R.id.global_driver_up);
-                else passenger = adjust(passenger,id == R.id.global_passenger_up);
-                render();
+                if (id==R.id.global_air) send(RECIRCULATE,inside?0:1);
+                else if (fan==0) send(FAN,8);
+                else if (id==R.id.global_driver || id==R.id.global_passenger) send(FAN,0);
+                else {
+                    boolean left=id==R.id.global_driver_up || id==R.id.global_driver_down;
+                    boolean up=id==R.id.global_driver_up || id==R.id.global_passenger_up;
+                    send(left?DRIVER:PASSENGER,Math.min(commands.max,Math.max(commands.min,
+                            (left?driver:passenger)+(up?1:-1))));
+                }
             });
         }
-        bar.findViewById(R.id.global_fan).setOnClickListener(v -> show(v,true));
+        bar.findViewById(R.id.global_fan).setOnClickListener(v -> {
+            panels.dismiss();
+            android.content.Context c=bar.getContext();
+            try {
+                c.startActivity(new android.content.Intent(c,MainActivity.class).setAction(MainActivity.CLIMATE)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK|android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                |android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP));
+            } catch(RuntimeException blocked) {
+                Toast.makeText(c,"Abra Controles no BYD Max",Toast.LENGTH_SHORT).show();
+            }
+        });
         bar.findViewById(R.id.global_defrost).setOnClickListener(v -> show(v,false));
+        commands.listen(listener);
         render();
     }
 
-    private int adjust(int value,boolean up) {
-        return Math.min(30,Math.max(16,value + (up ? 1 : -1)));
+    private void send(VehicleCapabilities.Operation op,int value) {
+        if(commands.command(op,value)==CommandResult.BLOCKED)
+            Toast.makeText(bar.getContext(),commands.message,Toast.LENGTH_SHORT).show();
     }
 
     private void tint(int id,int color) {
@@ -47,7 +66,7 @@ final class DockClimate {
         ImageView v = bar.findViewById(id);
         v.setBackground(ThemeViews.shape(v,active ? colors.accent : 0,0,16));
         tint(id,active ? colors.ink : id==R.id.global_fan ? gray() : colors.muted);
-        v.setContentDescription(label + " · simulação");
+        v.setContentDescription(label + (commands.demo?" · simulação":" · somente leitura"));
         v.setSelected(active);
     }
 
@@ -56,8 +75,8 @@ final class DockClimate {
         View group=(View)text.getParent();
         group.setBackground(ThemeViews.shape(group,colors.button,0,24));
         UnitManager units=new UnitManager(text.getContext());
-        text.setText(fan == 0 ? "OFF" : units.fahrenheit()?units.temperature(value):value+"°");
-        text.setContentDescription(side+" · "+text.getText()+" · simulação");
+        text.setText(!commands.known(label==R.id.global_driver?DRIVER:PASSENGER) ? "—" : commands.known(FAN) && fan == 0 ? "OFF" : units.fahrenheit()?units.temperature(value):value+"°");
+        text.setContentDescription(side+" · "+text.getText()+(commands.demo?" · simulação":" · somente leitura"));
         int blue = colors.light ? 0xff0959bf : 0xff69baff;
         int red = colors.light ? 0xffbf2239 : 0xffff7474;
         text.setTextColor(fan==0 ? colors.muted : value>25 ? red : blue);
@@ -68,6 +87,14 @@ final class DockClimate {
     private int gray() { return colors.light ? 0xff707070 : 0xff999999; }
 
     private void render() {
+        if(bar==null) return;
+        driver=commands.get(DRIVER); passenger=commands.get(PASSENGER); fan=commands.get(FAN);
+        front=commands.on(FRONT); rear=commands.on(REAR); inside=commands.on(RECIRCULATE);
+        bar.findViewById(R.id.driver_balloon).setVisibility(commands.visible(DRIVER)?View.VISIBLE:View.GONE);
+        bar.findViewById(R.id.passenger_balloon).setVisibility(commands.visible(PASSENGER)?View.VISIBLE:View.GONE);
+        bar.findViewById(R.id.global_air).setVisibility(commands.visible(RECIRCULATE)?View.VISIBLE:View.GONE);
+        bar.findViewById(R.id.global_defrost).setVisibility(commands.visible(FRONT)||commands.visible(REAR)?View.VISIBLE:View.GONE);
+        ((View)bar.findViewById(R.id.global_fan).getParent()).setVisibility(commands.visible(FAN)?View.VISIBLE:View.GONE);
         temperature(R.id.global_driver,R.id.global_driver_down,R.id.global_driver_up,driver,"Motorista");
         temperature(R.id.global_passenger,R.id.global_passenger_down,R.id.global_passenger_up,passenger,"Passageiro");
         TextView badge = bar.findViewById(R.id.fan_badge);
@@ -75,10 +102,10 @@ final class DockClimate {
         badge.setText(String.valueOf(fan));
         badge.setTextColor(colors.ink);
         badge.setBackground(ThemeViews.shape(bar,colors.accent,0,8));
-        String speed = fan == 8 ? "AUTO" : fan == 0 ? "OFF" : String.valueOf(fan);
+        String speed = !commands.known(FAN) ? "indisponível" : fan == 8 ? "AUTO" : fan == 0 ? "OFF" : String.valueOf(fan);
         icon(R.id.global_air,inside,inside ? "Ar interno" : "Ar externo");
         icon(R.id.global_defrost,front || rear,"Desembaçador");
-        icon(R.id.global_fan,fan != 0,"Ventilador " + speed);
+        icon(R.id.global_fan,fan != 0,"Ventilador " + speed+" · Abrir Climatização");
     }
 
     GridLayout choices(boolean ventilation) {
@@ -93,6 +120,7 @@ final class DockClimate {
                 : new String[]{"Frontal","Traseiro"};
         for (int i=0;i<labels.length;i++) {
             int index = i;
+            if(!ventilation && !commands.visible(i==0?FRONT:REAR)) continue;
             boolean level = ventilation && i > 0 && i < 8;
             View option;
             if (level) {
@@ -119,10 +147,8 @@ final class DockClimate {
             option.setSelected(ventilation ? fan == index : index == 0 ? front : rear);
             if (option instanceof Button) ThemeViews.choice((Button)option,colors);
             option.setOnClickListener(v -> {
-                if (ventilation) fan = index;
-                else if (index == 0) front = !front;
-                else rear = !rear;
-                render();
+                if (ventilation) send(FAN,index);
+                else send(index==0?FRONT:REAR,(index==0?front:rear)?0:1);
                 panels.dismiss();
             });
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
@@ -147,6 +173,7 @@ final class DockClimate {
     }
 
     void detach() {
+        commands.remove(listener);
         if (panels != null) panels.dismiss();
         panels = null;
         bar = null;

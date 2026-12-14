@@ -3,6 +3,10 @@ package com.bydmax.app;
 final class VehicleSnapshot {
     final long capturedAt;
     Signals signals;
+    final VehicleCapabilities capabilities = new VehicleCapabilities();
+    final java.util.EnumMap<VehicleCapabilities.Operation,Integer> controls =
+            new java.util.EnumMap<>(VehicleCapabilities.Operation.class);
+    int minTemp, maxTemp;
     final Double speed, battery, fuel, electricRange, fuelRange, odometer, charging, gear, ac, energy, generation;
 
     VehicleSnapshot(long capturedAt, Double speed, Double battery, Double fuel, Double electricRange,
