@@ -7,7 +7,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 final class BydTelemetryProbe {
-    private static final String[] CLASSES = {
+    static final String[] CLASSES = {
         "android.hardware.bydauto.statistic.BYDAutoStatisticDevice",
         "android.hardware.bydauto.speed.BYDAutoSpeedDevice",
         "android.hardware.bydauto.energy.BYDAutoEnergyDevice",
@@ -59,6 +59,8 @@ final class BydTelemetryProbe {
         Context app = context.getApplicationContext();
         StringBuffer report = new StringBuffer("Sondagem DiLink com as permissões do aplicativo");
         return bounded(report, () -> {
+            synchronized(BydVehicleRepository.class){
+            if(Thread.currentThread().isInterrupted())return;
             try {
                 Class<?> ids = Class.forName("android.hardware.bydauto.BYDAutoFeatureIds", false, app.getClassLoader());
                 report.append("\nGrupos BYDAutoFeatureIds: ").append(groups(ids));
@@ -75,6 +77,7 @@ final class BydTelemetryProbe {
                 StringBuilder camera = new StringBuilder();
                 appendCameraMetadata(camera, app.getClassLoader());
                 report.append(camera);
+            }
             }
         }, 12000);
     }
@@ -210,7 +213,7 @@ final class BydTelemetryProbe {
         }
     }
 
-    private static boolean sensitive(String name) {
+    static boolean sensitive(String name) {
         switch (name) {
             case "getClass": case "getFeatureList": case "getAllStatus":
             case "getGetPermission": case "getSetPermission": return true;
