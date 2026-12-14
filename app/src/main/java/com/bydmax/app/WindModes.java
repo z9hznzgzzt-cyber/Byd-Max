@@ -4,7 +4,7 @@ import com.bydmax.app.VehicleCapabilities.Operation;
 
 /** A ordem da HAL difere da máscara interna rosto=1, pés=2, vidro=4. */
 final class WindModes {
-    private static final int[] MASKS = {0, 1, 3, 2, 6, 4, 5, 7};
+    private static final int[] MASKS = {0, 1, 3, 2, 6, 4, 7, 5};
 
     static int mask(int code) {
         if (code < 1 || code > 7) throw new IllegalArgumentException("Modo de ar desconhecido");

@@ -12,21 +12,26 @@ import static com.bydmax.app.EngineeringService.*;
 
 public final class EngineeringActivity extends Activity {
     private TextView status,body;
-    private Button start,pause,overlay,profile;
+    private Button start,pause,overlay;
     private EditText filter;
     private int tab;
+    private boolean exportWhenStopped;
     private ThemeManager.Palette palette;
     private final Handler main=new Handler(Looper.getMainLooper());
     private static final AtomicBoolean exporting=new AtomicBoolean();
     private final Runnable refresh=new Runnable(){
         public void run(){
+            if(exportWhenStopped && !busy()){
+                exportWhenStopped=false;
+                export();
+            }
             EngineeringSession s=last;
             start.setText(live==null?"Iniciar":"Encerrar");
             pause.setText(s!=null && s.paused?"Retomar":"Pausar");
             overlay.setText(live!=null && live.floating?"Ocultar":"Flutuante");
-            profile.setText(s==null?"Perfil":s.profile+" ▾");
+
             status.setText(s==null?"Engenharia · somente leitura":s.summary());
-            String text=s==null?"Inicie uma sessão com o veículo estacionado. Exporte o ZIP antes de iniciar outra sessão ou fechar o processo.":s.display(tab,filter.getText().toString(),100);
+            String text=s==null?"Inicie uma sessão com o veículo estacionado. Exportar ZIP também recupera a última sessão em disco.":s.display(tab,filter.getText().toString(),100);
             if(!text.contentEquals(body.getText()))body.setText(text);
             main.postDelayed(this,500);
         }
@@ -56,7 +61,7 @@ public final class EngineeringActivity extends Activity {
         LinearLayout controls=row(root);
         button(controls,"Voltar",this::finish);
         start=button(controls,"Iniciar",()->{
-            if(live!=null){stopService(new Intent(this,EngineeringService.class));return;}
+            if(live!=null){live.stopCapture();return;}
             if(busy()){toast("Aguardando a leitura anterior");return;}
             Runnable begin=()->startForegroundService(new Intent(this,EngineeringService.class));
             if(last==null)begin.run();
@@ -64,10 +69,7 @@ public final class EngineeringActivity extends Activity {
                     .setNegativeButton("Cancelar",null).setPositiveButton("Nova sessão",(d,i)->begin.run()).show();
         });
         pause=button(controls,"Pausar",()->{if(active())live.togglePause();});
-        profile=button(controls,"Perfil",()->{
-            if(active()) new AlertDialog.Builder(this).setTitle("Prioridade de coleta")
-                    .setItems(EngineeringCollector.PROFILES,(d,i)->{if(active())live.data.profile=EngineeringCollector.PROFILES[i];}).show();
-        });
+        button(controls,"Não detectou",()->{if(active()){live.missed();toast("Registrado · nova captura solicitada");}});
         overlay=button(controls,"Flutuante",()->{if(active())live.floating=!live.floating;});
         LinearLayout tabs=row(root);
         String[] sections={"Monitor","Sinais","Comparador","Dispositivos"};
@@ -84,15 +86,15 @@ public final class EngineeringActivity extends Activity {
         body.setTextColor(palette.text);body.setTypeface(Typeface.MONOSPACE);body.setTextSize(14);
         body.setPadding(dp(5),dp(8),dp(5),dp(80));body.setLineSpacing(dp(3),1);
         scroll.addView(body,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        if(saved!=null){tab=saved.getInt("tab");filter.setText(saved.getString("filter"));}
+        if(saved!=null){tab=saved.getInt("tab");exportWhenStopped=saved.getBoolean("export");filter.setText(saved.getString("filter"));}
         root.setFocusableInTouchMode(true);root.requestFocus();
     }
     @Override protected void onSaveInstanceState(Bundle out){
-        super.onSaveInstanceState(out);out.putInt("tab",tab);out.putString("filter",filter.getText().toString());
+        super.onSaveInstanceState(out);out.putInt("tab",tab);out.putBoolean("export",exportWhenStopped);out.putString("filter",filter.getText().toString());
     }
     @Override protected void onResume(){super.onResume();refresh.run();}
     @Override protected void onPause(){main.removeCallbacks(refresh);super.onPause();}
-    private boolean active(){if(live!=null)return true;toast("Inicie a sessão primeiro");return false;}
+    private boolean active(){if(live!=null && !live.data.stopping && !live.data.ended)return true;toast("Inicie a sessão primeiro");return false;}
     private void capture(int which){
         if(!active())return;
         synchronized(last){
@@ -116,12 +118,27 @@ public final class EngineeringActivity extends Activity {
     }
     private void export(){
         EngineeringSession s=last;
-        if(s==null || !exporting.compareAndSet(false,true)){toast("Sem sessão ou exportação em andamento");return;}
+        if(busy()){
+            if(live==null){toast("Aguardando a última leitura");return;}
+            new AlertDialog.Builder(this).setMessage("Encerrar a sessão e exportar o ZIP após a captura final?")
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Encerrar e exportar",(d,i)->{
+                        exportWhenStopped=true;
+                        if(live!=null)live.stopCapture();
+                    }).show();
+            return;
+        }
+        if(!exporting.compareAndSet(false,true)){toast("Exportando…");return;}
         new Thread(()->{
             try {
                 String build="BYD Max "+BuildConfig.VERSION_NAME+" ("+BuildConfig.VERSION_CODE+") · "+BuildConfig.BUILD_TYPE+
                         "\nFirmware "+Build.VERSION.INCREMENTAL+"\nAPK SHA-256 "+digest();
-                File file=s.save(getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS),build);
+                File folder=getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS);
+                File file;
+                if(s==null){
+                    File dir=EngineeringJournal.latest(getFilesDir());
+                    if(dir==null){runOnUiThread(()->toast("Sem sessão recuperável"));return;}
+                    file=EngineeringJournal.export(dir,folder,"Sessão recuperada · exportador "+build);
+                }else file=s.save(folder,build);
                 runOnUiThread(()->toast("ZIP salvo em "+file.getAbsolutePath()));
             } catch(Exception error){runOnUiThread(()->toast("Falha ao salvar ZIP · "+error.getClass().getSimpleName()));}
             finally{exporting.set(false);}

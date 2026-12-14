@@ -1,5 +1,11 @@
 # Histórico do BYD Max
 
+## 0.5.11 • Engenharia avançada • código 22
+
+- Coleta automática sem perfis, prioridade por prazo e sinais Android de mídia. Registro e remoção do listener nativo público quando compatível.
+- Primeira leitura, diferenças e amostras periódicas em disco. Comparações automáticas e manuais, marcador de ação sem resposta, recuperação e ZIP de oito arquivos.
+- Corrigidos os fluxos 6 e 7. Leituras brutas preservadas junto de interpretações provisórias. Sem escrita física ou migração do SQLite.
+
 ## 0.5.10 • Engenharia • código 21
 
 - Monitor de alterações, extremos observados, perfis, marcadores, janela flutuante e comparação A/B.

@@ -6,7 +6,6 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 final class EngineeringCollector implements Runnable {
-    static final String[] PROFILES={"Geral","Vidros","Portas","Climatização","Câmbio","Energia","Áudio","Configurações"};
     private final EngineeringSession data;
     private final BydVehicleRepository repo;
     private final List<Reader> readers=new ArrayList<>();
@@ -27,18 +26,15 @@ final class EngineeringCollector implements Runnable {
             this.group=group;this.method=method;this.target=target;this.area=area;
             key=group+"."+method.getName()+"("+(area==null?"":area.toString())+")";
         }
-        int period(String profile) {
+        int period() {
             String name=method.getName();
-            boolean window=name.contains("Window"), door=name.contains("Door");
-            if(profile.equals("Vidros") && window || profile.equals("Portas") && door ||
-                    profile.equals("Climatização") && group.equals("ac") && (name.startsWith("getAcWind") || name.equals("getTemprature")) ||
-                    profile.equals("Câmbio") && group.equals("gearbox")) return 250;
-            if(window || door || group.equals("speed") || group.equals("gearbox") || group.equals("ac")) return 500;
-            if(group.equals("statistic")) return 5000;
-            if(group.equals("setting") && !profile.equals("Configurações") ||
-                    group.equals("audio") && !profile.equals("Áudio") ||
-                    group.equals("charging") && !profile.equals("Energia")) return 0;
-            return 2000;
+            if(name.equals("getType") || name.equals("getDevicetype") || name.contains("Config"))return 15000;
+            if(name.contains("WindowOpenPercent") || name.contains("DoorLockStatus") || name.equals("getCurrentSpeed")
+                    || name.equals("getAcWindMode") || name.equals("getGearboxAutoModeType") || name.equals("getVolume")) return 250;
+            if(name.contains("DoorState") || name.contains("LightState") || name.contains("WindLevel")
+                    || name.contains("Temprature") || name.contains("EnergyMode") || name.contains("OperationMode")
+                    || group.equals("gearbox") || group.equals("multimedia"))return 500;
+            return group.equals("statistic")?5000:2000;
         }
         void timing(long ms) {
             if(ms>150 && ++slow>=3) quarantine="LENTIDÃO";
@@ -79,7 +75,9 @@ final class EngineeringCollector implements Runnable {
         } catch(ReflectiveOperationException | RuntimeException | LinkageError error){ data.info(group+"."+name,error.getClass().getSimpleName()); }
     }
     private void discover(){
-        for(String path:BydTelemetryProbe.CLASSES){
+        List<String> paths=new ArrayList<>(Arrays.asList(BydTelemetryProbe.CLASSES));
+        paths.add("android.hardware.bydauto.radio.BYDAutoRadioDevice");
+        for(String path:paths){
             if(data.ended) return;
             String id=path.substring("android.hardware.bydauto.".length()), group=id.substring(0,id.indexOf('.'));
             try {
@@ -116,7 +114,7 @@ final class EngineeringCollector implements Runnable {
             for(Class<?> type:ids.getDeclaredClasses()){
                 String group=type.getSimpleName();
                 data.info("FeatureIds."+group,"Grupo");
-                if(!group.matches("Ac|Bodywork|Door|Setting|Light|Safety|Sensor|Tyre|Energy|Charging|Audio")) continue;
+                if(!group.matches("Ac|Bodywork|Door|Setting|Light|Safety|Sensor|Tyre|Energy|Charging|Audio|Radio|Multimedia")) continue;
                 StringJoiner names=new StringJoiner(", ");
                 for(Field f:type.getDeclaredFields()) if(Modifier.isPublic(f.getModifiers()) && Modifier.isStatic(f.getModifiers())) names.add(f.getName());
                 data.info("FeatureIds."+group,names.toString());
@@ -125,46 +123,90 @@ final class EngineeringCollector implements Runnable {
         for(Reader r:readers) data.info(r.key,r.method.getReturnType().getSimpleName());
     }
     private final EngineeringEvents events=new EngineeringEvents();
-    private int cursor;
+    private android.media.AudioManager audio;
+    private android.content.Context app;
+    private long sessionAt;
+    void androidAudio(android.content.Context context){
+        app=context;
+        audio=context.getSystemService(android.media.AudioManager.class);
+    }
+    private void media(){
+        if(app!=null && MediaAccess.connected && now()>=sessionAt){
+            sessionAt=now()+2000;
+            try {
+                android.media.session.MediaSessionManager manager=app.getSystemService(android.media.session.MediaSessionManager.class);
+                List<android.media.session.MediaController> sessions=manager.getActiveSessions(
+                        new android.content.ComponentName(app,MediaAccess.class));
+                data.record(now(),"android.mediaSessions",String.valueOf(sessions.size()),0);
+                boolean playing=false;
+                for(android.media.session.MediaController controller:sessions){
+                    android.media.session.PlaybackState state=controller.getPlaybackState();
+                    if(state!=null && state.getState()==android.media.session.PlaybackState.STATE_PLAYING)playing=true;
+                }
+                data.record(now(),"android.sessionPlaying",String.valueOf(playing),0);
+            } catch(RuntimeException e){data.info("android.mediaSessions",e.getClass().getSimpleName());}
+        }
+        if(audio==null)return;
+        try {
+            data.record(now(),"android.volumeMusic",String.valueOf(audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)),0);
+            data.record(now(),"android.musicActive",String.valueOf(audio.isMusicActive()),0);
+            data.record(now(),"android.musicMuted",String.valueOf(audio.isStreamMute(android.media.AudioManager.STREAM_MUSIC)),0);
+        }catch(RuntimeException e){data.info("android.audio",e.getClass().getSimpleName());audio=null;}
+    }
     @Override public void run(){
         synchronized(BydVehicleRepository.class){
             try { if(!data.ended) poll(); }
-            finally { events.close(); }
+            catch(java.io.IOException | java.io.UncheckedIOException error){
+                data.state("Gravação interrompida · confira espaço livre");
+            } finally { events.close(); events.drain(data,now()); }
         }
     }
-    private void poll(){
-        discover();
-        while(!data.ended){
+    private void capture(int shot) throws java.io.IOException {
+        Map<String,String> fresh=new TreeMap<>();
+        for(Reader r:readers){
+            if(data.ended || (data.stopping && shot!=4))return;
+            fresh.put(r.key,collect(r));
+            events.drain(data,now());
+            data.flush(now(),false);
+            SystemClock.sleep(3);
+        }
+        if(shot==5)data.missed(now(),"Estado posterior");
+        else if(shot>=3)data.automatic(shot==3,fresh,now());
+        else data.capture(shot==1,fresh,now());
+        data.flush(now(),true);
+    }
+    private void poll() throws java.io.IOException {
+        discover();media();capture(3);
+        PriorityQueue<Reader> due=new PriorityQueue<>(Comparator.comparingLong(r->r.next));
+        for(Reader r:readers)if(r.quarantine==null){r.next=now()+r.period();due.add(r);}
+        long checkpoint=now()+30000, mediaAt=now()+500;
+        while(!data.ended && !data.stopping){
             data.heartbeat=now();
             events.drain(data,now());
             int shot=request.getAndSet(0);
-            if(shot!=0) {
-                data.state("Capturando "+(shot==1?"A":"B"));
-                Map<String,String> fresh=new TreeMap<>();
-                for(Reader r:readers){
-                    if(data.ended) return;
-                    fresh.put(r.key,collect(r));
-                    events.drain(data,now());
-                    SystemClock.sleep(4);
-                }
-                if(!data.ended) data.capture(shot==1,fresh,now());
+            if(shot!=0){
+                data.state("Capturando "+(shot==1?"A":shot==2?"B":"estado"));
+                capture(shot);
             }
-            if(data.ended) return;
-            data.state(data.paused?"Pausado":readers.isEmpty()?"Sem leituras disponíveis":"Coletando");
-            if(!data.paused && !readers.isEmpty()){
+            data.state(data.paused?"Pausado":readers.isEmpty()?"Sem dispositivos BYD":"Coletando");
+            if(!data.paused){
+                if(now()>=mediaAt){media();mediaAt=now()+500;}
                 long begin=now();
-                int calls=0;
-                for(int i=0;i<readers.size() && !data.ended && !data.paused;i++){
-                    Reader r=readers.get(cursor++ % readers.size());
-                    int period=r.period(data.profile);
-                    if(period==0 || r.quarantine!=null || now()<r.next) continue;
+                for(int calls=0;calls<12 && !due.isEmpty() && !data.stopping && !data.ended && !data.paused;calls++){
+                    if(due.peek().next>now() || now()-begin>=45)break;
+                    Reader r=due.remove();
+                    if(r.quarantine!=null)continue;
                     collect(r);
-                    r.next=now()+period*(1+r.slow);
-                    if(++calls>=12 || now()-begin>=45) break;
+                    r.next=now()+r.period()*(1+r.slow);
+                    if(r.quarantine==null)due.add(r);
                 }
             }
-            SystemClock.sleep(50);
+            boolean save=now()>=checkpoint;
+            data.flush(now(),save);
+            if(save)checkpoint=now()+30000;
+            SystemClock.sleep(25);
         }
+        if(!data.ended){data.state("Captura final");media();capture(4);data.state("Encerrado");}
     }
     private String collect(Reader r){
         long start=data.heartbeat=now();

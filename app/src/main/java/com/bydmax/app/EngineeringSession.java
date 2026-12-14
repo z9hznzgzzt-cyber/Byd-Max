@@ -12,13 +12,16 @@ final class EngineeringSession {
     static final class Signal {
         String value;
         Double min, max;
-        long last, changes, latency;
+        long last, changes, latency, calls, first, failures, maxLatency, totalLatency, snapshot;
         void update(String raw, long at, long ms) {
+            if(calls++==0)first=at;
+            maxLatency=Math.max(maxLatency,ms);totalLatency+=ms;
+            if(failure(raw))failures++;
             if(value!=null && !value.equals(raw)) changes++;
             value=raw; last=at; latency=ms;
             try {
                 double n=Double.parseDouble(raw);
-                if(Double.isFinite(n) && !VehicleCapabilities.absent(n)) {
+                if(Double.isFinite(n) && !VehicleCapabilities.absent(n) && n!=-2147482645d && n!=8191) {
                     min=min==null?n:Math.min(min,n);
                     max=max==null?n:Math.max(max,n);
                 }
@@ -34,7 +37,27 @@ final class EngineeringSession {
     final Map<String,String> a=new TreeMap<>(), b=new TreeMap<>();
     String comparison="Sem comparação";
     volatile String status="Preparando dispositivos";
-    volatile String profile="Geral";
+    volatile boolean stopping;
+    volatile EngineeringJournal journal;
+    final Queue<String> queuedEvents=new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final Map<String,String> initial=new TreeMap<>();
+    private String automatic="";
+    private static boolean failure(String raw){
+        return raw.endsWith("Exception") || raw.endsWith("Error") || raw.equals("NULL") ||
+                raw.equals("FORMATO_RESTRITO") || raw.equals("65535") || raw.equals("-10011") ||
+                raw.equals("-10013") || raw.equals("-2.147482645E9");
+    }
+    void flush(long at,boolean checkpoint) throws IOException {
+        if(journal==null)return;
+        String line;
+        while((line=queuedEvents.poll())!=null)journal.line("eventos.json",line);
+        journal.flush(at);
+        if(checkpoint)journal.checkpoint(files(""));
+    }
+    void finish(){
+        try{flush(Long.MAX_VALUE,true);}catch(IOException ex){state("Falha de armazenamento · exportação parcial");}
+        finally{if(journal!=null)try{journal.close();}catch(IOException ex){state("Erro ao fechar sessão");}}
+    }
     volatile boolean paused, ended;
     volatile long heartbeat;
     int discarded;
@@ -65,8 +88,13 @@ final class EngineeringSession {
     }
     private void event(long at,String key,String old,String raw) {
         if(events.size()>=5000){events.removeFirst();discarded++;}
-        events.add("{\"ms\":"+at+",\"sinal\":"+JSONObject.quote(key)+",\"antes\":"+JSONObject.quote(old)
+        int pos=key.indexOf(".push.");
+        String source=pos<0?(key.equals("Marcador")?"manual":"consulta"):"push";
+        String id=pos<0?"":key.substring(pos+6);
+        String feature=id.matches("-?[0-9]+")?",\"featureId\":"+id:"";
+        events.add("{\"origem\":\""+source+"\""+feature+",\"ms\":"+at+",\"sinal\":"+JSONObject.quote(key)+",\"antes\":"+JSONObject.quote(old)
                 +",\"depois\":"+JSONObject.quote(raw)+"}");
+        if(journal!=null)queuedEvents.offer(events.getLast());
         if(changes.size()>=300) changes.removeFirst();
         String line=at+" ms   "+key+"   "+old+" → "+raw;
         if(key.contains("getWindowOpenPercent(")){
@@ -76,7 +104,7 @@ final class EngineeringSession {
                     line+="% · "+(current>previous?"abrindo":"fechando");
             } catch(NumberFormatException ignored){}
         }
-        changes.addFirst(line);
+        changes.addFirst(EngineeringLabels.label(key,raw)+line);
         Sample sample=new Sample(at,line);
         while(!ring.isEmpty() && (ring.peek().at<at-15000 || ring.size()>=3000)) ring.remove();
         ring.add(sample);
@@ -85,11 +113,42 @@ final class EngineeringSession {
     synchronized void record(long at,String key,String raw,long ms) {
         if(ended) return;
         Signal signal=signals.computeIfAbsent(key,k->new Signal());
-        if(signal.value!=null && !raw.equals(signal.value)) event(at,key,signal.value,raw);
+        boolean first=signal.value==null;
+        boolean changed=!first && !raw.equals(signal.value);
+        if(changed)event(at,key,signal.value,raw);
         signal.update(raw,at,ms);
-        if(csv.size()>=30000){csv.removeFirst();discarded++;}
-        csv.add(at+";"+key+";"+raw+";"+ms);
+        String reason=first?"inicial":changed?"mudança":at-signal.snapshot>=30000?"periódico":null;
+        if(reason!=null){
+            if(first || reason.equals("periódico"))signal.snapshot=at;
+            String line=at+";"+key+";"+raw+";"+ms+";"+reason;
+            if(journal!=null)try {
+                journal.line("sinais.csv",line);
+                if(failure(raw))journal.line("falhas.csv",line);
+            }catch(IOException e){throw new UncheckedIOException(e);}
+            else csv.add(line);
+        }
         count++;
+    }
+    synchronized void push(long at,String key,String raw){
+        if(ended)return;
+        Signal old=signals.get(key);
+        if(old==null || raw.equals(old.value))event(at,key,old==null?"":old.value,raw);
+        record(at,key,raw,0);
+    }
+    synchronized void automatic(boolean first,Map<String,String> values,long at){
+        if(first){initial.putAll(values);automatic="Início automático "+at+" ms · "+values.size()+" sinais";return;}
+        StringBuilder out=new StringBuilder(automatic+"\nFim automático "+at+" ms\n");
+        for(String k:values.keySet())if(!Objects.equals(initial.get(k),values.get(k)))
+            out.append(k+"   "+initial.getOrDefault(k,"—")+" → "+values.get(k)+"\n");
+        automatic=out.toString();
+    }
+    synchronized void missed(long at,String label){
+        mark(at,"Não detectou · "+label);
+        Mark mark=marks.getLast();
+        for(Map.Entry<String,Signal> e:signals.entrySet()){
+            Signal s=e.getValue();
+            mark.text.append(e.getKey()+" = "+s.value+" · idade "+(at-s.last)+" ms · "+s.calls+" consultas\n");
+        }
     }
     synchronized void capture(boolean first,Map<String,String> fresh,long at) {
         Map<String,String> dest=first?a:b;
@@ -104,7 +163,7 @@ final class EngineeringSession {
         comparison=diff+(n==0?"Nenhuma diferença":n+" diferenças");
     }
     synchronized String display(int tab,String filter,int limit) {
-        if(tab==2) return comparison;
+        if(tab==2) return comparison+"\n"+automatic;
         StringBuilder out=new StringBuilder();
         if(tab==0) {
             for(String line:changes) if(matches(line,filter)) {
@@ -114,8 +173,12 @@ final class EngineeringSession {
         } else if(tab==1) {
             for(Map.Entry<String,Signal> e:signals.entrySet()) if(matches(e.getKey(),filter)){
                 Signal s=e.getValue();
-                out.append(e.getKey()).append("   ").append(s.value).append("   ·   ")
+                out.append(EngineeringLabels.label(e.getKey(),s.value)).append(e.getKey()).append("   ").append(s.value).append("   ·   ")
                    .append(s.changes).append(" mudanças   ·   ").append(s.latency).append(" ms");
+                out.append(" · ").append(s.calls).append(" leituras · ").append(s.failures).append(" falhas");
+                if(inventory.getOrDefault(e.getKey(),"").startsWith("Suspenso"))out.append(" · suspenso");
+                if(s.calls>1)out.append(" · intervalo médio ").append((s.last-s.first)/(s.calls-1)).append(" ms");
+                out.append(" · idade ").append(Math.max(0,heartbeat-s.last)).append(" ms");
                 if(s.min!=null) out.append("   ·   mín ").append(s.min).append("   máx ").append(s.max);
                 out.append('\n');
             }
@@ -133,11 +196,22 @@ final class EngineeringSession {
     synchronized void state(String message){status=message;}
     private synchronized Map<String,String> files(String build) {
         Map<String,String> result=new LinkedHashMap<>();
-        result.put("resumo.txt",build+"\nInício (Unix ms) "+start+"\n"+summary()+"\nPerfil "+profile+
-                "\nRegistros descartados por limite "+discarded+"\nTempos relativos ao início em ms. Marcadores de −15 s a +10 s, conforme coleta disponível.");
-        result.put("sinais.csv","ms;sinal;valor_bruto;latencia_ms\n"+String.join("\n",csv));
-        result.put("eventos.json","["+String.join(",\n",events)+"]");
-        result.put("comparacoes.txt",comparison);
+        result.put("resumo.txt",build+"\nInício (Unix ms) "+start+"\n"+summary()+"\nColeta automática"+
+                "\nRemoções da prévia em memória "+discarded+"\nTempos relativos ao início em ms. Marcadores de −15 s a +10 s, conforme coleta disponível.");
+        if(journal==null)result.put("sinais.csv",EngineeringJournal.HEADER+"\n"+String.join("\n",csv));
+        if(journal==null)result.put("eventos.json","["+String.join(",\n",events)+"]");
+        result.put("comparacoes.txt",comparison+"\n"+automatic);
+        Map<String,Object> performance=new TreeMap<>();
+        for(Map.Entry<String,Signal> entry:signals.entrySet()){
+            Signal s=entry.getValue();
+            Map<String,Number> stats=new LinkedHashMap<>();
+            stats.put("leituras",s.calls);stats.put("mudanças",s.changes);stats.put("falhas",s.failures);
+            stats.put("latenciaMaxMs",s.maxLatency);stats.put("latenciaMediaMs",(double)s.totalLatency/s.calls);
+            if(s.last>s.first)stats.put("hz",1000d*(s.calls-1)/(s.last-s.first));
+            performance.put(entry.getKey(),stats);
+        }
+        result.put("desempenho.json",new JSONObject(performance).toString());
+        result.put("falhas.csv",EngineeringJournal.HEADER+"\n");
         result.put("capacidades.json",new JSONObject(inventory).toString());
         StringBuilder notes=new StringBuilder();
         for(Mark m:marks) notes.append(m.text);
@@ -145,6 +219,7 @@ final class EngineeringSession {
         return result;
     }
     File save(File folder,String build) throws IOException {
+        if(journal!=null)return EngineeringJournal.export(journal.dir,folder,build);
         if(folder==null) throw new IOException("Documentos indisponível");
         Files.createDirectories(folder.toPath());
         File tmp=File.createTempFile("engenharia-", ".tmp",folder);

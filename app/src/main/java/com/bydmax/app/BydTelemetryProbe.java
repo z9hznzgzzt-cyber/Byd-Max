@@ -143,22 +143,14 @@ final class BydTelemetryProbe {
                     report.append("\nAssinaturas indisponíveis");
                 }
             }
-            Method factory = type.getMethod("getInstance", Context.class);
-            report.append("\nLocalizar getInstance(Context): OK");
-            Object device;
-            try {
-                device = factory.invoke(null, context);
-                report.append("\nExecutar getInstance(Context): ")
-                        .append(device == null ? "retornou null" : "OK");
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-                report.append("\nExecutar getInstance(Context): ").append(failure(error));
-                return;
-            }
+            Object device = new BydVehicleRepository(context).device(
+                    className.substring("android.hardware.bydauto.".length()));
+            report.append("\ngetInstance(Context): ").append(device == null ? "indisponível ou restrito" : "OK");
             if (device == null) return;
             scan(report, type, device);
         } catch (ClassNotFoundException error) {
             report.append("\nCarregar classe: API indisponível");
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+        } catch (RuntimeException | LinkageError error) {
             report.append("\nInicializar domínio: ").append(failure(error));
         }
     }

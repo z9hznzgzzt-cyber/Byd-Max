@@ -54,7 +54,7 @@ public class DiLinkReadTest {
         assertTrue(c.known(COMPRESSOR));
         assertFalse(c.on(COMPRESSOR));
         assertTrue(c.on(RECIRCULATE) && c.on(MAX_AC) && c.on(PURIFY));
-        assertTrue(!c.on(FEET) && c.on(GLASS) && c.on(FACE));
+        assertTrue(c.on(FEET) && c.on(GLASS) && c.on(FACE));
         assertTrue(c.on(DRL) && c.on(CALL_REDUCTION) && c.on(LOCK) && c.on(ENGINE_SOUND));
         assertEquals(2, c.get(AUDIO));
         assertEquals(3, v.operationMode, 0);

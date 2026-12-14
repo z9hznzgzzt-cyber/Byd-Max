@@ -44,7 +44,7 @@ final class BydVehicleRepository implements VehicleRepository {
                 number(energy, "getEnergyMode"), number(energy, "getPowerGenerationValue"));
         sample.standard(v);
         Object engine = resolve.apply("engine.BYDAutoEngineDevice");
-        sample.probe(5, engine, "getEngineSpeed", 0, 12000);
+        sample.probe(5, engine, "getEngineSpeed", 0, 8190);
         sample.probe(6, engine, "getEnginePower", 0, 600);
         sample.probe(7, ac, "getTemprature", 14, 34, 1);
         Object body = resolve.apply("bodywork.BYDAutoBodyworkDevice");

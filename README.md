@@ -1,18 +1,20 @@
 # BYD Max
 
-Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.10 · Modo Engenharia**, código 21.
+Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.11 · Engenharia avançada**, código 22.
 
 ## Engenharia · diagnóstico de garagem
 
-Com o veículo estacionado, abra **Configurações → Diagnóstico → Engenharia → Iniciar**. A sessão é manual e somente leitura. O painel suspende a consulta normal à HAL durante a sessão. A notificação permite voltar ou encerrar. O monitor exibe mudanças após a primeira amostra e a lista de sinais mostra valores brutos, mínimos, máximos e latência. Um vidro que reportar 98% continua em 98%. Os códigos de marcha permanecem brutos.
+Com o carro estacionado, entre em **Configurações → Diagnóstico → Engenharia → Iniciar**. A coleta é manual, local e somente leitura. Não há seletor de perfil. A busca filtra apenas a exibição.
 
-1. Escolha o perfil e toque em **Flutuante** para acompanhar os eventos sobre a interface original. Arraste pelo título. Fechar a janela mantém a sessão. O recuo diante de telas prioritárias depende da identificação pela Acessibilidade.
-2. Capture A e aguarde o comparador confirmar. Altere uma função original, aguarde estabilizar e capture B. As capturas são sequenciais e incluem leituras sob demanda. Uma captura explícita também funciona em pausa.
-3. Marque acontecimentos com um preset ou uma observação curta sem dados pessoais. A janela marca com o perfil atual. O contexto preserva alterações de até 15 segundos antes e 10 depois, conforme a coleta disponível.
-4. Aguarde 10 segundos após a última marca, encerre e exporte o ZIP antes de iniciar outra sessão. Os dados ficam em memória e se perdem se o processo terminar. A pasta é a mesma dos diagnósticos TXT, em Android/data/com.bydmax.app/files/Documents. Exclua os arquivos exportados após a análise.
-5. Compartilhe o ZIP com resumo, eventos, comparações, sinais, capacidades e observações. O SHA-256 identifica o APK. A exportação em andamento inclui apenas os dados disponíveis naquele momento.
+1. Aguarde a captura inicial. Abra **Flutuante**, use as funções originais e observe as mudanças. O título permite mover a janela. A identificação de telas prioritárias depende da Acessibilidade.
+2. Use **Marcar** para registrar o que fez. Se algo não apareceu, use **Não detectou** e acrescente uma observação sem dados pessoais. O histórico associa mudanças até 15 s antes e 10 s depois, conforme disponíveis.
+3. Para investigar uma ação isolada, capture A, aguarde a confirmação, altere uma função original e capture B. O comparador manual é separado da comparação automática inicial e final. As leituras são sequenciais.
+4. Aguarde 10 segundos após o último marcador, encerre e aguarde o fim da coleta. **Exportar ZIP** usa a mesma pasta do TXT em Android/data/com.bydmax.app/files/Documents. Após interrupção do processo use **Exportar ZIP** antes de iniciar outra sessão para recuperar a última gravação em disco. O trecho mais recente ainda em buffer pode se perder.
+5. O ZIP contém resumo, sinais, eventos, comparações, capacidades, observações, falhas e desempenho. A sequência de sinais inclui o primeiro valor, mudanças e amostras periódicas em torno de 30 s. Os tempos são relativos ao início. O arquivo de eventos preserva callbacks repetidos. O SHA-256 identifica o APK exportador.
 
-A coleta usa metas de 250 ms, 500 ms, 2 s e 5 s conforme o perfil, com limite por ciclo e redução por latência. Configurações, áudio e recarga podem exigir o perfil específico ou A/B. Limites em memória de 30 mil amostras, 5 mil eventos, 32 marcadores e 3 mil alterações no histórico circular. Em sessões longas, exporte por etapas. As interfaces de listener incompatíveis ficam apenas no inventário. Os grupos FeatureIds são inspecionados por nome, sem consultar IDs arbitrários.
+O monitor mede intervalos e latência por sinal. O agendamento usa prazos de 250 ms a 15 s conforme o sinal, reduz a frequência com latência e suspende chamadas restritas ou repetidamente lentas. As metas dependem do firmware. O limite de segurança da sessão é de aproximadamente 128 MiB, com reserva de espaço. Dados internos são privados do aplicativo. Exclua cópias externas quando terminar a análise.
+
+No Song Pro testado, os quatro vidros chegaram a 98%. A direção 6 corresponde às três saídas e 7 a rosto e para-brisa. As hipóteses de marcha, energia e unidade de pressão permanecem provisórias. A assinatura de um método não comprova seu suporte no veículo. O relatório de capacidades indica quais listeners realmente abriram. Eventos sem representação numérica segura são sinalizados.
 
 ## Controles e Climatização
 

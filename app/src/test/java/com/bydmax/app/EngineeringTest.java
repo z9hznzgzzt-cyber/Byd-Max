@@ -46,12 +46,12 @@ public class EngineeringTest {
         Device d=new Device();
         EngineeringCollector.Reader r=new EngineeringCollector.Reader("bodywork",d,Device.class.getMethod("getWindowOpenPercent",int.class),1);
         assertEquals("98",r.read());
-        assertEquals(250,r.period("Vidros"));
-        assertEquals(500,r.period("Geral"));
+        assertEquals(250,r.period());
+
         r.timing(151);assertNull(r.quarantine);r.timing(160);r.timing(170);assertNotNull(r.quarantine);
         r=new EngineeringCollector.Reader("setting",d,Device.class.getMethod("getRestricted"),null);
-        assertEquals(0,r.period("Geral"));
-        assertEquals(2000,r.period("Configurações"));
+        assertTrue(r.period()>0);
+        assertEquals(2000,r.period());
         assertEquals("SecurityException",r.read());r.read();assertEquals(1,d.calls);
         for(String n:new String[]{"getVIN","getBTMacAddr","setWindow"})
             assertFalse(EngineeringCollector.eligible(Device.class.getMethod(n)));
@@ -83,7 +83,7 @@ public class EngineeringTest {
         assertFalse(s.comparison.contains("fixo"));assertTrue(s.comparison.contains("1 → 6"));
         s.info("ac","Ativo");s.mark(45,"A/C");
         try(ZipFile zip=new ZipFile(s.save(tmp.getRoot(),"21"))){
-            assertEquals(6,zip.size());
+            assertEquals(8,zip.size());
             for(String n:new String[]{"resumo.txt","sinais.csv","comparacoes.txt","observacoes.txt","eventos.json","capacidades.json"}){
                 try(Scanner scan=new Scanner(zip.getInputStream(zip.getEntry(n)),"UTF-8").useDelimiter("\\A")){
                     String text=scan.next();

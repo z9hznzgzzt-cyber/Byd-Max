@@ -66,7 +66,7 @@ public class SongProTest {
     }
 
     @Test public void sevenModesAndEveryOutletChange() {
-        int[] masks = {0, 1, 3, 2, 6, 4, 5, 7};
+        int[] masks = {0, 1, 3, 2, 6, 4, 7, 5};
         Operation[] outlets = {FACE, FEET, GLASS};
         for (int code = 1; code <= 7; code++) {
             ac.mode = code;

@@ -27,7 +27,10 @@ public final class EngineeringService extends Service {
 
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int id){
-        if(intent==null || "stop".equals(intent.getAction())) {stopSelf();return START_NOT_STICKY;}
+        if(intent==null || "stop".equals(intent.getAction())) {
+            if(live==null)stopSelf();else stopCapture();
+            return START_NOT_STICKY;
+        }
         if(live!=null) return START_NOT_STICKY;
         if(!occupied.compareAndSet(false,true)){stopSelf();return START_NOT_STICKY;}
         NotificationManager nm=getSystemService(NotificationManager.class);
@@ -41,8 +44,14 @@ public final class EngineeringService extends Service {
         collector=new EngineeringCollector(data,new BydVehicleRepository(getApplicationContext()));
         live=this;
         worker.execute(()->{
-            try{collector.run();}
-            finally{occupied.set(false);main.post(()->{if(live==this) stopSelf();});}
+            try{
+                data.journal=new EngineeringJournal(getFilesDir(),data.start);
+                collector.androidAudio(getApplicationContext());
+                collector.run();
+            }catch(java.io.IOException | RuntimeException | LinkageError error){
+                data.state("Sessão interrompida · "+error.getClass().getSimpleName());
+            }
+            finally{data.ended=true;data.finish();occupied.set(false);main.post(()->{if(live==this) stopSelf();});}
         });
         main.post(tick);
         return START_NOT_STICKY;
@@ -61,6 +70,8 @@ public final class EngineeringService extends Service {
             main.postDelayed(this,300);
         }
     };
+    void stopCapture(){data.stopping=true;data.state("Encerrando…");floating=false;}
+    void missed(){data.missed(collector.now(),"Ação sem resposta");collector.request.compareAndSet(0,5);}
     void togglePause(){data.paused=!data.paused;}
     void mark(String label){data.mark(collector.now(),label);}
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -98,10 +109,11 @@ public final class EngineeringService extends Service {
         rows=new TextView(this);rows.setTextSize(13);rows.setTextColor(Color.WHITE);
         rows.setVisibility(collapsed?View.GONE:View.VISIBLE);box.addView(rows,-1,dp(132));
         LinearLayout buttons=new LinearLayout(this);box.addView(buttons,-1,-2);
-        action(buttons,"Marcar",()->{mark("Janela · "+data.profile);Toast.makeText(this,"Evento marcado",0).show();});
+        action(buttons,"Marcar",()->{mark("Janela");Toast.makeText(this,"Evento marcado",0).show();});
         Button pause=action(buttons,data.paused?"Retomar":"Pausar",this::togglePause);
         pause.setOnClickListener(v->{togglePause();pause.setText(data.paused?"Retomar":"Pausar");});
         action(buttons,collapsed?"Expandir":"Reduzir",()->{collapsed=!collapsed;hide();});
+        action(buttons,"Não detectou",this::missed);
         action(buttons,"Fechar",()->{floating=false;hide();});
         try{windows.addView(box,p);}catch(RuntimeException denied){floating=false;hide();Toast.makeText(this,"Janela indisponível",1).show();}
     }
@@ -111,7 +123,7 @@ public final class EngineeringService extends Service {
     }
     @Override public void onDestroy(){
         if(live==this){
-            if(!data.status.contains("interrompida")) data.state("Encerrado");
+            if(!data.ended && !data.status.contains("interrompida"))data.state("Serviço interrompido");
             data.ended=true;live=null;
         }
         main.removeCallbacksAndMessages(null);hide();super.onDestroy();
