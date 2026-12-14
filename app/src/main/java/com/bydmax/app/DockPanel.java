@@ -19,6 +19,7 @@ final class DockPanel {
         this.type = type;
     }
 
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
     static void feedback(View view,ThemeManager.Palette p) {
         if (view.isClickable()) {
             view.setForeground(new android.graphics.drawable.RippleDrawable(
@@ -40,6 +41,7 @@ final class DockPanel {
         }
     }
 
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
     void show(View anchor, View panel, int width, Runnable closed) {
         dismiss();
         panel.setOnTouchListener((v,event) -> {

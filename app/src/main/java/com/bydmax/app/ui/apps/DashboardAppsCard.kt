@@ -28,7 +28,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.zIndex
 import com.bydmax.app.R
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DashboardAppsCard(
     uiState: DashboardAppsUiState,
@@ -39,8 +38,8 @@ fun DashboardAppsCard(
     onEdit: () -> Unit = {},
     showTip: Boolean = true,
     dismissTip: () -> Unit = {},
-    move: (String,String) -> Unit = { _,_ -> },
-    retry: () -> Unit = {}
+    move: (String, String) -> Unit = { _, _ -> },
+    retry: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colors
     val textStyle = TextStyle(shadow = Shadow(colors.surface,Offset(0f,1f),8f))
@@ -49,9 +48,14 @@ fun DashboardAppsCard(
     var shift by remember(uiState.items,editing) { mutableStateOf(Offset.Zero) }
     Column(modifier.fillMaxWidth().testTag("page_apps_compose")) {
         Box(Modifier.fillMaxWidth().height(52.dp)) {
-            Text(uiState.title, color=colors.onSurface, fontSize=26.sp,style=textStyle,
-                modifier=Modifier.align(Alignment.CenterStart).padding(start=12.dp))
-            EditIcon(editing,true,Modifier.align(Alignment.CenterEnd),done)
+            Text(
+                uiState.title,
+                color = colors.onSurface,
+                fontSize = 26.sp,
+                style = textStyle,
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp),
+            )
+            EditIcon(editing, done = true, Modifier.align(Alignment.CenterEnd), done)
         }
         val status = uiState.error || uiState.loading || uiState.items.isEmpty()
         if (!editing && (status || showTip)) {
@@ -75,7 +79,7 @@ fun DashboardAppsCard(
                     uiState.items.chunked(count).forEachIndexed { rowIndex, row ->
                         Row(Modifier.fillMaxWidth().zIndex(if (row.any { it.id == dragging }) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEachIndexed { col, item ->
-                                val index = rowIndex * count + col
+                                val index = (rowIndex * count) + col
                                 val interaction = remember(item.id) { MutableInteractionSource() }
                                 val pressed by interaction.collectIsPressedAsState()
                                 val scale by animateFloatAsState(if (pressed) .92f else 1f,tween(100))
@@ -89,8 +93,10 @@ fun DashboardAppsCard(
                                                 ?.let { move(item.id,it.key) }
                                             dragging = null
                                         },
-                                        onDrag = { change,delta -> change.consume(); shift += delta }
-                                    )
+                                    ) { change, delta ->
+                                        change.consume()
+                                        shift += delta
+                                    }
                                 }
                                 Column(Modifier.weight(1f).testTag(item.id)
                                     .onGloballyPositioned { bounds[item.id] = it.boundsInRoot() }
@@ -114,11 +120,14 @@ fun DashboardAppsCard(
                                         if (item.icon != null) {
                                             Image(item.icon.asImageBitmap(),null,Modifier.size(76.dp).clip(RoundedCornerShape(18.dp)))
                                         } else {
-                                            Image(androidx.compose.ui.res.painterResource(com.bydmax.app.R.drawable.rail_apps),
-                                                null,Modifier.size(76.dp).clip(RoundedCornerShape(18.dp)),
-                                                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(colors.primary))
+                                            Image(
+                                                painterResource(R.drawable.rail_apps),
+                                                null,
+                                                Modifier.size(76.dp).clip(RoundedCornerShape(18.dp)),
+                                                colorFilter = ColorFilter.tint(colors.primary),
+                                            )
                                         }
-                                        EditIcon(editing,false,Modifier.align(Alignment.TopEnd).offset(7.dp,(-7).dp)) {}
+                                        EditIcon(editing, done = false, Modifier.align(Alignment.TopEnd).offset(7.dp, (-7).dp)) {}
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     Text((if (item.pinned) "★ " else "") + item.label,

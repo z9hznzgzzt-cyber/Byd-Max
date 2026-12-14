@@ -22,7 +22,7 @@ public class DockLayoutTest {
 
     private int tint(View root,int id) {
         android.widget.ImageView icon = root.findViewById(id);
-        return icon.getImageTintList().getDefaultColor();
+        return java.util.Objects.requireNonNull(icon.getImageTintList()).getDefaultColor();
     }
 
     private void check(int width, int orientation) {
@@ -126,13 +126,19 @@ public class DockLayoutTest {
                     } else if ("removeViewImmediate".equals(method.getName())) {
                         assertSame(shown[0],args[0]);
                         shown[0] = null;
+                    } else if ("equals".equals(method.getName())) {
+                        return proxy == args[0];
+                    } else if ("hashCode".equals(method.getName())) {
+                        return System.identityHashCode(proxy);
+                    } else if ("toString".equals(method.getName())) {
+                        return "MockWindowManager";
                     }
                     return null;
                 });
         DockPanel panels = new DockPanel(bar,windows,android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
         ThemeManager.Palette palette = new ThemeManager(app).resolve(0);
         climate.attach(bar,panels,palette);
-        DockMedia media = new DockMedia(bar,panels,palette);
+        new DockMedia(bar,panels,palette);
         DockPanel.feedback(bar,palette);
         bar.findViewById(R.id.global_player).performClick();
         assertNotNull(shown[0]);

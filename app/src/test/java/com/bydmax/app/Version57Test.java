@@ -80,8 +80,8 @@ public class Version57Test {
         assertNull(travel.sample(fix(8000,.00015,3),1,0,0));
         assertNotNull(travel.sample(fix(9000,.0004,15),1,0,0));
         travel.lost(true);
-        assertEquals(1,(int)travel.sample(fix(45000,.001,1),1,0,0).getAsInteger("segment"));
-        assertEquals(2,(int)travel.sample(fix(46000,.002,1),1,0,1).getAsInteger("segment"));
+        assertEquals(1,(int)java.util.Objects.requireNonNull(travel.sample(fix(45000,.001,1),1,0,0)).getAsInteger("segment"));
+        assertEquals(2,(int)java.util.Objects.requireNonNull(travel.sample(fix(46000,.002,1),1,0,1)).getAsInteger("segment"));
         Travel.consent(app,true);
         long token=Travel.epoch.get();
         Travel.consent(app,false);
@@ -139,7 +139,7 @@ public class Version57Test {
                 +"('charge',1,1,20,0,90),('charge',2,2,5,40,80),('charge',3,3,15,100,90)");
         assertEquals("20,00 kWh/100 km",Energy.consumption(db,units,false,0,4));
         assertEquals("—",Energy.consumption(db,units,false,1,2));
-        assertTrue(Energy.metrics(db,units,3,3,4).spend.equals("—"));
+        assertEquals("—",Energy.metrics(db,units,3,3,4).spend);
     }
 
     @Test public void unitsAndVisibility() {

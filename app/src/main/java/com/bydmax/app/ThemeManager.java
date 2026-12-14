@@ -74,6 +74,7 @@ public final class ThemeManager {
         release(old);
     }
 
+    @android.annotation.SuppressLint("LogNotTimber")
     void reset() {
         forgetSource();
         prefs.edit().clear().putBoolean("fullscreen",fullscreen()).putBoolean("taskbar",taskbar())
@@ -140,7 +141,7 @@ public final class ThemeManager {
             if (result == null) throw new IOException("Imagem inválida");
             return result;
         } finally {
-            raw.delete();
+            discardTemporary(raw);
         }
     }
 
@@ -175,6 +176,15 @@ public final class ThemeManager {
         return result;
     }
 
+    @android.annotation.SuppressLint("LogNotTimber")
+    static void discardTemporary(File file) {
+        try {
+            Files.deleteIfExists(file.toPath());
+        } catch (IOException | SecurityException denied) {
+            android.util.Log.w("BYDMax", "Não foi possível excluir o arquivo temporário de fundo");
+        }
+    }
+
     File encode(Bitmap bitmap) throws IOException {
         File staging = File.createTempFile("wallpaper", ".tmp", app.getFilesDir());
         try {
@@ -184,7 +194,7 @@ public final class ThemeManager {
             }
             return staging;
         } catch (IOException | RuntimeException failure) {
-            staging.delete();
+            discardTemporary(staging);
             throw failure;
         }
     }

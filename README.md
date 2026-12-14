@@ -8,6 +8,12 @@ Tela cheia e Barra de Tarefas começam habilitadas. A barra só inicia com acess
 
 Em **Configurações → Aplicativos → Tela inicial (Launcher)**, habilite o BYD Max como opção e toque em **Escolher tela inicial do sistema**. A central decide quais opções aceita. O aplicativo instalado continua disponível no menu de apps. Quando aberto como HOME, Voltar mantém o painel disponível. Para desfazer, use **Restaurar launcher original** e selecione a tela original nos ajustes do Android. Uma atualização não ativa o modo HOME por conta própria.
 
+## Dados locais e manutenção
+
+O manifesto desativa o backup do app. No Android 12 ou superior, as regras de extração também excluem banco, preferências e arquivos do backup em nuvem e da transferência entre dispositivos. Não conte com a restauração automática do histórico após uma reinstalação. Para preservar os dados, atualize o APK com a mesma assinatura.
+
+O relógio acompanha o fuso configurado no sistema. Para gravar viagens, permita localização precisa. Sem essa autorização o serviço de gravação é encerrado antes de abrir o histórico.
+
 ## Primeira viagem
 
 Em **Configurações → Veículo → Viagens e Consumo**, escolha o modo manual ou automático. No manual, permita GPS e toque em Gravar viagem. O automático precisa que o app seja aberto com localização autorizada. O serviço aguarda movimento por 10 s a partir de 5 km/h ou deslocamento confirmado de pelo menos 30 m. Encerra após 3, 5 ou 10 minutos de parada observada, ou ao encerrar a central. A opção de desligamento depende do ciclo de vida do Android. Se o processo for interrompido, o app recupera o último checkpoint válido na próxima abertura.
@@ -82,7 +88,7 @@ A detecção de câmera e AVM é experimental. Usa somente pacote e classe dos e
 Abra o projeto no Android Studio com SDK 35 e execute na raiz do repositório:
 
 ```powershell
-.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
+.\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
 O APK de teste fica em `app/build/outputs/apk/debug/app-debug.apk`. Confira a assinatura antes de atualizar uma instalação existente. Use o emulador para a interface e testes simulados. Valide a compatibilidade física no carro estacionado.

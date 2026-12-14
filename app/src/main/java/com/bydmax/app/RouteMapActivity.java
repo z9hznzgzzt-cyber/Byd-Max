@@ -32,7 +32,7 @@ public final class RouteMapActivity extends Activity {
             LinearLayout root=new LinearLayout(this);
             root.setOrientation(LinearLayout.VERTICAL);
             Button back=new Button(this);
-            back.setText("← Traçado local");
+            back.setText(R.string.route_back_local);
             back.setOnClickListener(v->finish());
             root.addView(back);
             map=new MapView(this,MapLibreMapOptions.createFromAttributes(this).textureMode(true));
@@ -76,6 +76,7 @@ public final class RouteMapActivity extends Activity {
                         bounds.include(last);
                     }
                     draw(m,line);
+                    if(first==null) { fallback(); return; }
                     m.addMarker(new MarkerOptions().position(first).title("Início"));
                     m.addMarker(new MarkerOptions().position(last).title("Fim"));
                     m.moveCamera(points.size()==1 ? CameraUpdateFactory.newLatLngZoom(first,15) :

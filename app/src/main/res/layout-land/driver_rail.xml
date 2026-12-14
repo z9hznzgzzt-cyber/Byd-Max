@@ -11,41 +11,41 @@
             <ImageView android:id="@+id/rail_sky" android:layout_width="22dp" android:layout_height="22dp"
                 android:src="@drawable/rail_neutral" android:importantForAccessibility="no"/>
             <TextView android:id="@+id/rail_temp" android:layout_width="40dp" android:layout_height="26dp"
-                android:gravity="center" android:text="--°" android:singleLine="true" android:autoSizeTextType="uniform"
+                android:gravity="center" android:text="@string/rail_temp_placeholder" android:singleLine="true" android:autoSizeTextType="uniform"
                 android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="17sp"/>
         </LinearLayout>
         <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1"/>
         <ImageButton android:layout_gravity="center_horizontal" android:padding="12dp" android:scaleType="centerInside"
             android:id="@+id/tab_panel" android:layout_width="48dp" android:layout_height="48dp"
             android:src="@drawable/rail_panel"
-            android:contentDescription="Painel"/>
+            android:contentDescription="@string/dock_panel"/>
         <ImageButton android:layout_gravity="center_horizontal" android:padding="12dp" android:scaleType="centerInside"
             android:id="@+id/tab_trips" android:layout_width="48dp" android:layout_height="48dp"
             android:src="@drawable/rail_trips"
-            android:contentDescription="Viagens"/>
+            android:contentDescription="@string/dock_trips"/>
         <ImageButton android:layout_gravity="center_horizontal" android:padding="12dp" android:scaleType="centerInside"
             android:id="@+id/tab_apps" android:layout_width="48dp" android:layout_height="48dp"
             android:src="@drawable/rail_apps"
-            android:contentDescription="Apps"/>
+            android:contentDescription="@string/dock_apps"/>
         <ImageButton android:layout_gravity="center_horizontal" android:padding="12dp" android:scaleType="centerInside"
             android:id="@+id/tab_settings" android:layout_width="48dp" android:layout_height="48dp"
             android:src="@drawable/rail_settings"
-            android:contentDescription="Configurações"/>
+            android:contentDescription="@string/settings_title"/>
         <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1"/>
         <FrameLayout android:id="@+id/future_vehicle_shortcuts" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:visibility="gone"/>
         <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:orientation="vertical" android:gravity="center">
             <ImageView android:id="@+id/status_gps" android:layout_width="48dp" android:layout_height="48dp"
-                android:padding="14dp" android:src="@drawable/rail_gps"/>
+                android:padding="14dp" android:src="@drawable/rail_gps" android:contentDescription="@string/rail_status_gps"/>
             <ImageView android:id="@+id/status_wifi" android:layout_width="48dp" android:layout_height="48dp"
-                android:padding="14dp" android:src="@drawable/rail_wifi"/>
+                android:padding="14dp" android:src="@drawable/rail_wifi" android:contentDescription="@string/rail_status_wifi"/>
             <ImageView android:id="@+id/status_bluetooth" android:layout_width="48dp" android:layout_height="48dp"
-                android:padding="14dp" android:src="@drawable/rail_bluetooth"/>
+                android:padding="14dp" android:src="@drawable/rail_bluetooth" android:contentDescription="@string/rail_status_bluetooth"/>
             <ImageView android:id="@+id/status_airplane" android:layout_width="28dp" android:layout_height="28dp"
-                android:visibility="gone" android:padding="4dp" android:src="@drawable/rail_airplane"/>
+                android:visibility="gone" android:padding="4dp" android:src="@drawable/rail_airplane" android:contentDescription="@string/rail_status_airplane"/>
             <ImageView android:id="@+id/status_cell" android:layout_width="48dp" android:layout_height="48dp"
-                android:padding="14dp" android:src="@drawable/rail_cell"/>
+                android:padding="14dp" android:src="@drawable/rail_cell" android:contentDescription="@string/rail_status_cell"/>
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

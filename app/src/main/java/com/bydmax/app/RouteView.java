@@ -9,6 +9,7 @@ import android.view.View;
 import android.widget.*;
 import java.util.*;
 
+@android.annotation.SuppressLint("ViewConstructor")
 final class RouteView extends View {
     static class Point {
         final double lat,lng;
@@ -54,7 +55,7 @@ final class RouteView extends View {
         setContentDescription("Traçado local. Início em verde e fim em vermelho.");
     }
 
-    @Override protected void onDraw(Canvas canvas) {
+    @Override protected void onDraw(@androidx.annotation.NonNull Canvas canvas) {
         float scale=Math.min(getWidth(),getHeight())*.84f;
         if(scale<=0) return;
         canvas.translate(getWidth()/2f,getHeight()/2f);
@@ -99,7 +100,7 @@ final class RouteView extends View {
                     dialog.setView(body).setNeutralButton("Apagar trajeto",(d,w)->journal.erase(id));
                     if(online(owner)) {
                         Button map=new Button(owner);
-                        map.setText("Abrir mapa online");
+                        map.setText(R.string.route_open_online_map);
                         map.setOnClickListener(v->{
                             try {
                                 if(online(owner)) owner.startActivity(new Intent(owner,RouteMapActivity.class)

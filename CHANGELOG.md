@@ -7,6 +7,13 @@
 - Tela cheia e Barra de Tarefas ativas por padrão, respeitando preferências e autorizações. Unidades com seleção direta.
 - HOME opcional por alias inicialmente desativado. Escolha pelo sistema e restauração em Aplicativos. SQLite v3 preservado.
 
+### Manutenção da 0.5.8
+
+- Textos compartilhados em recursos Android, tema de janela centralizado e remoção dos layouts e desenhos antigos do dock.
+- Reuso de métodos de leitura BYD e referências de tela, com menos atualizações repetidas de telemetria, mídia e velocímetro.
+- O relógio acompanha mudanças de fuso. O diagnóstico no Android 8.0 compara o serviço de mídia exato. A gravação verifica localização precisa antes de iniciar.
+- Regras explícitas de exclusão de backup e transferência no Android 12 ou superior. Limpeza dos arquivos temporários do papel de parede.
+
 ## 0.5.7 • Viagens e Energy Center • código 18
 
 - SQLite v3 com migração incremental, pontos em segmentos, lançamentos e marcos. Gravação automática opcional, checkpoints de 15 s e retenção configurável.

@@ -21,10 +21,4 @@ final class VehicleSnapshot {
         this.energy = energy;
         this.generation = generation;
     }
-
-    boolean hasReadings() {
-        return (signals != null && signals.any()) || speed != null || battery != null || fuel != null || electricRange != null
-                || fuelRange != null || odometer != null || charging != null || gear != null
-                || ac != null || energy != null || generation != null;
-    }
 }

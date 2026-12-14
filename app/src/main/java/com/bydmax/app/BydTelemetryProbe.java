@@ -51,6 +51,7 @@ final class BydTelemetryProbe {
         return report.toString();
     }
 
+    @android.annotation.SuppressLint("PrivateApi")
     private static void appendCameraMetadata(StringBuilder report, ClassLoader loader) {
         report.append("\n\nMetadados de câmeras DiLink");
         try {

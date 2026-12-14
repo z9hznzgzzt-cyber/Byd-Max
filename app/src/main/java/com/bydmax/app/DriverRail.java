@@ -21,13 +21,29 @@ import java.util.Date;
 import java.util.Locale;
 
 final class DriverRail {
+    private static final ThreadLocal<SimpleDateFormat> FORMAT_12 =
+            ThreadLocal.withInitial(() -> new SimpleDateFormat("h:mm a", Locale.US));
+    private static final ThreadLocal<SimpleDateFormat> FORMAT_24 =
+            ThreadLocal.withInitial(() -> new SimpleDateFormat("HH:mm", Locale.US));
+
     private final View root;
     private final ThemeManager theme;
     private final Weather weather;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Context app;
     private final LocationManager locations;
+    private final TextView railTime;
+    private final TextView railTemp;
+    private final ImageView railSky;
+    private final ImageView statusAirplane;
+    private final ImageView statusGps;
+    private final ImageView statusWifi;
+    private final ImageView statusBluetooth;
+    private final ImageView statusCell;
+    private final ImageButton[] navButtons;
     private ThemeManager.Palette palette;
+    private String lastClock;
+    private ThemeManager.Clock lastClockMode;
     boolean demo;
     private boolean active, online;
     private final Runnable pulse = new Runnable() {
@@ -35,7 +51,7 @@ final class DriverRail {
             if (!active) return;
             refreshStatus();
             if (online) onFix(Weather.latest(locations));
-            handler.postDelayed(this, Math.min(10000L, 60000L-System.currentTimeMillis()%60000L));
+            handler.postDelayed(this, Math.min(10000L, 60000L - System.currentTimeMillis() % 60000L));
         }
     };
 
@@ -43,42 +59,59 @@ final class DriverRail {
         this.root = root;
         this.theme = theme;
         app = root.getContext().getApplicationContext();
-        root.findViewById(R.id.status_gps).setOnClickListener(v->SystemSettingsNavigator.gps(app));
-        root.findViewById(R.id.status_cell).setOnClickListener(v->SystemSettingsNavigator.cell(app));
+        railTime = root.findViewById(R.id.rail_time);
+        railTemp = root.findViewById(R.id.rail_temp);
+        railSky = root.findViewById(R.id.rail_sky);
+        statusAirplane = root.findViewById(R.id.status_airplane);
+        statusGps = root.findViewById(R.id.status_gps);
+        statusWifi = root.findViewById(R.id.status_wifi);
+        statusBluetooth = root.findViewById(R.id.status_bluetooth);
+        statusCell = root.findViewById(R.id.status_cell);
+        navButtons = new ImageButton[]{
+                root.findViewById(R.id.tab_panel),
+                root.findViewById(R.id.tab_trips),
+                root.findViewById(R.id.tab_apps),
+                root.findViewById(R.id.tab_settings)
+        };
+        statusGps.setOnClickListener(v -> SystemSettingsNavigator.gps(app));
+        statusCell.setOnClickListener(v -> SystemSettingsNavigator.cell(app));
         locations = app.getSystemService(LocationManager.class);
         weather = new Weather(app);
         boolean vertical = root instanceof android.widget.ScrollView;
         View row = ((android.view.ViewGroup) root).getChildAt(0);
-        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
-            int length = vertical ? b-t : r-l;
-            int fixed = ThemeViews.dp(root, vertical ? 400 : 410);
-            int pad = Math.max(0, Math.min((length-fixed)/2, ThemeViews.dp(root, vertical ? 30 : 28)));
-            if (vertical) row.setPadding(0,pad,0,pad);
-            else row.setPadding(pad,0,pad,0);
+        int fixed = ThemeViews.dp(root, vertical ? 400 : 410);
+        int maxPad = ThemeViews.dp(root, vertical ? 30 : 28);
+        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int length = vertical ? b - t : r - l;
+            int pad = Math.max(0, Math.min((length - fixed) / 2, maxPad));
+            if (vertical) row.setPadding(0, pad, 0, pad);
+            else row.setPadding(pad, 0, pad, 0);
         });
     }
 
     static String clock(Date now, ThemeManager.Clock clock) {
-        return new SimpleDateFormat(clock == ThemeManager.Clock.H12 ? "h:mm a" : "HH:mm", Locale.US).format(now);
+        SimpleDateFormat fmt = clock == ThemeManager.Clock.H12 ? FORMAT_12.get() : FORMAT_24.get();
+        java.util.Objects.requireNonNull(fmt).setTimeZone(java.util.TimeZone.getDefault());
+        return fmt.format(now);
     }
 
     void apply(ThemeManager.Palette p) {
         palette = p;
         int fill = (p.surface & 0xffffff) | (theme.railAlpha() << 24);
-        root.setBackground(ThemeViews.shape(root,fill,(p.border & 0xffffff) | 0x66000000,32));
-        int[][] states = {{android.R.attr.state_selected},{}};
-        for (int id : new int[]{R.id.tab_panel,R.id.tab_trips,R.id.tab_apps,R.id.tab_settings}) {
-            ImageButton button = root.findViewById(id);
+        root.setBackground(ThemeViews.shape(root, fill, (p.border & 0xffffff) | 0x66000000, 32));
+        int[][] states = {{android.R.attr.state_selected}, {}};
+        ColorStateList tint = new ColorStateList(states, new int[]{p.ink, p.muted});
+        ColorStateList rippleColor = ColorStateList.valueOf(p.light ? 0x22000000 : 0x33ffffff);
+        for (ImageButton button : navButtons) {
             StateListDrawable faces = new StateListDrawable();
-            faces.addState(states[0],ThemeViews.shape(button,p.accent,0,16));
-            faces.addState(states[1],ThemeViews.shape(button,0,0,16));
-            button.setBackground(new android.graphics.drawable.RippleDrawable(
-                    ColorStateList.valueOf(p.light ? 0x22000000 : 0x33ffffff),faces,null));
-            button.setImageTintList(new ColorStateList(states,new int[]{p.ink,p.muted}));
+            faces.addState(states[0], ThemeViews.shape(button, p.accent, 0, 16));
+            faces.addState(states[1], ThemeViews.shape(button, 0, 0, 16));
+            button.setBackground(new android.graphics.drawable.RippleDrawable(rippleColor, faces, null));
+            button.setImageTintList(tint);
         }
-        ((TextView)root.findViewById(R.id.rail_time)).setTextColor(p.text);
-        ((TextView)root.findViewById(R.id.rail_temp)).setTextColor(p.text);
-        ((ImageView)root.findViewById(R.id.rail_sky)).setColorFilter(p.accent);
+        railTime.setTextColor(p.text);
+        railTemp.setTextColor(p.text);
+        railSky.setColorFilter(p.accent);
         display();
     }
 
@@ -100,27 +133,35 @@ final class DriverRail {
     }
 
     static CharSequence clockLabel(Date now, ThemeManager.Clock mode) {
-        String time = clock(now,mode);
+        String time = clock(now, mode);
         if (mode == ThemeManager.Clock.H24) return time;
         android.text.SpannableString label = new android.text.SpannableString(time);
-        label.setSpan(new android.text.style.RelativeSizeSpan(.68f), time.length()-2, time.length(),
+        label.setSpan(new android.text.style.RelativeSizeSpan(.68f), time.length() - 2, time.length(),
                 android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return label;
     }
 
     private void display() {
-        ((TextView)root.findViewById(R.id.rail_time)).setText(clockLabel(new Date(),theme.clock()));
-        ((TextView)root.findViewById(R.id.rail_temp)).setText(weather.degrees());
-        ((ImageView)root.findViewById(R.id.rail_sky)).setImageResource(weather.icon());
+        ThemeManager.Clock mode = theme.clock();
+        Date now = new Date();
+        String formatted = clock(now, mode);
+        if (!formatted.equals(lastClock) || mode != lastClockMode) {
+            lastClock = formatted;
+            lastClockMode = mode;
+            railTime.setText(clockLabel(now, mode));
+        }
+        String degrees = weather.degrees();
+        if (!degrees.contentEquals(railTemp.getText())) railTemp.setText(degrees);
+        railSky.setImageResource(weather.icon());
     }
 
-    private void status(int id, String name, Boolean on) {
-        ImageView icon = root.findViewById(id);
-        int mode=Travel.prefs(app).getInt("indicators",0);
-        boolean show=mode!=2 && (Boolean.TRUE.equals(on) || mode==1 && id!=R.id.status_airplane);
-        icon.setVisibility(show ? View.VISIBLE : View.GONE);
-        if (palette != null) icon.setColorFilter(Boolean.TRUE.equals(on)?palette.accent:palette.muted);
-        icon.setAlpha(Boolean.TRUE.equals(on) ? 1f : .68f);
+    private void status(ImageView icon, String name, Boolean on, int mode) {
+        boolean activeFlag = Boolean.TRUE.equals(on);
+        boolean show = mode != 2 && (activeFlag || mode == 1 && icon != statusAirplane);
+        int nextVis = show ? View.VISIBLE : View.GONE;
+        if (icon.getVisibility() != nextVis) icon.setVisibility(nextVis);
+        if (palette != null) icon.setColorFilter(activeFlag ? palette.accent : palette.muted);
+        icon.setAlpha(activeFlag ? 1f : .68f);
         icon.setContentDescription(name + (on == null ? " indisponível" : on ? " ativo" : " inativo"));
     }
 
@@ -153,21 +194,22 @@ final class DriverRail {
             if (adapter != null && (android.os.Build.VERSION.SDK_INT < 31 ||
                     app.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)
                             == android.content.pm.PackageManager.PERMISSION_GRANTED)) bluetooth = adapter.isEnabled();
-        } catch (RuntimeException restricted) { bluetooth = null; }
+        } catch (RuntimeException restricted) { /* Bluetooth indisponível ou restrito. */ }
         boolean flight = false;
         try {
             flight = android.provider.Settings.Global.getInt(app.getContentResolver(),
                     android.provider.Settings.Global.AIRPLANE_MODE_ON, 0) == 1;
         } catch (RuntimeException restricted) { /* Sem acesso ao estado do sistema. */ }
-        showConnections(gps,wifi,bluetooth,cell,flight);
+        showConnections(gps, wifi, bluetooth, cell, flight);
     }
 
     void showConnections(Boolean gps, Boolean wifi, Boolean bluetooth, Boolean cell, boolean flight) {
-        status(R.id.status_airplane,"Modo avião",flight);
-        status(R.id.status_gps,"GPS",gps);
-        status(R.id.status_wifi,"Wi-Fi",wifi);
-        status(R.id.status_bluetooth,"Bluetooth",demo && !flight ? Boolean.TRUE : bluetooth);
-        status(R.id.status_cell,"Sinal celular",cell);
-        if(flight) root.findViewById(R.id.status_cell).setVisibility(View.GONE);
+        int mode = Travel.prefs(app).getInt("indicators", 0);
+        status(statusAirplane, "Modo avião", flight, mode);
+        status(statusGps, "GPS", gps, mode);
+        status(statusWifi, "Wi-Fi", wifi, mode);
+        status(statusBluetooth, "Bluetooth", demo && !flight ? Boolean.TRUE : bluetooth, mode);
+        status(statusCell, "Sinal celular", cell, mode);
+        if (flight) statusCell.setVisibility(View.GONE);
     }
 }

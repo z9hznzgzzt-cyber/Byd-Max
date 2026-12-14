@@ -29,7 +29,7 @@ import com.bydmax.app.ui.theme.DashboardTypography
 @Composable
 fun DashCard(
     modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier = modifier
@@ -39,23 +39,23 @@ fun DashCard(
             .border(
                 width = 1.dp,
                 color = MaterialTheme.colors.onSurface.copy(alpha = .20f),
-                shape = DashboardShapes.CardShape
+                shape = DashboardShapes.CardShape,
             )
             .padding(horizontal = 18.dp, vertical = 16.dp),
-        content = content
+        content = content,
     )
 }
 
 @Composable
 fun DashTitle(
     text: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Text(
         text = text,
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colors.onSurface,
-        style = DashboardTypography.CardTitle
+        style = DashboardTypography.CardTitle,
     )
 }
 
@@ -67,7 +67,7 @@ fun DashButton(
     minHeight: Dp = 48.dp,
     contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
     contentAlignment: Alignment = Alignment.Center,
-    textAlign: TextAlign = TextAlign.Center
+    textAlign: TextAlign = TextAlign.Center,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     Box(
@@ -79,16 +79,16 @@ fun DashButton(
                 interactionSource = interactionSource,
                 indication = ripple(color = MaterialTheme.colors.primary),
                 role = Role.Button,
-                onClick = onClick
+                onClick = onClick,
             )
             .padding(contentPadding),
-        contentAlignment = contentAlignment
+        contentAlignment = contentAlignment,
     ) {
         Text(
             text = text,
             color = MaterialTheme.colors.onSurface,
             style = DashboardTypography.ButtonLabel,
-            textAlign = textAlign
+            textAlign = textAlign,
         )
     }
 }

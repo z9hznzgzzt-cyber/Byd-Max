@@ -49,7 +49,7 @@ final class Personalization {
             note("Tela inicial (Launcher)");
             Switch home=new Switch(owner);
             home.setMinHeight(dp(52));
-            home.setText("Disponibilizar BYD Max como tela inicial");
+            home.setText(R.string.settings_enable_home);
             home.setChecked(HomeMode.enabled(owner));
             home.setOnClickListener(v->home.setChecked(HomeMode.set(owner,home.isChecked())));
             labels.add(home);
@@ -137,7 +137,8 @@ final class Personalization {
     void signalLabels() {
         Signals current=activity.signals();
         for(int i=0;i<signals.length;i++) if(signals[i]!=null)
-            signals[i].setText(Signals.LABELS[i]+" · "+current.status(i,activity.simulating()));
+            signals[i].setText(activity.getString(R.string.settings_signal_label,
+                    Signals.LABELS[i], current.status(i, activity.simulating())));
     }
 
     private android.content.SharedPreferences prefs() { return Travel.prefs(activity); }

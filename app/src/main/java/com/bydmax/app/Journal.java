@@ -113,7 +113,7 @@ final class Journal {
         b.setTextSize(14);
         b.setMinWidth(0);
         b.setOnClickListener(v->action.run());
-        ThemeViews.button(b,colors,false);
+        ThemeViews.button(b, colors);
         boolean row=parent.getOrientation()==LinearLayout.HORIZONTAL;
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(row?0:-1,-2,row?1:0);
         lp.setMargins(3,5,3,5);
@@ -127,13 +127,13 @@ final class Journal {
         return line;
     }
 
-    private void text(String value,int size) {
-        TextView label=new TextView(host);
-        label.setText(value);
-        label.setTextSize(size);
+    private void emptyNote() {
+        TextView label = new TextView(host);
+        label.setText(R.string.energy_empty_period);
+        label.setTextSize(14);
         label.setTextColor(colors.text);
-        label.setLineSpacing(4,1.15f);
-        label.setPadding(8,16,8,12);
+        label.setLineSpacing(4, 1.15f);
+        label.setPadding(8, 16, 8, 12);
         center.addView(label);
     }
 
@@ -228,7 +228,7 @@ final class Journal {
             b.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             b.getLayoutParams().height=dp(48);
         }
-        if(logs && entries.isEmpty()) text("Sem registros neste período",14);
+        if (logs && entries.isEmpty()) emptyNote();
         for(ContentValues item:entries) {
             boolean fuel="fuel".equals(item.getAsString("kind"));
             button(center,dates.format(new Date(item.getAsLong("recorded_at")))+" · "+item.getAsDouble("amount")
@@ -301,7 +301,7 @@ final class Journal {
         EditText odo=field(form,"Odômetro ("+units.length()+")",values.getAsString("odometer_km")==null ? "" :
                 UnitManager.decimal(units.distance(values.getAsDouble("odometer_km"))));
         CheckBox full=new CheckBox(host);
-        full.setText("Tanque cheio");
+        full.setText(R.string.energy_full_tank);
         full.setChecked(!fresh && values.getAsInteger("full_tank")==1);
         if(fuel) form.addView(full);
         EditText initial=field(form,"Carga inicial (%)",values.getAsString("start_soc"));
@@ -317,7 +317,9 @@ final class Journal {
         dialog.getButton(-1).setOnClickListener(v->{
             try {
                 String stamp=when.getText().toString();
-                long time=date.parse(stamp).getTime();
+                Date parsed=date.parse(stamp);
+                if(parsed==null) throw new IllegalArgumentException();
+                long time=parsed.getTime();
                 if(!date.format(new Date(time)).equals(stamp) || time>System.currentTimeMillis()) throw new IllegalArgumentException();
                 BigDecimal qty=number(amount), rate=number(unit), cost=number(total), distance=number(odo);
                 if(qty==null || qty.signum()<=0) throw new IllegalArgumentException();

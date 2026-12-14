@@ -131,7 +131,7 @@ final class DockClimate {
             if(!ventilation) {
                 Button b=(Button)option;
                 android.graphics.drawable.Drawable symbol=bar.getContext().getDrawable(i==0?R.drawable.dock_defrost:R.drawable.dock_rear);
-                symbol.mutate().setTint(b.isSelected()?colors.ink:colors.text);
+                if (symbol != null) symbol.mutate().setTint(b.isSelected()?colors.ink:colors.text);
                 b.setPadding(pad,0,pad,0);
                 b.setCompoundDrawablesRelativeWithIntrinsicBounds(symbol,null,null,null);
             }

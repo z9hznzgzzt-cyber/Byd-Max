@@ -13,7 +13,7 @@ object DashboardTypography {
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         color = DashboardColors.Muted,
-        platformStyle = PlatformTextStyle(includeFontPadding = true)
+        platformStyle = PlatformTextStyle(includeFontPadding = true),
     )
 
     val CardTitle = TextStyle(
@@ -21,7 +21,7 @@ object DashboardTypography {
         fontWeight = FontWeight.Medium,
         fontSize = 24.sp,
         color = DashboardColors.Text,
-        platformStyle = PlatformTextStyle(includeFontPadding = true)
+        platformStyle = PlatformTextStyle(includeFontPadding = true),
     )
 
     val ButtonLabel = TextStyle(
@@ -29,7 +29,7 @@ object DashboardTypography {
         fontWeight = FontWeight.Medium,
         fontSize = 15.sp,
         color = DashboardColors.Text,
-        platformStyle = PlatformTextStyle(includeFontPadding = true)
+        platformStyle = PlatformTextStyle(includeFontPadding = true),
     )
 }
 
@@ -37,7 +37,7 @@ val DashboardMaterialTypography = Typography(
     defaultFontFamily = FontFamily.SansSerif,
     h5 = DashboardTypography.CardTitle,
     body2 = DashboardTypography.Body,
-    button = DashboardTypography.ButtonLabel
+    button = DashboardTypography.ButtonLabel,
     /* Example override for additional styles if defined in dashboard_styles.xml:
     h6 = TextStyle(
         fontFamily = FontFamily.SansSerif,

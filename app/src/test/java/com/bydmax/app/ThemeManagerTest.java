@@ -86,7 +86,7 @@ public class ThemeManagerTest {
         byte[] jpeg = java.nio.file.Files.readAllBytes(theme.wallpaperFile().toPath());
         assertEquals(0xff, jpeg[0] & 255);
         assertEquals(0xd8, jpeg[1] & 255);
-        assertEquals(1280, ThemeManager.decode(theme.wallpaperFile()).getHeight());
+        assertEquals(1280, java.util.Objects.requireNonNull(ThemeManager.decode(theme.wallpaperFile())).getHeight());
         assertEquals(1, opens.get());
         android.graphics.drawable.Drawable drawable = theme.backdrop(theme.resolve(NIGHT), scaled);
         android.graphics.Bitmap target = android.graphics.Bitmap.createBitmap(32,32,
@@ -168,8 +168,8 @@ public class ThemeManagerTest {
                     Palette p = theme.resolve(0);
                     View menu = a.findViewById(R.id.personalize);
                     assertEquals(p.ink,((android.widget.TextView)menu.findViewById(R.id.category_title)).getCurrentTextColor());
-                    assertEquals(p.accent,((android.graphics.drawable.GradientDrawable)
-                            menu.getBackground()).getColor().getDefaultColor());
+                    assertEquals(p.accent,java.util.Objects.requireNonNull(((android.graphics.drawable.GradientDrawable)
+                            menu.getBackground()).getColor()).getDefaultColor());
                     assertEquals(8,Accent.values().length);
                     for (Accent color : Accent.values()) {
                         android.widget.Button choice = right.findViewWithTag(color);
@@ -187,7 +187,7 @@ public class ThemeManagerTest {
                         assertEquals(chosen ? p.ink : p.text,b.getCurrentTextColor());
                         android.graphics.drawable.GradientDrawable bg =
                                 (android.graphics.drawable.GradientDrawable)b.getBackground();
-                        assertEquals(chosen ? p.accent : p.button,bg.getColor().getDefaultColor());
+                        assertEquals(chosen ? p.accent : p.button,java.util.Objects.requireNonNull(bg.getColor()).getDefaultColor());
                     }
                     a.findViewById(R.id.personalize).performClick();
                 }
@@ -234,7 +234,7 @@ public class ThemeManagerTest {
             scenario.onActivity(a -> {
                 a.findViewById(R.id.tab_settings).performClick();
                 a.findViewById(R.id.personalize).performClick();
-                ViewGroup decor = (ViewGroup)a.findViewById(R.id.settings_detail);
+                ViewGroup decor = a.findViewById(R.id.settings_detail);
                 decor.findViewWithTag(Mode.OLED).performClick();
                 a.findViewById(R.id.gauge_settings).performClick();
                 decor.findViewWithTag(Gauge.ANALOG).performClick();

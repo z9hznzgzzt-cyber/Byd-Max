@@ -1,12 +1,13 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:id="@+id/page_trips">
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-        style="@style/DashTitle" android:textSize="28sp" android:text="Viagens" android:layout_marginBottom="14dp"/>
+        style="@style/DashTitle" android:textSize="28sp" android:text="@string/dock_trips" android:layout_marginBottom="14dp"/>
     <LinearLayout android:id="@+id/trip_columns" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-        android:orientation="horizontal">
+        android:orientation="horizontal" android:baselineAligned="false">
         <ScrollView android:id="@+id/energy_pane" android:layout_width="0dp" android:layout_height="match_parent"
-            android:layout_weight="55" android:fillViewport="true">
+            android:layout_weight="55" android:fillViewport="true" tools:ignore="InconsistentLayout">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:id="@+id/energy_center" style="@style/DashCard" android:orientation="vertical" android:padding="12dp"/>
         </ScrollView>
@@ -14,13 +15,13 @@
             android:layout_weight="45" android:layout_marginStart="12dp"
             style="@style/DashCard" android:orientation="vertical" android:padding="12dp">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-                <TextView android:id="@+id/recent_title" style="@style/DashTitle" android:text="Viagens recentes"
+                <TextView android:id="@+id/recent_title" style="@style/DashTitle" android:text="@string/trips_recent_title"
                     android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
                     android:drawableStart="@drawable/trip_recent" android:drawablePadding="6dp" android:gravity="center_vertical"
                     android:singleLine="true" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="19sp"/>
                 <Button android:id="@+id/record_trip" android:layout_width="wrap_content" android:layout_height="48dp"
                     android:layout_marginStart="4dp" android:paddingHorizontal="9dp" android:textSize="13sp"
-                    android:textAllCaps="false" android:text="● Gravar viagem"/>
+                    android:textAllCaps="false" android:text="@string/trips_record"/>
             </LinearLayout>
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                 style="@style/DashText" android:id="@+id/trip_status" android:layout_marginTop="8dp"/>

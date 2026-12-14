@@ -6,11 +6,10 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
-import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.provider.Settings;
-import android.widget.Toast;
+import android.view.Window;
 import java.util.ArrayList;
 
 final class QuickSettings {
@@ -52,14 +51,18 @@ final class QuickSettings {
         String status = "Indisponível ou acesso restrito";
         boolean disabled = false;
         try {
+            boolean canRead = Build.VERSION.SDK_INT < 31 || owner.checkSelfPermission(
+                    Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
             BluetoothManager manager = owner.getSystemService(BluetoothManager.class);
             BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
-            if (adapter != null) {
+            if (!canRead) {
+                status = "Acesso restrito";
+            } else if (adapter != null) {
                 disabled = !adapter.isEnabled();
                 status = disabled ? "Desligado" : "Ligado";
                 if (!disabled) {
-                    boolean audio = adapter.getProfileConnectionState(BluetoothProfile.A2DP) == BluetoothProfile.STATE_CONNECTED;
-                    boolean phone = adapter.getProfileConnectionState(BluetoothProfile.HEADSET) == BluetoothProfile.STATE_CONNECTED;
+                    boolean audio = adapter.getProfileConnectionState(BluetoothProfile.A2DP) == BluetoothAdapter.STATE_CONNECTED;
+                    boolean phone = adapter.getProfileConnectionState(BluetoothProfile.HEADSET) == BluetoothAdapter.STATE_CONNECTED;
                     if (audio || phone) status += audio ? " · áudio conectado" : " · viva-voz conectado";
                     for (BluetoothDevice d : adapter.getBondedDevices()) {
                         String name = d.getName();
@@ -81,7 +84,10 @@ final class QuickSettings {
         });
         AlertDialog dialog = popup.show();
         ThemeManager.Palette p = theme.resolve(owner.getResources().getConfiguration().uiMode);
-        dialog.getWindow().setBackgroundDrawable(ThemeViews.shape(dialog.getListView(),p.surface,p.border,20));
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(ThemeViews.shape(dialog.getListView(),p.surface,p.border,20));
+        }
         for (int button : new int[]{-1,-2,-3}) dialog.getButton(button).setTextColor(p.accent);
     }
 }

@@ -6,7 +6,6 @@ import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.provider.Settings
 import android.content.*
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.GradientDrawable
@@ -15,12 +14,15 @@ import android.content.res.ColorStateList
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.*
 import android.widget.*
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.drawable.toDrawable
 import com.bydmax.app.R
 import com.bydmax.app.ThemeManager
 import com.bydmax.app.flags.DashboardFeatureFlags
@@ -43,8 +45,8 @@ internal class LauncherCatalog(private val context: Context) {
         val rows = ordered(entries)
         val source = rows.firstOrNull { it.id == from } ?: return false
         val target = rows.firstOrNull { it.id == to } ?: return false
-        if (from == to || source.pinned != target.pinned) return false
-        val group = rows.filter { it.pinned == source.pinned }.map { it.id }.toMutableList()
+        if ((from == to) || (source.pinned != target.pinned)) return false
+        val group = rows.asSequence().filter { it.pinned == source.pinned }.map { it.id }.toMutableList()
         val index = group.indexOf(to)
         group.remove(from)
         group.add(index,from)
@@ -75,22 +77,25 @@ internal class LauncherCatalog(private val context: Context) {
 
     fun restoreAll() { prefs.edit().remove("hidden").apply() }
 
+    private val collator: Collator = Collator.getInstance(Locale.forLanguageTag("pt-BR")).apply {
+        strength = Collator.PRIMARY
+    }
+
     fun ordered(entries: List<DashboardAppItem>, hiddenOnly: Boolean = false): List<DashboardAppItem> {
         val excluded = hidden()
-        val rank = order().withIndex().associate { it.value to it.index }
+        val rank = order().withIndex().associateBy({ it.value }, { it.index })
         val pins = favorites()
-        val collator = Collator.getInstance(Locale.forLanguageTag("pt-BR")).apply {
-            strength = Collator.PRIMARY
-        }
         return entries.asSequence()
             .filter { it.id.substringBefore('/') != context.packageName }
             .filter { (it.id in excluded) == hiddenOnly }
             .distinctBy { it.id }
             .map { it.copy(pinned = it.id in pins) }
-            .sortedWith(compareByDescending<DashboardAppItem> { it.pinned }
-                .thenBy { rank[it.id] ?: Int.MAX_VALUE }
-                .thenComparator { a,b -> collator.compare(a.label,b.label) }
-                .thenBy { it.id })
+            .sortedWith(
+                compareByDescending<DashboardAppItem> { it.pinned }
+                    .thenBy { rank[it.id] ?: Int.MAX_VALUE }
+                    .thenComparator { a, b -> collator.compare(a.label, b.label) }
+                    .thenBy { it.id },
+            )
             .toList()
     }
 
@@ -108,7 +113,7 @@ internal class LauncherCatalog(private val context: Context) {
                 .getOrNull().orEmpty().ifBlank { info.packageName }
             val icon = try {
                 val drawable = result.loadIcon(pm) ?: pm.defaultActivityIcon
-                Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888).also {
+                createBitmap(size, size).also {
                     val w = drawable.intrinsicWidth.coerceAtLeast(1)
                     val h = drawable.intrinsicHeight.coerceAtLeast(1)
                     val scale = size.toFloat() / maxOf(w,h)
@@ -183,7 +188,7 @@ class AppLauncher(private val activity: MainActivity, page: View) {
     private var all = emptyList<DashboardAppItem>()
     private var hiddenBody: LinearLayout? = null
     private var menu: AlertDialog? = null
-    var editing by mutableStateOf(false)
+    var editing by mutableStateOf(value = false)
         private set
 
     private val refresh = Runnable { reload() }
@@ -236,7 +241,9 @@ class AppLauncher(private val activity: MainActivity, page: View) {
             val apps = try { catalog.scan() } catch (_: RuntimeException) { null }
             handler.post {
                 if (active && ticket == generation) {
-                    if (apps != null) all = apps
+                    if (apps != null) {
+                        all = apps
+                    }
                     state = DashboardAppsUiState(items = catalog.ordered(all), error = apps == null)
                     render()
                 }
@@ -273,9 +280,9 @@ class AppLauncher(private val activity: MainActivity, page: View) {
                 backgroundTintList = ColorStateList.valueOf(p.button)
                 minHeight = dp(56)
                 item?.icon?.let {
-                    val icon = android.graphics.drawable.BitmapDrawable(resources,it)
-                    icon.setBounds(0,0,dp(40),dp(40))
-                    setCompoundDrawables(icon,null,null,null)
+                    val icon = it.toDrawable(resources)
+                    icon.setBounds(0, 0, dp(40), dp(40))
+                    setCompoundDrawables(icon, null, null, null)
                 }
                 setOnClickListener {
                     if (!allowed()) return@setOnClickListener
@@ -427,7 +434,7 @@ class AppLauncher(private val activity: MainActivity, page: View) {
                     tag = item.id
                     gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                     setShadowLayer(dp(3).toFloat(),0f,1f,p.surface)
-                    text = (if (item.pinned) "★ " else "") + item.label
+                    text = if (item.pinned) context.getString(R.string.pinned_app_label, item.label) else item.label
                     contentDescription = (if (editing) "Opções de " else "") + item.label +
                         if (item.pinned) ", fixado" else ""
                     setTextColor(if (item.pinned) p.accent else p.text)
@@ -435,7 +442,7 @@ class AppLauncher(private val activity: MainActivity, page: View) {
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
                     setPadding(dp(6),dp(8),dp(6),dp(8))
-                    val icon = item.icon?.let { android.graphics.drawable.BitmapDrawable(resources,it) }
+                    val icon = item.icon?.toDrawable(resources)
                         ?: context.getDrawable(android.R.drawable.sym_def_app_icon)
                     icon?.setBounds(0,0,dp(76),dp(76))
                     setCompoundDrawables(null,icon,null,null)
@@ -483,7 +490,11 @@ class AppLauncher(private val activity: MainActivity, page: View) {
                 cell.addView(badge,FrameLayout.LayoutParams(dp(28),dp(28),Gravity.TOP or Gravity.CENTER_HORIZONTAL))
                 badges.add(badge)
                 pop(badge,editing)
-                val height = dp(106) + (38 * activity.resources.displayMetrics.scaledDensity).roundToInt()
+                val height = dp(106) + TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_SP,
+                    38f,
+                    activity.resources.displayMetrics,
+                ).roundToInt()
                 line.addView(cell,LinearLayout.LayoutParams(0,height,1f).apply {
                     setMargins(dp(4),dp(4),dp(4),dp(4))
                 })
@@ -516,6 +527,8 @@ private class LauncherTile(context: Context) : TextView(context) {
         }
         return true
     }
+
+    override fun performClick(): Boolean = super.performClick()
 
     override fun onDetachedFromWindow() {
         removeCallbacks(hold)

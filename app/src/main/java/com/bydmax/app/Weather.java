@@ -72,6 +72,7 @@ final class Weather {
         }
     }
 
+    @android.annotation.SuppressLint("MissingPermission")
     static Location latest(LocationManager manager) {
         if (manager == null) return null;
         Location latest = null;
@@ -81,7 +82,7 @@ final class Weather {
                 Location candidate = manager.getLastKnownLocation(name);
                 if (valid(candidate, SystemClock.elapsedRealtimeNanos()) && (latest == null ||
                         candidate.getElapsedRealtimeNanos() > latest.getElapsedRealtimeNanos())) latest = candidate;
-            } catch (RuntimeException restricted) { /* Provedor indisponível no firmware. */ }
+            } catch (RuntimeException restricted) { /* Permissão ausente ou provedor indisponível no firmware. */ }
         }
         return latest;
     }

@@ -18,7 +18,7 @@ public final class TelemetryService extends Service implements LocationListener 
     static final String STOP = "com.bydmax.app.STOP_TRIP";
     static volatile boolean recording, active;
     static volatile Travel.Phase phase = Travel.Phase.WAITING;
-    static volatile long revision;
+    static final java.util.concurrent.atomic.AtomicLong revision = new java.util.concurrent.atomic.AtomicLong();
     private static final String CHANNEL = "trip_recording";
     private final android.os.Handler main = new android.os.Handler( android.os.Looper.getMainLooper());
     private LocationManager gps;
@@ -59,6 +59,12 @@ public final class TelemetryService extends Service implements LocationListener 
             return START_NOT_STICKY;
         }
         if (active) return START_NOT_STICKY;
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this,"GPS indisponível para gravação",Toast.LENGTH_SHORT).show();
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         automatic = Travel.prefs(this).getBoolean("auto",false);
         getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel(CHANNEL,"Viagem GPS",NotificationManager.IMPORTANCE_LOW));
@@ -95,7 +101,7 @@ public final class TelemetryService extends Service implements LocationListener 
         }
     };
 
-    @Override public void onLocationChanged(Location location) {
+    @Override public void onLocationChanged(@androidx.annotation.NonNull Location location) {
         long token = Travel.epoch.get();
         Location p = new Location(location);
         submit(() -> accept(p,token));
@@ -163,7 +169,7 @@ public final class TelemetryService extends Service implements LocationListener 
         previous = null;
         trip = new Travel();
         phase = trip.phase;
-        revision++;
+        revision.incrementAndGet();
         main.post(() -> { if (!closing) startForeground(42,notice()); });
     }
 

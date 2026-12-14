@@ -34,13 +34,15 @@ class DashboardAppsCardTest {
         composeTestRule.setContent {
             DashboardTheme {
                 DashboardAppsCard(
-                    uiState = DashboardAppsUiState(items = listOf(
-                        DashboardAppItem("app_waze","Waze\nTrânsito e navegação"),
-                        DashboardAppItem("app_maps","Google Maps\nMapas e destinos"),
-                        DashboardAppItem("app_abrp","ABRP\nRotas para elétricos"),
-                        DashboardAppItem("app_spotify","Spotify\nMúsica e podcasts")
-                    )),
-                    onAppClick = { index -> clickedIndices.add(index) }
+                    uiState = DashboardAppsUiState(
+                        items = listOf(
+                            DashboardAppItem("app_waze", "Waze\nTrânsito e navegação"),
+                            DashboardAppItem("app_maps", "Google Maps\nMapas e destinos"),
+                            DashboardAppItem("app_abrp", "ABRP\nRotas para elétricos"),
+                            DashboardAppItem("app_spotify", "Spotify\nMúsica e podcasts"),
+                        ),
+                    ),
+                    onAppClick = { index -> clickedIndices.add(index) },
                 )
             }
         }
@@ -52,10 +54,10 @@ class DashboardAppsCardTest {
             "app_waze" to "Waze\nTrânsito e navegação",
             "app_maps" to "Google Maps\nMapas e destinos",
             "app_abrp" to "ABRP\nRotas para elétricos",
-            "app_spotify" to "Spotify\nMúsica e podcasts"
+            "app_spotify" to "Spotify\nMúsica e podcasts",
         )
 
-        expectedTagsAndLabels.forEach { (tag, expectedLabel) ->
+        expectedTagsAndLabels.forEach { [tag, expectedLabel] ->
             composeTestRule.onNodeWithTag(tag)
                 .assertIsDisplayed()
                 .assert(buttonRoleMatcher)
@@ -74,15 +76,15 @@ class DashboardAppsCardTest {
             items = listOf(
                 DashboardAppItem(id = "app_1", label = "App 1\nDescrição 1"),
                 DashboardAppItem(id = "app_2", label = "App 2\nDescrição 2"),
-                DashboardAppItem(id = "app_3", label = "App 3\nDescrição 3")
-            )
+                DashboardAppItem(id = "app_3", label = "App 3\nDescrição 3"),
+            ),
         )
 
         composeTestRule.setContent {
             DashboardTheme {
                 DashboardAppsCard(
                     uiState = customState,
-                    onAppClick = { index -> clickedIndices.add(index) }
+                    onAppClick = { index -> clickedIndices.add(index) },
                 )
             }
         }

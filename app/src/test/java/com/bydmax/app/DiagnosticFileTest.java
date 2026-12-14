@@ -17,12 +17,12 @@ public class DiagnosticFileTest {
         File saved = DiagnosticFile.save(folder.getRoot(), "123", report);
         assertThrows(IOException.class, () -> DiagnosticFile.save(folder.getRoot(), "123", "outro"));
         assertArrayEquals(report.getBytes(StandardCharsets.UTF_8), Files.readAllBytes(saved.toPath()));
-        assertEquals(1, folder.getRoot().list().length);
+        assertEquals(1, java.util.Objects.requireNonNull(folder.getRoot().list()).length);
     }
 
     @Test public void rejectsBlankBeforeCreatingFile() {
         assertThrows(IOException.class, () -> DiagnosticFile.save(folder.getRoot(), "123", " \n"));
-        assertEquals(0, folder.getRoot().list().length);
+        assertEquals(0, java.util.Objects.requireNonNull(folder.getRoot().list()).length);
     }
 
     @Test public void detectsEmptyAndSameLengthCorruption() throws Exception {

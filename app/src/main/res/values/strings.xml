@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="apps_title">Seus apps</string>
+    <string name="apps_edit_done">Concluir edição</string>
+    <string name="apps_tip_dismiss">Entendi</string>
+    <string name="pinned_app_label">★ %1$s</string>
+
+    <string name="settings_title">Configurações</string>
+    <string name="settings_group_appearance">Aparência</string>
+    <string name="settings_group_vehicle">Veículo</string>
+    <string name="settings_group_system">Sistema</string>
+    <string name="settings_back">← Voltar</string>
+    <string name="settings_enable_home">Disponibilizar BYD Max como tela inicial</string>
+    <string name="settings_signal_label">%1$s · %2$s</string>
+
+    <string name="speed_title">Velocidade</string>
+    <string name="speed_demo_description">Velocidade simulada em quilômetros por hora</string>
+    <string name="speed_simulate">Simular</string>
+    <string name="speed_allow_gps">Permitir GPS</string>
+    <string name="gps_waiting">Aguardando leitura do GPS</string>
+    <string name="gps_permission_needed">Permita localização precisa para usar o velocímetro</string>
+    <string name="gps_unavailable_central">GPS indisponível nesta central</string>
+    <string name="gps_unavailable">GPS indisponível</string>
+    <string name="gps_speed_label">Velocidade por GPS</string>
+    <string name="gps_disabled">A localização está desligada</string>
+    <string name="gps_enable">Ativar GPS</string>
+    <string name="gps_retry">Tentar novamente</string>
+    <string name="gps_active">GPS ativo</string>
+    <string name="speed_drag_demo">Arraste para simular a velocidade</string>
+
+    <string name="telemetry_title">Telemetria</string>
+    <string name="telemetry_engine_sound">Ouvir som do motor</string>
+    <string name="telemetry_simulated">Dados simulados do veículo</string>
+    <string name="telemetry_unavailable">Dados do veículo indisponíveis</string>
+    <string name="telemetry_byd_stale">Dados BYD desatualizados</string>
+    <string name="telemetry_byd_reading">Leitura BYD · %1$d s · ≈ experimental</string>
+
+    <string name="trips_recent_title">Viagens recentes</string>
+    <string name="trips_record">● Gravar viagem</string>
+    <string name="energy_full_tank">Tanque cheio</string>
+    <string name="energy_empty_period">Sem registros neste período</string>
+    <string name="route_open_online_map">Abrir mapa online</string>
+    <string name="route_back_local">← Traçado local</string>
+
+    <string name="rail_temp_placeholder">--°</string>
+    <string name="rail_status_gps">GPS</string>
+    <string name="rail_status_wifi">Wi-Fi</string>
+    <string name="rail_status_bluetooth">Bluetooth</string>
+    <string name="rail_status_airplane">Modo avião</string>
+    <string name="rail_status_cell">Sinal celular</string>
+
+    <string name="dock_back">Voltar</string>
+    <string name="dock_home">Início</string>
+    <string name="dock_recent">Recentes</string>
+    <string name="dock_driver_down">Diminuir · motorista</string>
+    <string name="dock_driver_up">Aumentar · motorista</string>
+    <string name="dock_passenger_down">Diminuir · passageiro</string>
+    <string name="dock_passenger_up">Aumentar · passageiro</string>
+    <string name="dock_climate_off">OFF</string>
+    <string name="dock_defrost">Desembaçador</string>
+    <string name="dock_fan">Ventilador</string>
+    <string name="dock_recirculation">Recirculação</string>
+
+    <string name="media_no_media">Sem mídia</string>
+    <string name="media_art_description">Capa da mídia</string>
+    <string name="media_time_zero">0:00 / 0:00</string>
+    <string name="media_time_format">%1$s / %2$s</string>
+    <string name="media_previous">Anterior</string>
+    <string name="media_play_pause">Reproduzir ou pausar</string>
+    <string name="media_next">Próxima</string>
+    <string name="media_repeat">Repetir</string>
+    <string name="media_shuffle">Aleatório</string>
+
+    <string name="symbol_chevron">›</string>
+</resources>

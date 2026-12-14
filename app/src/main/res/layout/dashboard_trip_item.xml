@@ -5,5 +5,5 @@
         <TextView style="@style/DashTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="17sp" android:id="@+id/trip_name"/>
         <TextView style="@style/DashText" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="14sp" android:id="@+id/trip_details" android:layout_marginTop="4dp"/>
     </LinearLayout>
-    <TextView style="@style/DashText" android:layout_width="24dp" android:layout_height="wrap_content" android:text="›" android:textSize="26sp" android:gravity="center"/>
+    <TextView style="@style/DashText" android:layout_width="24dp" android:layout_height="wrap_content" android:text="@string/symbol_chevron" android:textSize="26sp" android:gravity="center"/>
 </LinearLayout>

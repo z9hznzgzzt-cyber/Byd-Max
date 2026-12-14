@@ -26,6 +26,7 @@ final class DashboardView {
     final DriverRail rail;
     final AppLauncher launcher;
     private final View[] pages;
+    private static final Signals EMPTY_SIGNALS = new Signals();
     private final TextView[] readings = new TextView[Signals.LABELS.length];
     private final UnitManager units;
     private final TextView mode;
@@ -33,6 +34,10 @@ final class DashboardView {
     private final SpeedGaugeView gauge;
     private final TextView tripStatus;
     private final LinearLayout trips;
+    private final TextView recentTitle;
+    private final View pageScroll;
+    private final android.widget.Switch immersiveToggle;
+    private final boolean hasEnergyPane;
     private int selectedTab;
     private ThemeManager.Palette palette;
     private boolean simulated;
@@ -41,7 +46,7 @@ final class DashboardView {
     void applyTheme(ThemeManager.Palette colors, ThemeManager.Gauge style) {
         palette = colors;
         paintChildren((ViewGroup) root);
-        ((TextView)root.findViewById(R.id.recent_title)).setCompoundDrawableTintList(
+        recentTitle.setCompoundDrawableTintList(
                 android.content.res.ColorStateList.valueOf(colors.muted));
         rail.apply(colors);
         launcher.applyPalette(colors);
@@ -64,7 +69,7 @@ final class DashboardView {
                 ((TextView)view).setTextColor(palette.text);
                 ((android.widget.Switch)view).setThumbTintList(new android.content.res.ColorStateList(
                         new int[][]{{android.R.attr.state_checked},{}},new int[]{palette.accent,palette.muted}));
-            } else ThemeViews.button((Button)view, palette, false);
+            } else ThemeViews.button((Button)view, palette);
         } else if (view instanceof TextView) {
             TextView label = (TextView)view;
             boolean subtle = secondary.computeIfAbsent(label,
@@ -84,7 +89,7 @@ final class DashboardView {
                   Runnable toggleRecording, Runnable playSound) {
         context = activity;
         inflater = activity.getLayoutInflater();
-        root = inflater.inflate(R.layout.activity_dashboard, null);
+        root = inflater.inflate(R.layout.activity_dashboard, activity.findViewById(android.R.id.content), false);
         status = root.findViewById(R.id.gps_status);
         gpsButton = root.findViewById(R.id.enable_gps);
         recordingButton = root.findViewById(R.id.record_trip);
@@ -96,6 +101,10 @@ final class DashboardView {
         gauge = root.findViewById(R.id.speed_gauge);
         tripStatus = root.findViewById(R.id.trip_status);
         trips = root.findViewById(R.id.trip_rows);
+        recentTitle = root.findViewById(R.id.recent_title);
+        pageScroll = root.findViewById(R.id.page_scroll);
+        immersiveToggle = root.findViewById(R.id.enter_immersive);
+        hasEnergyPane = root.findViewById(R.id.energy_pane) != null;
         tabs = new View[]{root.findViewById(R.id.tab_panel), root.findViewById(R.id.tab_trips),
                 root.findViewById(R.id.tab_apps), root.findViewById(R.id.tab_settings)};
         rail = new DriverRail(root.findViewById(R.id.driver_rail), theme);
@@ -187,15 +196,17 @@ final class DashboardView {
         gauge.setContentDescription(speed < 0 ? "Velocidade GPS indisponível"
                 : units.speed(speed) + (demo ? ", simulação" : ", GPS"));
         gauge.setSpeed(speed);
-
-        telemetrySubtitle.setText(demo ? "Dados simulados do veículo" : "Dados do veículo indisponíveis");
-        displaySignals(new Signals(),demo);
+        telemetrySubtitle.setText(demo ? R.string.telemetry_simulated : R.string.telemetry_unavailable);
+        displaySignals(EMPTY_SIGNALS, demo);
     }
 
-    private void displaySignals(Signals signals,boolean demo) {
-        for(int i=0;i<readings.length;i++) {
-            ((View)readings[i].getParent()).setVisibility(signals.visible(units.prefs,i,demo)?View.VISIBLE:View.GONE);
-            readings[i].setText(signals.format(units,i,demo));
+    private void displaySignals(Signals signals, boolean demo) {
+        for (int i = 0; i < readings.length; i++) {
+            int nextVis = signals.visible(units.prefs, i, demo) ? View.VISIBLE : View.GONE;
+            View parent = (View) readings[i].getParent();
+            if (parent.getVisibility() != nextVis) parent.setVisibility(nextVis);
+            String formatted = signals.format(units, i, demo);
+            if (!formatted.contentEquals(readings[i].getText())) readings[i].setText(formatted);
         }
     }
 
@@ -203,35 +214,41 @@ final class DashboardView {
         long age = snapshot == null ? Long.MAX_VALUE
                 : android.os.SystemClock.elapsedRealtime() - snapshot.capturedAt;
         boolean fresh = age >= 0 && age <= 5000;
-        Double bydSpeed = fresh && snapshot != null ? snapshot.speed : null;
+        Double bydSpeed = fresh ? snapshot.speed : null;
         int speed = bydSpeed == null ? gps : (int) Math.round(bydSpeed);
-        updateSpeed(speed, demo);
-        mode.setText(demo ? "SIMULAÇÃO" : bydSpeed != null ? "BYD" : gps >= 0 ? "GPS" : "SEM VELOCIDADE");
-        if (demo) return;
-        gauge.setContentDescription(speed < 0 ? "Velocidade indisponível"
-                : units.speed(speed)+" , " + (bydSpeed != null ? "BYD" : "GPS"));
-        if (!fresh) {
-            if (snapshot != null) telemetrySubtitle.setText("Dados BYD desatualizados");
+        if (demo) {
+            updateSpeed(speed, true);
+            String simMode = "SIMULAÇÃO";
+            if (!simMode.contentEquals(mode.getText())) mode.setText(simMode);
             return;
         }
-        telemetrySubtitle.setText("Leitura BYD · "+age/1000+" s · ≈ experimental");
-        if(snapshot.signals!=null) displaySignals(snapshot.signals,false);
+        gauge.setSpeed(speed);
+        String nextMode = bydSpeed != null ? "BYD" : gps >= 0 ? "GPS" : "SEM VELOCIDADE";
+        if (!nextMode.contentEquals(mode.getText())) mode.setText(nextMode);
+        gauge.setContentDescription(speed < 0 ? "Velocidade indisponível"
+                : units.speed(speed) + " , " + (bydSpeed != null ? "BYD" : "GPS"));
+        if (!fresh) {
+            telemetrySubtitle.setText(snapshot != null ? R.string.telemetry_byd_stale : R.string.telemetry_unavailable);
+            displaySignals(EMPTY_SIGNALS, false);
+            return;
+        }
+        telemetrySubtitle.setText(context.getString(R.string.telemetry_byd_reading, age / 1000));
+        displaySignals(snapshot.signals != null ? snapshot.signals : EMPTY_SIGNALS, false);
     }
 
     void showImmersiveControls(boolean immersive) {
-        android.widget.Switch toggle = root.findViewById(R.id.enter_immersive);
-        toggle.setChecked(immersive);
-        toggle.setSelected(immersive);
+        immersiveToggle.setChecked(immersive);
+        immersiveToggle.setSelected(immersive);
     }
 
     void selectTab(int index) {
         if (index < 0 || index >= tabs.length) index = 0;
-        root.findViewById(R.id.page_scroll).scrollTo(0,0);
-        if (selectedTab == 3 && index != 3) ((MainActivity)context).leavingSettings();
+        pageScroll.scrollTo(0, 0);
+        if (selectedTab == 3 && index != 3) ((MainActivity) context).leavingSettings();
         if (index != 2) launcher.finishEditing();
         selectedTab = index;
-        boolean separateTrips=index==1 && root.findViewById(R.id.energy_pane)!=null;
-        root.findViewById(R.id.page_scroll).setVisibility(index == 3 || separateTrips ? View.GONE : View.VISIBLE);
+        boolean separateTrips = index == 1 && hasEnergyPane;
+        pageScroll.setVisibility(index == 3 || separateTrips ? View.GONE : View.VISIBLE);
         if (index == 3) ((MainActivity)context).enterSettings();
         for (int item = 0; item < tabs.length; item++) {
             boolean selected = item == index;

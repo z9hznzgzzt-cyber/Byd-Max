@@ -10,6 +10,12 @@ Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 19
 - Mantenha minSdk 26, targetSdk 33 e compileSdk 35. Sem GMS ou Home Assistant. Use LocationManager, SQLiteOpenHelper e integrações independentes. Respeite licenças e permissões da central.
 - Suporte XML e Compose, layout e layout-w720dp, ambas as orientações e uso básico offline. Serviços de viagens e barra devem rodar em primeiro plano enquanto ativos. Evite consultas repetidas, trabalho pesado na UI e consumo em repouso.
 
+## Revisão da 0.5.8
+
+- Execute `testDebugUnitTest`, `lintDebug` e `assembleDebug` após alterar recursos compartilhados. Confira a orientação e o tamanho da tela antes de remover IDs de layouts alternativos.
+- Preserve as regras de privacidade do manifesto e de `data_extraction_rules.xml`. Não publique `local.properties`, arquivos de assinatura nem dados reais do histórico.
+- Ao otimizar leituras, preserve a detecção de permissões restritas, a expiração dos dados e a troca de fuso sem reiniciar. Nunca armazene uma leitura anterior como valor atual.
+
 ## Leitura e autorização
 
 - VehicleCapabilities distingue desconhecido, detectado, experimental, indisponível e validado por operação, modelo e firmware. Separe leitura e escrita. Registre evidência no README e revalide ao mudar a central. Classe encontrada ou permissão declarada não comprova operação.

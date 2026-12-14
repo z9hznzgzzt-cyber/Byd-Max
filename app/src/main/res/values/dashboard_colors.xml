@@ -7,6 +7,5 @@
     <color name="dash_text">#F3F7FA</color>
     <color name="dash_muted">#AFC2CE</color>
     <color name="dash_accent">#87E5DC</color>
-    <color name="dash_demo">#FFD28B</color>
     <color name="dash_ripple">#30FFFFFF</color>
 </resources>

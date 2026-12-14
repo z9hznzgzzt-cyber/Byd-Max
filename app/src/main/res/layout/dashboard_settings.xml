@@ -1,33 +1,33 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/page_settings" android:orientation="horizontal"
+    android:id="@+id/page_settings" android:orientation="horizontal" android:baselineAligned="false"
     android:layout_width="match_parent" android:layout_height="match_parent">
     <LinearLayout android:id="@+id/settings_home" style="@style/DashCard"
         android:layout_width="0dp" android:layout_weight="36"
         android:layout_height="match_parent" android:orientation="vertical">
         <TextView style="@style/DashTitle" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:text="Configurações"/>
+            android:layout_height="wrap_content" android:text="@string/settings_title"/>
         <ScrollView android:id="@+id/menu_scroll" android:layout_width="match_parent"
             android:layout_height="0dp" android:layout_weight="1">
             <LinearLayout android:id="@+id/categories" android:orientation="vertical"
                 android:layout_width="match_parent" android:layout_height="wrap_content">
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:text="Aparência" android:padding="10dp" android:textSize="14sp"/>
+                    android:text="@string/settings_group_appearance" android:padding="10dp" android:textSize="14sp"/>
                 <include android:id="@+id/personalize" layout="@layout/settings_row"/>
                 <include android:id="@+id/gauge_settings" layout="@layout/settings_row"/>
                 <include android:id="@+id/rail_settings" layout="@layout/settings_row"/>
                 <include android:id="@+id/global_dock" layout="@layout/settings_row"/>
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:text="Veículo" android:padding="10dp" android:textSize="14sp"/>
+                    android:text="@string/settings_group_vehicle" android:padding="10dp" android:textSize="14sp"/>
                 <include android:id="@+id/signals" layout="@layout/settings_row"/>
                 <include android:id="@+id/trip_options" layout="@layout/settings_row"/>
                 <include android:id="@+id/units" layout="@layout/settings_row"/>
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:text="Sistema" android:padding="10dp" android:textSize="14sp"/>
+                    android:text="@string/settings_group_system" android:padding="10dp" android:textSize="14sp"/>
                 <include android:id="@+id/hidden_apps" layout="@layout/settings_row"/>
                 <include android:id="@+id/connections" layout="@layout/settings_row"/>
                 <include android:id="@+id/privacy" layout="@layout/settings_row"/>
                 <Switch android:id="@+id/enter_immersive" android:layout_width="match_parent"
-                    android:layout_height="56dp" android:paddingHorizontal="10dp" android:text="Tela cheia"/>
+                    android:layout_height="56dp" android:paddingHorizontal="10dp" android:text="@string/enter_immersive"/>
                 <include android:id="@+id/open_diagnostics" layout="@layout/settings_row"/>
                 <include android:id="@+id/about" layout="@layout/settings_row"/>
             </LinearLayout>
@@ -37,7 +37,7 @@
         android:layout_width="0dp" android:layout_weight="64" android:layout_height="match_parent"
         android:orientation="vertical" android:visibility="gone">
         <Button android:id="@+id/settings_back" style="@style/DashButton" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:text="← Voltar"/>
+            android:layout_height="wrap_content" android:text="@string/settings_back"/>
         <TextView android:id="@+id/detail_title" style="@style/DashTitle"
             android:layout_width="match_parent" android:layout_height="wrap_content"/>
         <ScrollView android:id="@+id/detail_scroll" android:layout_width="match_parent"

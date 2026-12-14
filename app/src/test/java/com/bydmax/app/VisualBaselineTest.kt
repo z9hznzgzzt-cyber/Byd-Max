@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.TextView
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.assertIsDisplayed
@@ -71,7 +70,7 @@ class VisualBaselineTest {
         val theme = ThemeManager(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         for (mode in listOf(ThemeManager.Mode.LIGHT, ThemeManager.Mode.DARK, ThemeManager.Mode.OLED)) {
             theme.set(mode)
-            checkApps(false, "058-$orientation-$mode")
+            checkApps(compose = false, "058-$orientation-$mode")
         }
         theme.reset()
     }
@@ -110,7 +109,7 @@ class VisualBaselineTest {
                 assertTrue(target.dispatchDragEvent(drag(android.view.DragEvent.ACTION_DRAG_STARTED,from)))
                 assertTrue(target.dispatchDragEvent(drag(android.view.DragEvent.ACTION_DROP,from)))
                 val firstRow = it.findViewById<ViewGroup>(R.id.launcher_grid).getChildAt(0) as ViewGroup
-                assertNotNull(firstRow.getChildAt(0).findViewWithTag<View>(from))
+                assertNotNull(firstRow.getChildAt(0).findViewWithTag(from))
                 done.performClick()
                 assertEquals(View.GONE,it.findViewById<View>(R.id.apps_banner).visibility)
                 it.findViewById<View>(R.id.tab_settings).performClick()
@@ -118,10 +117,15 @@ class VisualBaselineTest {
             ShadowLooper.idleMainLooper()
             scenario.onActivity { activity ->
                 captureRootView(activity,screenshotDir,"058-configuracoes")
-                for ((section, title) in listOf(R.id.signals to "Telemetria", R.id.trip_options to "Viagens e Consumo",
-                    R.id.units to "Unidades", R.id.connections to "Conectividade", R.id.privacy to "Privacidade")) {
+                for ([section, title] in listOf(
+                    R.id.signals to "Telemetria",
+                    R.id.trip_options to "Viagens e Consumo",
+                    R.id.units to "Unidades",
+                    R.id.connections to "Conectividade",
+                    R.id.privacy to "Privacidade",
+                )) {
                     activity.findViewById<View>(section).performClick()
-                    assertEquals(title,activity.findViewById<android.widget.TextView>(R.id.detail_title).text.toString())
+                    assertEquals(title, activity.findViewById<TextView>(R.id.detail_title).text.toString())
                 }
                 assertTrue(!RouteView.online(activity))
                 assertTrue(!Travel.prefs(activity).getBoolean("routes",false))
@@ -222,7 +226,7 @@ class VisualBaselineTest {
 
     private fun captureRootView(activity: MainActivity, dir: File, fileName: String) {
         val root = activity.window.decorView.rootView
-        assertTrue("Root view must be laid out", root.width > 0 && root.height > 0)
+        assertTrue("Root view must be laid out", (root.width > 0) && (root.height > 0))
         val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(activity.getColor(R.color.dash_background))

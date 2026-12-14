@@ -19,8 +19,12 @@ internal object LauncherFixtures {
         info.exported = true
         info.enabled = true
         info.nonLocalizedLabel = label
-        info.icon = listOf(android.R.drawable.ic_menu_agenda,android.R.drawable.ic_menu_camera,
-            android.R.drawable.ic_media_play,android.R.drawable.ic_menu_directions)[i % 4]
+        info.icon = listOf(
+            android.R.drawable.ic_menu_agenda,
+            android.R.drawable.ic_menu_camera,
+            android.R.drawable.ic_media_play,
+            android.R.drawable.ic_menu_directions,
+        )[i % 4]
         pm.addOrUpdateActivity(info)
         pm.addIntentFilterForActivity(component,IntentFilter(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)

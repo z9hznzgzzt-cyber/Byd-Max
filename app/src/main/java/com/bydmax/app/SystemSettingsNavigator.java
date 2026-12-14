@@ -11,12 +11,11 @@ final class SystemSettingsNavigator {
             return true;
         } catch (RuntimeException blocked) { return false; }
     }
-    static boolean open(Context c,String path,String... actions) {
-        for(String action:actions) if(tryOpen(c,action)) return true;
+    static void open(Context c,String path,String... actions) {
+        for(String action:actions) if(tryOpen(c,action)) return;
         boolean opened=tryOpen(c,Settings.ACTION_SETTINGS);
         Toast.makeText(c,(opened?"Em Configurações, procure ":"Ajustes bloqueados. Procure na central por ")+path,
                 Toast.LENGTH_LONG).show();
-        return opened;
     }
     static void gps(Context c) { open(c,"Localização",Settings.ACTION_LOCATION_SOURCE_SETTINGS); }
     static void cell(Context c) { open(c,"Rede e internet → Rede móvel",Settings.ACTION_DATA_ROAMING_SETTINGS,Settings.ACTION_WIRELESS_SETTINGS); }

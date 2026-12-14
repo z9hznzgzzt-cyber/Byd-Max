@@ -38,7 +38,6 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
-import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Locale;
@@ -80,8 +79,9 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             refreshGauge();
             if (detail == 5 && customization != null) customization.refreshDock();
             boolean recording = TelemetryService.active;
-            if(tripRevision != TelemetryService.revision) {
-                tripRevision=TelemetryService.revision;
+            long currentRevision = TelemetryService.revision.get();
+            if(tripRevision != currentRevision) {
+                tripRevision = currentRevision;
                 updateTrips();
             }
             String label = recording ? "Parar gravação" : "● Gravar viagem";
@@ -109,7 +109,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     private final Runnable expireReading = () -> {
         shownSpeed = -1;
         refreshGauge();
-        status.setText("Aguardando leitura do GPS");
+        status.setText(R.string.gps_waiting);
     };
 
     private ThemeManager theme;
@@ -255,12 +255,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     void cancelWallpaper() { photos.cancel(); }
 
-    void resetTheme() {
-        photos.cancel();
-        theme.reset();
-        refreshTheme();
-    }
-
     void refreshTheme() {
         photos.refresh(theme);
         paintTheme();
@@ -357,7 +351,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         @Override public void handleOnBackPressed() { dashboard.selectTab(0); }
     };
 
-    @Override protected void onNewIntent(Intent intent) {
+    @Override protected void onNewIntent(@androidx.annotation.NonNull Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
         homeBack.setEnabled(HomeMode.launched(intent));
@@ -468,7 +462,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             arm();
             startGps();
         } else if (code == LOCATION_PERMISSION && !hasLocation()) {
-            status.setText("Permita localização precisa para usar o velocímetro");
+            status.setText(R.string.gps_permission_needed);
         }
     }
 
@@ -476,15 +470,15 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         if (demo) return;
         gpsButton.setEnabled(true);
         if (!hasGps()) {
-            status.setText("GPS indisponível nesta central");
-            gpsButton.setText("GPS indisponível");
+            status.setText(R.string.gps_unavailable_central);
+            gpsButton.setText(R.string.gps_unavailable);
             gpsButton.setEnabled(false);
         } else if (!hasLocation()) {
-            status.setText("Velocidade por GPS");
-            gpsButton.setText("Permitir GPS");
+            status.setText(R.string.gps_speed_label);
+            gpsButton.setText(R.string.speed_allow_gps);
         } else if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-            status.setText("A localização está desligada");
-            gpsButton.setText("Ativar GPS");
+            status.setText(R.string.gps_disabled);
+            gpsButton.setText(R.string.gps_enable);
         } else {
             if (!listening) {
                 try {
@@ -493,13 +487,13 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                     listening = true;
                     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 } catch (IllegalArgumentException | SecurityException error) {
-                    status.setText("GPS indisponível");
-                    gpsButton.setText("Tentar novamente");
+                    status.setText(R.string.gps_unavailable);
+                    gpsButton.setText(R.string.gps_retry);
                     return;
                 }
             }
-            status.setText(shownSpeed < 0 ? "Aguardando leitura do GPS" : "Velocidade por GPS");
-            gpsButton.setText("GPS ativo");
+            status.setText(shownSpeed < 0 ? R.string.gps_waiting : R.string.gps_speed_label);
+            gpsButton.setText(R.string.gps_active);
             gpsButton.setEnabled(false);
         }
     }
@@ -516,7 +510,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     }
 
     @Override
-    public void onLocationChanged(Location location) {
+    public void onLocationChanged(@androidx.annotation.NonNull Location location) {
         if (!listening) return;
         dashboard.rail.onFix(location);
         if (!location.hasSpeed()) return;
@@ -527,7 +521,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                 || metersPerSecond < 0) return;
         gpsMovingUntil = metersPerSecond > 0 ? SystemClock.elapsedRealtime() + SAMPLE_MAX_AGE_MS - ageMs : 0;
         shownSpeed = Math.round(metersPerSecond * 3.6f);
-        status.setText("Velocidade por GPS");
+        status.setText(R.string.gps_speed_label);
         refreshGauge();
         handler.removeCallbacks(expireReading);
         handler.postDelayed(expireReading, SAMPLE_MAX_AGE_MS - ageMs);
@@ -570,7 +564,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     private void showDemo() {
         dashboard.showMode(true);
-        status.setText("Arraste para simular a velocidade");
+        status.setText(R.string.speed_drag_demo);
         shownSpeed = demoSpeed.getProgress();
         refreshGauge();
         updateTrips();
@@ -741,7 +735,8 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         StringBuilder report = new StringBuilder("BYD Max ");
         try {
             android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
-            report.append(info.versionName).append(" (").append(info.versionCode).append(")");
+            long versionCode = android.os.Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+            report.append(info.versionName).append(" (").append(versionCode).append(")");
         } catch (PackageManager.NameNotFoundException error) {
             report.append("versão indisponível");
         }
@@ -786,11 +781,16 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     private String permissionProtection(String name) {
         try {
             PermissionInfo info = getPackageManager().getPermissionInfo(name, 0);
-            int base = info.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE;
+            int base = android.os.Build.VERSION.SDK_INT >= 28
+                    ? info.getProtection()
+                    : (info.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE);
             String level = base == PermissionInfo.PROTECTION_NORMAL ? "normal"
                     : base == PermissionInfo.PROTECTION_DANGEROUS ? "dangerous"
                     : base == PermissionInfo.PROTECTION_SIGNATURE ? "signature" : "nível " + base;
-            if ((info.protectionLevel & PermissionInfo.PROTECTION_FLAG_PRIVILEGED) != 0) level += "|privileged";
+            int flags = android.os.Build.VERSION.SDK_INT >= 28
+                    ? info.getProtectionFlags()
+                    : info.protectionLevel;
+            if ((flags & PermissionInfo.PROTECTION_FLAG_PRIVILEGED) != 0) level += "|privileged";
             return level + (checkSelfPermission(name) == PackageManager.PERMISSION_GRANTED
                     ? ", concedida" : ", não concedida");
         } catch (PackageManager.NameNotFoundException error) {

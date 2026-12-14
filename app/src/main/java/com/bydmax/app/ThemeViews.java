@@ -26,13 +26,13 @@ final class ThemeViews {
         b.setTextColor(b.isSelected() ? p.ink : p.text);
     }
 
-    static void button(Button b, ThemeManager.Palette p, boolean highlight) {
+    static void button(Button b, ThemeManager.Palette p) {
         int[][] states = {{android.R.attr.state_selected}, {}};
         StateListDrawable faces = new StateListDrawable();
         faces.addState(states[0], shape(b, p.accent, 0, 13));
-        faces.addState(states[1], shape(b, p.button, highlight ? p.accent : 0, 13));
+        faces.addState(states[1], shape(b, p.button, 0, 13));
         b.setBackgroundTintList(null);
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(p.light ? 0x22000000 : 0x30ffffff), faces, null));
-        b.setTextColor(new ColorStateList(states, new int[]{p.ink, highlight ? p.accent : p.text}));
+        b.setTextColor(new ColorStateList(states, new int[]{p.ink, p.text}));
     }
 }

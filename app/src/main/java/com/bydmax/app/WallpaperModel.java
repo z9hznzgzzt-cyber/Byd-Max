@@ -72,7 +72,7 @@ public final class WallpaperModel extends ViewModel {
             length = file.length();
             if (changed != null) changed.run();
         } finally {
-            if (staged != null) staged.delete();
+            if (staged != null) ThemeManager.discardTemporary(staged);
         }
     }
 

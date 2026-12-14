@@ -25,6 +25,40 @@ public class Version58Test {
         return null;
     }
 
+    @Test public void clockTracksSystemZoneAfterFirstUse() {
+        java.util.TimeZone original = java.util.TimeZone.getDefault();
+        try {
+            java.util.Date instant = new java.util.Date(0);
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
+            assertEquals("00:00", DriverRail.clock(instant, ThemeManager.Clock.H24));
+            assertEquals("12:00 AM", DriverRail.clock(instant, ThemeManager.Clock.H12));
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("GMT-03:00"));
+            assertEquals("21:00", DriverRail.clock(instant, ThemeManager.Clock.H24));
+            assertEquals("9:00 PM", DriverRail.clock(instant, ThemeManager.Clock.H12));
+        } finally { java.util.TimeZone.setDefault(original); }
+    }
+
+    @Test public void legacyMediaAccessRequiresExactComponent() {
+        android.content.ComponentName expected = new android.content.ComponentName("com.bydmax.app","com.bydmax.app.MediaAccess");
+        assertFalse(DockMedia.hasListener(null,expected));
+        assertFalse(DockMedia.hasListener("com.bydmax.app/.MediaAccessOther",expected));
+        assertTrue(DockMedia.hasListener("other/.Listener:"+expected.flattenToShortString(),expected));
+        assertTrue(DockMedia.hasListener(expected.flattenToString(),expected));
+    }
+
+    @Test public void missingLocationPermissionDoesNotArmRecording() {
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(
+                android.Manifest.permission.ACCESS_FINE_LOCATION);
+        org.robolectric.android.controller.ServiceController<TelemetryService> controller =
+                Robolectric.buildService(TelemetryService.class).create();
+        try {
+            TelemetryService service = controller.get();
+            assertEquals(android.app.Service.START_NOT_STICKY,service.onStartCommand(new Intent(),0,1));
+            assertFalse(TelemetryService.active);
+            assertFalse(TelemetryService.recording);
+        } finally { controller.destroy(); }
+    }
+
     @Test public void defaultsAndUnitsPersist() {
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(a->{

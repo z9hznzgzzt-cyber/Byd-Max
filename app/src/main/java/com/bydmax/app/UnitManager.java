@@ -6,6 +6,7 @@ import java.util.Locale;
 
 final class UnitManager {
     static final double MILE = 1.609344;
+    private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
     final SharedPreferences prefs;
     UnitManager(Context app) { prefs = Travel.prefs(app); }
     boolean miles() { return prefs.getInt("distance",0)==1; }
@@ -31,5 +32,5 @@ final class UnitManager {
         if (!fuel && prefs.getInt("powerUnit",0)==1) return decimal(amount/km)+" kWh/km";
         return decimal(amount*100/km)+(fuel ? " L/100 km" : " kWh/100 km");
     }
-    static String decimal(double value) { return String.format(Locale.forLanguageTag("pt-BR"),"%.2f",value); }
+    static String decimal(double value) { return String.format(PT_BR,"%.2f",value); }
 }

@@ -35,7 +35,8 @@ fun DashboardTheme(content: @Composable () -> Unit) {
         primary = Color(p.accent), primaryVariant = Color(p.button),
         secondary = Color(p.demo), background = Color(p.base), surface = Color(p.surface),
         onPrimary = Color(p.ink), onSecondary = Color(p.ink),
-        onBackground = Color(p.text), onSurface = Color(p.text)
+        onBackground = Color(p.text),
+        onSurface = Color(p.text),
     )
     MaterialTheme(colors = colors, typography = DashboardMaterialTypography, content = content)
 }

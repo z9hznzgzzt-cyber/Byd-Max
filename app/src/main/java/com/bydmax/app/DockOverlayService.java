@@ -32,7 +32,7 @@ public final class DockOverlayService extends Service {
     private static final String POLICY_PREFS = "dock_policy_recovery";
     private static final String PENDING = "pending";
     private static final String PREVIOUS = "previous";
-    private static DockOverlayService running;
+    private static java.lang.ref.WeakReference<DockOverlayService> running;
     private final DockVisibility visibility = new DockVisibility();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final DockClimate climate = new DockClimate();
@@ -52,17 +52,22 @@ public final class DockOverlayService extends Service {
         handler.post(rebuild);
     };
 
+    private static DockOverlayService current() {
+        return running == null ? null : running.get();
+    }
+
     static void priorityChanged(boolean priority) {
-        DockOverlayService service = running;
+        DockOverlayService service = current();
         if (service != null && service.visibility.setPriority(priority)) service.reconcile();
     }
 
     static void mediaChanged() {
-        if (running != null && running.media != null) running.media.start();
+        DockOverlayService service = current();
+        if (service != null && service.media != null) service.media.start();
     }
 
     static void connectionChanged() {
-        DockOverlayService service = running;
+        DockOverlayService service = current();
         if (service == null || !active) return;
         DockAccessibilityService access = DockAccessibilityService.current();
         if (access != null) service.visibility.setPriority(access.priorityWindow());
@@ -71,7 +76,7 @@ public final class DockOverlayService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
-        running = this;
+        running = new java.lang.ref.WeakReference<>(this);
         theme = new ThemeManager(this);
         theme.prefs.registerOnSharedPreferenceChangeListener(preferences);
         Travel.prefs(this).registerOnSharedPreferenceChangeListener(preferences);
@@ -132,6 +137,7 @@ public final class DockOverlayService extends Service {
                 .setOngoing(true).addAction(new Notification.Action.Builder(null, "Desligar", stop).build()).build();
     }
 
+    @android.annotation.SuppressLint("InflateParams")
     private boolean attach(Context context, int type) {
         WindowManager manager = context.getSystemService(WindowManager.class);
         if (!visibility.claim(manager)) return false;
@@ -223,7 +229,7 @@ public final class DockOverlayService extends Service {
             String current = Settings.Global.getString(context.getContentResolver(), POLICY_CONTROL);
             if (!IMMERSIVE_POLICY.equals(current) || Settings.Global.putString(
                     context.getContentResolver(), POLICY_CONTROL, prefs.getString(PREVIOUS, null))) {
-                prefs.edit().clear().commit();
+                prefs.edit().clear().apply();
             }
         } catch (SecurityException | IllegalArgumentException error) {
             Toast.makeText(context, "Não foi possível restaurar a barra original", Toast.LENGTH_LONG).show();

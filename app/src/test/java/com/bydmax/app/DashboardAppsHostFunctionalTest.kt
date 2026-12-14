@@ -41,13 +41,13 @@ class DashboardAppsHostFunctionalTest {
         val rows = listOf(DashboardAppItem("a/A","A"), DashboardAppItem("b/B","B"))
         val catalog = LauncherCatalog(app)
         catalog.toggle("b/B")
-        catalog.hide("b/B",true)
+        catalog.hide("b/B", hide = true)
         assertEquals("a/A", LauncherCatalog(app).ordered(rows).single().id)
-        assertTrue(LauncherCatalog(app).ordered(rows,true).single().pinned)
-        catalog.hide("b/B",false)
-        assertEquals("b/B",catalog.ordered(rows).first().id)
-        catalog.hide("b/B",true)
-        catalog.hide("a/A",true)
+        assertTrue(LauncherCatalog(app).ordered(rows, hiddenOnly = true).single().pinned)
+        catalog.hide("b/B", hide = false)
+        assertEquals("b/B", catalog.ordered(rows).first().id)
+        catalog.hide("b/B", hide = true)
+        catalog.hide("a/A", hide = true)
         catalog.restoreAll()
         assertEquals(2,catalog.ordered(rows).size)
     }
@@ -69,7 +69,9 @@ class DashboardAppsHostFunctionalTest {
 
     @Test fun onlyRecentPositiveReadingsBlockEditing() {
         fun speed(value: Double?, age: Long = 0) = MainActivity.confirmedMotion(
-            VehicleSnapshot(10000-age,value,null,null,null,null,null,null,null,null,null,null),10000)
+            VehicleSnapshot(10000 - age, value, null, null, null, null, null, null, null, null, null, null),
+            10000,
+        )
         assertFalse(speed(null))
         assertFalse(speed(0.0))
         assertFalse(speed(Double.NaN))
@@ -93,7 +95,7 @@ class DashboardAppsHostFunctionalTest {
                 val list = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().listView
                 assertEquals("Ocultar",list.adapter.getItem(1))
                 list.performItemClick(list.adapter.getView(1,null,list),1,1)
-                assertNull(root.findViewWithTag<View>(key))
+                assertNull(root.findViewWithTag(key))
                 a.findViewById<View>(R.id.tab_settings).performClick()
                 a.findViewById<View>(R.id.hidden_apps).performClick()
                 val body = a.findViewById<android.widget.LinearLayout>(R.id.settings_body)
@@ -110,7 +112,7 @@ class DashboardAppsHostFunctionalTest {
         val catalog = LauncherCatalog(app)
         val rows = listOf("A","B","C","D","E").map { DashboardAppItem(it,it) }
         catalog.toggle("B")
-        catalog.hide("D",true)
+        catalog.hide("D", hide = true)
         assertTrue(catalog.move(rows,"E","A"))
         assertFalse(catalog.move(rows,"C","B"))
         assertFalse(catalog.move(rows,"D","C"))
