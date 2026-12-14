@@ -3,8 +3,6 @@ package com.bydmax.app;
 import android.content.Context;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.util.Arrays;
-import java.util.Comparator;
 
 final class BydTelemetryProbe {
     private static final String[] CLASSES = {
@@ -18,7 +16,6 @@ final class BydTelemetryProbe {
         "android.hardware.bydauto.doorlock.BYDAutoDoorLockDevice",
         "android.hardware.bydauto.setting.BYDAutoSettingDevice",
         "android.hardware.bydauto.panorama.BYDAutoPanoramaDevice",
-        "android.hardware.bydauto.instrument.BYDAutoInstrumentDevice",
         "android.hardware.bydauto.tyre.BYDAutoTyreDevice",
         "android.hardware.bydauto.engine.BYDAutoEngineDevice",
         "android.hardware.bydauto.light.BYDAutoLightDevice",
@@ -28,24 +25,37 @@ final class BydTelemetryProbe {
         {"getElecPercentageValue", "getFuelPercentageValue", "getElecDrivingRangeValue",
             "getFuelDrivingRangeValue", "getTotalMileageValue"},
         {"getCurrentSpeed"},
-        {},
+        {"getOperationMode"},
         {"getChargingState"},
         {"getGearboxAutoModeType"},
         {"getAutoVIN"},
-        {"getAcStartState"},
+        {"getAcStartState", "getAcWindLevel", "getAcControlMode", "getAcCompressorMode",
+            "getAcCycleMode", "getAcWindMode", "getAcMaxCoolingState", "getQuickCleanAirState", "getAutoCleanAirState"},
+        {"getDoorLockState"},
+        {"getACBTWind"},
         {},
-        {},
-        {},
-        {"getBacklightBrightness"},
-        {}, {}, {}, {}
+        {}, {"getEngineVoiceSimulatorState", "getEngineSimulatorVoiceSource"},
+        {"getDayTimeLightState", "getDayRunningLightState"}, {"getSoundEffect"}
     };
 
     private BydTelemetryProbe() {}
 
+    private static boolean listMethods(String name) {
+        switch (name.substring(name.lastIndexOf('.') + 1)) {
+            case "BYDAutoEnergyDevice": case "BYDAutoTyreDevice":
+            case "BYDAutoAcDevice": case "BYDAutoBodyworkDevice":
+            case "BYDAutoDoorLockDevice": case "BYDAutoSettingDevice":
+            case "BYDAutoChargingDevice": case "BYDAutoLightDevice":
+            case "BYDAutoEngineDevice": case "BYDAutoAudioDevice":
+                return true;
+            default: return false;
+        }
+    }
+
     static String read(Context context) {
         StringBuilder report = new StringBuilder("Sondagem DiLink com as permissões do aplicativo");
         for (int i = 0; i < CLASSES.length; i++) {
-            probeDomain(report, context, CLASSES[i], READERS[i], i == 2 || i >= 11);
+            probeDomain(report, context, CLASSES[i], READERS[i], listMethods(CLASSES[i]));
         }
         appendCameraMetadata(report, context.getClassLoader());
         return report.toString();
@@ -76,11 +86,17 @@ final class BydTelemetryProbe {
     }
 
     private static void probeDomain(StringBuilder report, Context context, String className,
-                                    String[] getters, boolean enumerateGetters) {
+                                    String[] getters, boolean enumerateMethods) {
         report.append("\n\n").append(className.substring(className.lastIndexOf('.') + 1));
         try {
             Class<?> type = Class.forName(className, false, context.getClassLoader());
             report.append("\nCarregar classe: OK");
+            if (enumerateMethods) {
+                try { appendMethods(report, type); }
+                catch (RuntimeException | LinkageError unavailable) {
+                    report.append("\nAssinaturas indisponíveis");
+                }
+            }
             Method factory = type.getMethod("getInstance", Context.class);
             report.append("\nLocalizar getInstance(Context): OK");
             Object device;
@@ -96,7 +112,11 @@ final class BydTelemetryProbe {
             for (String getter : getters) {
                 report.append("\n").append(sample(type, device, getter));
             }
-            if (enumerateGetters) appendAvailableGetters(report, type);
+            if (className.endsWith("BYDAutoDoorLockDevice"))
+                report.append("\n").append(sample(type, device, "getDoorLockStatus", 1));
+            if (className.endsWith("BYDAutoAcDevice"))
+                for (int zone : new int[]{1, 2, 4})
+                    report.append("\n").append(sample(type, device, "getTemprature", zone));
         } catch (ClassNotFoundException error) {
             report.append("\nCarregar classe: API indisponível");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
@@ -104,39 +124,39 @@ final class BydTelemetryProbe {
         }
     }
 
-    private static void appendAvailableGetters(StringBuilder report, Class<?> type) {
-        report.append("\nMétodos públicos get*() sem parâmetros");
-        Method[] methods = type.getMethods();
-        Arrays.sort(methods, Comparator.comparing(Method::getName));
-        int count = 0;
-        for (Method method : methods) {
-            if (method.getName().startsWith("get") && method.getParameterCount() == 0
-                    && method.getReturnType() != Void.TYPE) {
-                report.append("\n").append(method.getName()).append("() → ")
-                        .append(method.getReturnType().getSimpleName());
-                count++;
-            }
+    static void appendMethods(StringBuilder report, Class<?> type) {
+        report.append("\nMétodos públicos get* / set* (somente assinaturas)");
+        java.util.TreeSet<String> signatures = new java.util.TreeSet<>();
+        for (Method method : type.getMethods()) {
+            String name = method.getName();
+            if (method.getDeclaringClass() == Object.class || method.isSynthetic()
+                    || !(name.startsWith("get") || name.startsWith("set"))) continue;
+            java.util.StringJoiner args = new java.util.StringJoiner(", ");
+            for (Class<?> parameter : method.getParameterTypes()) args.add(parameter.getSimpleName());
+            signatures.add(name + "(" + args + ") → " + method.getReturnType().getSimpleName());
         }
-        if (count == 0) report.append("\nNenhum encontrado");
+        for (String signature : signatures) report.append("\n").append(signature);
+        if (signatures.isEmpty()) report.append("\nNenhum encontrado");
     }
 
-    private static String sample(Class<?> type, Object device, String name) {
+    private static String sample(Class<?> type, Object device, String name, int... args) {
+        String label = name + "(" + (args.length == 0 ? "" : args[0]) + "): ";
         String stage = "localizar método";
         try {
-            Method method = type.getMethod(name);
+            Method method = args.length == 0 ? type.getMethod(name) : type.getMethod(name, int.class);
             stage = "executar método";
-            Object value = method.invoke(device);
+            Object value = args.length == 0 ? method.invoke(device) : method.invoke(device, args[0]);
             if (name.equals("getAutoVIN")) {
-                return name + "(): " + (value instanceof String && !((String) value).isEmpty()
+                return label + (value instanceof String && !((String) value).isEmpty()
                         ? "VIN recebido (oculto)" : "sem leitura");
             }
-            if (value == null) return name + "(): null";
+            if (value == null) return label + "null";
             if (value instanceof Number || value instanceof Boolean || value instanceof CharSequence) {
-                return name + "(): " + value;
+                return label + value;
             }
-            return name + "(): retorno " + value.getClass().getSimpleName();
+            return label + "retorno " + value.getClass().getSimpleName();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-            return name + "(): " + stage + " — " + failure(error);
+            return label + stage + " — " + failure(error);
         }
     }
 

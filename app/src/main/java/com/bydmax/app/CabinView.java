@@ -33,7 +33,7 @@ final class CabinView extends View {
         bounds.set(0,0,620,349);
         paint.setAlpha(255);
         canvas.drawBitmap(cabin,null,bounds,paint);
-        int fan=c.get(FAN);
+        int fan=c.airflowLevel();
         if(fan>0 && isShown() && getWindowVisibility()==VISIBLE) {
             long now=android.os.SystemClock.uptimeMillis();
             phase=(phase+Math.min(80,now-last)*(fan==8?4:fan)/3400f)%1;

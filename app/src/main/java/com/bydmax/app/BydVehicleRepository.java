@@ -23,43 +23,65 @@ final class BydVehicleRepository implements VehicleRepository {
     }
 
     @Override public VehicleSnapshot read() {
+        return read(this::device);
+    }
+
+    VehicleSnapshot read(java.util.function.Function<String, Object> resolve) {
         sample = new Signals();
-        Object speed = device("speed.BYDAutoSpeedDevice");
-        Object stats = device("statistic.BYDAutoStatisticDevice");
-        Object energy = device("energy.BYDAutoEnergyDevice");
-        Object ac = device("ac.BYDAutoAcDevice");
-        Object charging = device("charging.BYDAutoChargingDevice");
+        Object speed = resolve.apply("speed.BYDAutoSpeedDevice");
+        Object stats = resolve.apply("statistic.BYDAutoStatisticDevice");
+        Object energy = resolve.apply("energy.BYDAutoEnergyDevice");
+        Object ac = resolve.apply("ac.BYDAutoAcDevice");
+        Object charging = resolve.apply("charging.BYDAutoChargingDevice");
         Double battery = number(stats, "getElecPercentageValue");
         Double fuel = number(stats, "getFuelPercentageValue");
         VehicleSnapshot v = new VehicleSnapshot(SystemClock.elapsedRealtime(), number(speed, "getCurrentSpeed"),
                 percentage(battery), percentage(fuel), number(stats, "getElecDrivingRangeValue"),
                 number(stats, "getFuelDrivingRangeValue"), number(stats, "getTotalMileageValue"),
                 number(charging, "getChargingState"),
-                number(device("gearbox.BYDAutoGearboxDevice"), "getGearboxAutoModeType"),
+                number(resolve.apply("gearbox.BYDAutoGearboxDevice"), "getGearboxAutoModeType"),
                 number(ac, "getAcStartState"),
                 number(energy, "getEnergyMode"), number(energy, "getPowerGenerationValue"));
         sample.standard(v);
-        Object engine = device("engine.BYDAutoEngineDevice");
+        Object engine = resolve.apply("engine.BYDAutoEngineDevice");
         sample.probe(5, engine, "getEngineSpeed", 0, 12000);
         sample.probe(6, engine, "getEnginePower", 0, 600);
         sample.probe(7, ac, "getTemprature", 14, 34, 1);
-        Object body = device("bodywork.BYDAutoBodyworkDevice");
-        sample.probe(8, body, "getOutsideTemperature", -50, 70);
+        Object body = resolve.apply("bodywork.BYDAutoBodyworkDevice");
+        sample.probe(8, ac, "getTemprature", -50, 70, 4);
+        if (sample.values[8] == null) sample.probe(8, body, "getOutsideTemperature", -50, 70);
         sample.probe(9, body, "getBatteryVoltage", 6, 18);
         // Sondagens opcionais de leitura. A descoberta não autoriza nenhum setter.
-        observe(v, ac, FAN, "getWindLevel");
+        alternatives(v, ac, FAN, "getAcWindLevel", "getWindLevel");
+        Double mode = number(ac, "getAcControlMode");
+        Integer level = v.controls.get(FAN);
+        if (level != null) v.windLevel = level;
+        if (v.ac != null && v.ac == 0) v.controls.put(FAN, 0);
+        else if (mode != null && mode == 0 && (level == null || level > 0)
+                && v.capabilities.visible(FAN, false)) {
+            v.controls.put(FAN, 8);
+            v.capabilities.observe(FAN, 8);
+        }
         observe(v, ac, DRIVER, "getTemprature", 1);
         observe(v, ac, PASSENGER, "getTemprature", 2);
-        observe(v, ac, COMPRESSOR, "getAcStartState");
+        alternatives(v, ac, COMPRESSOR, "getAcCompressorMode", "getAcStartState");
         observe(v, ac, SYNC, "getDualZoneSyncState");
-        observe(v, ac, MAX_AC, "getMaxAcState");
-        observe(v, ac, RECIRCULATE, "getInnerLoopState");
-        observe(v, ac, FACE, "getFaceWindState");
-        observe(v, ac, FEET, "getFootWindState");
-        observe(v, ac, GLASS, "getWindshieldWindState");
+        alternatives(v, ac, MAX_AC, "getAcMaxCoolingState", "getMaxAcState");
+        alternatives(v, ac, RECIRCULATE, "getAcCycleMode", "getInnerLoopState");
+        Double wind = number(ac, "getAcWindMode");
+        if (wind != null && wind == Math.rint(wind) && wind >= 1 && wind <= 7) {
+            // Máscara experimental. Conferir o código bruto no diagnóstico do firmware.
+            direction(v, FACE, wind.intValue() & 1);
+            direction(v, FEET, wind.intValue() & 2);
+            direction(v, GLASS, wind.intValue() & 4);
+        } else {
+            observe(v, ac, FACE, "getFaceWindState");
+            observe(v, ac, FEET, "getFootWindState");
+            observe(v, ac, GLASS, "getWindshieldWindState");
+        }
         observe(v, ac, FRONT, "getFrontDefrostState");
         observe(v, ac, REAR, "getRearDefrostState");
-        observe(v, ac, PURIFY, "getRapidPurificationState");
+        alternatives(v, ac, PURIFY, "getQuickCleanAirState", "getAutoCleanAirState", "getRapidPurificationState");
         observe(v, ac, HEAT_LEFT, "getSeatHeatingLevel", 1);
         observe(v, ac, HEAT_RIGHT, "getSeatHeatingLevel", 2);
         observe(v, ac, COOL_LEFT, "getSeatVentilationLevel", 1);
@@ -68,26 +90,42 @@ final class BydVehicleRepository implements VehicleRepository {
         if(low!=null && high!=null && low==Math.rint(low) && high==Math.rint(high)) {
             v.minTemp=low.intValue(); v.maxTemp=high.intValue();
         }
-        Object lights=device("light.BYDAutoLightDevice"), settings=device("setting.BYDAutoSettingDevice");
-        observe(v, lights, DRL, "getDaytimeRunningLightState");
+        Object lights=resolve.apply("light.BYDAutoLightDevice"), settings=resolve.apply("setting.BYDAutoSettingDevice");
+        alternatives(v, lights, DRL, "getDayTimeLightState", "getDayRunningLightState");
         observe(v, lights, ADB, "getAdbState");
         observe(v, settings, STEERING, "getSteeringAssistMode");
-        observe(v, settings, CALL_REDUCTION, "getBluetoothCallFanReduction");
+        alternatives(v, settings, CALL_REDUCTION, "getACBTWind", "getBluetoothCallFanReduction");
         observe(v, engine, ENGINE_SOUND, "getEngineVoiceSimulatorState");
-        Object audio=device("audio.BYDAutoAudioDevice");
-        observe(v, audio, AUDIO, "getAudioPreset");
+        Object audio=resolve.apply("audio.BYDAutoAudioDevice");
+        observe(v, audio, AUDIO, "getSoundEffect");
         observe(v, audio, AVAS, "getAvasMode");
         observe(v, charging, CABLE, "getChargingGunState");
         observe(v, charging, CHARGING, "getChargingState");
         observe(v, charging, SCHEDULE, "getChargingStartTime");
-        observe(v, device("doorlock.BYDAutoDoorLockDevice"), LOCK, "getDoorLockState");
+        Object locks = resolve.apply("doorlock.BYDAutoDoorLockDevice");
+        observe(v, locks, LOCK, "getDoorLockState");
+        if (!v.controls.containsKey(LOCK)) observe(v, locks, LOCK, "getDoorLockStatus", 1);
         observe(v, body, WINDOW, "getWindowState");
         observe(v, body, MIRROR, "getMirrorFoldState");
         observe(v, body, TRUNK, "getTrunkState");
         observe(v, body, SEAT, "getSeatPosition");
         observe(v, body, MEMORY, "getSeatMemory");
+        v.engineVoiceSource = number(engine, "getEngineSimulatorVoiceSource");
+        v.operationMode = number(energy, "getOperationMode");
         v.signals = sample;
         return v;
+    }
+
+    private static void direction(VehicleSnapshot v, Operation op, int bit) {
+        v.controls.put(op, bit == 0 ? 0 : 1);
+        v.capabilities.observe(op, bit);
+    }
+
+    private void alternatives(VehicleSnapshot v, Object device, Operation op, String... names) {
+        for (String name : names) {
+            observe(v, device, op, name);
+            if (v.controls.containsKey(op)) return;
+        }
     }
 
     private void observe(VehicleSnapshot v,Object device,Operation op,String name,int... zone) {

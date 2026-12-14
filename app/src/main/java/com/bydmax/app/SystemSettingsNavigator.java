@@ -17,7 +17,7 @@ final class SystemSettingsNavigator {
         Toast.makeText(c,(opened?"Em Configurações, procure ":"Ajustes bloqueados. Procure na central por ")+path,
                 Toast.LENGTH_LONG).show();
     }
-    static void gps(Context c) { open(c,"Localização",Settings.ACTION_LOCATION_SOURCE_SETTINGS); }
+    static void gps(Context c) { open(c,"Localização"); }
     static void cell(Context c) { open(c,"Rede e internet → Rede móvel",Settings.ACTION_DATA_ROAMING_SETTINGS,Settings.ACTION_WIRELESS_SETTINGS); }
     static void access(Context c) { open(c,"Acessibilidade → BYD Max",Settings.ACTION_ACCESSIBILITY_SETTINGS); }
     static void media(Context c) { open(c,"Acesso às notificações → BYD Max",Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS); }

@@ -211,7 +211,7 @@ final class ClimateScreen extends LinearLayout {
             if(op==FAN) {
                 float step=w/7;
                 for(int i=0;i<7;i++) {
-                    paint.setColor(c.get(FAN)>i && c.get(FAN)<=7?p.accent:p.border);
+                    paint.setColor(c.airflowLevel()>i && c.airflowLevel()<=7?p.accent:p.border);
                     canvas.drawRoundRect(step*(i+.16f),h*(.69f-i*.095f),step*(i+.84f),h*.88f,dp(4),dp(4),paint);
                 }
             } else if(thermal) {

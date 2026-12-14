@@ -23,6 +23,10 @@ final class VehicleCommandController {
     private long captured;
     boolean demo;
     int min = 16, max = 30;
+    private int measuredWind;
+    int airflowLevel() {
+        return !demo && get(FAN) == 8 && measuredWind > 0 ? measuredWind : get(FAN);
+    }
     String message = "";
 
     VehicleCommandController() { this(new SafetyGate(), null); }
@@ -64,6 +68,7 @@ final class VehicleCommandController {
         caps=snapshot.capabilities;
         values.clear();
         values.putAll(snapshot.controls);
+        measuredWind = snapshot.windLevel;
         min=16; max=30;
         if (snapshot.minTemp>=10 && snapshot.maxTemp<=40 && snapshot.minTemp<snapshot.maxTemp) {
             min=snapshot.minTemp; max=snapshot.maxTemp;

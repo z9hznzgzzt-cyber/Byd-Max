@@ -192,7 +192,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             hint.setTextColor(selected ? p.ink : p.muted);
             TextView arrow = row.findViewById(R.id.category_arrow);
             arrow.setTextColor(selected ? p.ink : p.muted);
-            if (i == 6) { arrow.setText("0.5.8"); arrow.setTextSize(12); }
+            if (i == 6) { arrow.setText(installedVersion()); arrow.setTextSize(12); }
             row.findViewById(R.id.category_line).setBackgroundColor((p.text & 0xffffff) | 0x20000000);
         }
     }
@@ -765,6 +765,12 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         }
         report.append("\n").append(DockMedia.diagnostic(this));
         report.append("\n").append(VehicleCommandController.shared.diagnostic());
+        if (!demo && latestVehicle != null && SystemClock.elapsedRealtime() - latestVehicle.capturedAt <= 5000) {
+            if (latestVehicle.engineVoiceSource != null)
+                report.append("\ngetEngineSimulatorVoiceSource(): ").append(latestVehicle.engineVoiceSource);
+            if (latestVehicle.operationMode != null)
+                report.append("\ngetOperationMode(): ").append(latestVehicle.operationMode);
+        }
         report
                 .append("\nData local: ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new Date()))
                 .append("\n\n").append(describeCentral())
@@ -846,6 +852,15 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             }
         } catch (Exception error) {
             report.append("\nFalha: ").append(error.getClass().getSimpleName());
+        }
+    }
+
+    private String installedVersion() {
+        try {
+            String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            return version == null ? "—" : version;
+        } catch (android.content.pm.PackageManager.NameNotFoundException unavailable) {
+            return "—";
         }
     }
 
