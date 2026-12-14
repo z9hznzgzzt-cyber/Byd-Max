@@ -1,5 +1,11 @@
 # Histórico do BYD Max
 
+## 0.5.10 • Engenharia • código 21
+
+- Monitor de alterações, extremos observados, perfis, marcadores, janela flutuante e comparação A/B.
+- Coleta serial, quarentena de leituras, inventário e callbacks compatíveis. Diagnóstico ZIP na pasta dos relatórios TXT.
+- Sem mudanças no SQLite v3 ou autorização de escritas físicas. Validação de desempenho e callbacks na DiLink pendente.
+
 ## 0.5.9 • Controles e Climatização • código 20
 
 - Quinta aba e atalho configurável, com carroceria, luzes configuráveis, condução, som e recarga em simulação.
@@ -7,7 +13,7 @@
 - Políticas por operação, tratamento dos códigos de hardware ausente, diagnóstico e verificação de retorno sem retentativa automática. Escritas físicas desativadas. SQLite v3 preservado.
 - Corrigidos os sete modos de ventilação, as leituras por área e as configurações de bancos, espelhos, vidros, luzes e recarga. A sondagem inclui oito domínios adicionais e os nomes dos grupos de recursos.
 - Adaptador de comandos com lista de validação vazia e verificação de permissão dos vidros. Nenhuma assinatura descoberta habilita escrita.
-- Validação da HAL na DiLink física pendente. Redesign geral previsto para a 0.6.
+- Validação da HAL na DiLink física pendente. Redesign geral reprogramado para a 0.9.0.
 
 ## 0.5.8 • Viagens e tela inicial • código 19
 

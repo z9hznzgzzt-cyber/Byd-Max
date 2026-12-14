@@ -1,6 +1,18 @@
 # BYD Max
 
-Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.9 · Controles e Climatização**, código 20.
+Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.10 · Modo Engenharia**, código 21.
+
+## Engenharia · diagnóstico de garagem
+
+Com o veículo estacionado, abra **Configurações → Diagnóstico → Engenharia → Iniciar**. A sessão é manual e somente leitura. O painel suspende a consulta normal à HAL durante a sessão. A notificação permite voltar ou encerrar. O monitor exibe mudanças após a primeira amostra e a lista de sinais mostra valores brutos, mínimos, máximos e latência. Um vidro que reportar 98% continua em 98%. Os códigos de marcha permanecem brutos.
+
+1. Escolha o perfil e toque em **Flutuante** para acompanhar os eventos sobre a interface original. Arraste pelo título. Fechar a janela mantém a sessão. O recuo diante de telas prioritárias depende da identificação pela Acessibilidade.
+2. Capture A e aguarde o comparador confirmar. Altere uma função original, aguarde estabilizar e capture B. As capturas são sequenciais e incluem leituras sob demanda. Uma captura explícita também funciona em pausa.
+3. Marque acontecimentos com um preset ou uma observação curta sem dados pessoais. A janela marca com o perfil atual. O contexto preserva alterações de até 15 segundos antes e 10 depois, conforme a coleta disponível.
+4. Aguarde 10 segundos após a última marca, encerre e exporte o ZIP antes de iniciar outra sessão. Os dados ficam em memória e se perdem se o processo terminar. A pasta é a mesma dos diagnósticos TXT, em Android/data/com.bydmax.app/files/Documents. Exclua os arquivos exportados após a análise.
+5. Compartilhe o ZIP com resumo, eventos, comparações, sinais, capacidades e observações. O SHA-256 identifica o APK. A exportação em andamento inclui apenas os dados disponíveis naquele momento.
+
+A coleta usa metas de 250 ms, 500 ms, 2 s e 5 s conforme o perfil, com limite por ciclo e redução por latência. Configurações, áudio e recarga podem exigir o perfil específico ou A/B. Limites em memória de 30 mil amostras, 5 mil eventos, 32 marcadores e 3 mil alterações no histórico circular. Em sessões longas, exporte por etapas. As interfaces de listener incompatíveis ficam apenas no inventário. Os grupos FeatureIds são inspecionados por nome, sem consultar IDs arbitrários.
 
 ## Controles e Climatização
 

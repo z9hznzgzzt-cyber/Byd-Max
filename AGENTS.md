@@ -1,6 +1,6 @@
 # BYD Max • Guia de desenvolvimento
 
-Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. 0.5.9 sobre feature/0.5.9 (a7e52e6). Verifique a versão em `app/build.gradle` antes de começar.
+Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. 0.5.10 sobre feature/0.5.10 (base 73920f6). Verifique a versão em `app/build.gradle` antes de começar.
 
 ## Como trabalhar
 
@@ -48,7 +48,7 @@ A R3 confirmou recusas por assinatura em SPEED_GET e STATISTIC_GET. Consulte a m
    - O controlador compartilhado de produção não possui operações de escrita validadas. O adaptador de envio e retorno é injetado nos testes. Não converter presença de método ou resultado de simulação em autorização. Não mapear códigos de marcha sem evidência local.
    - Em operações físicas, exigir amostra monotônica de até 1 s, velocidade válida e marcha conhecida. Carroceria, espelhos e bancos de posição exigem P e zero exato. DRL, ADB, direção e agendamento exigem zero sem exigir P. Clima, conforto térmico, som e redução do ventilador não exigem P. Validar operação e parâmetros em todos os casos.
    - Tratar 65535, -10011 e -10013 como indisponíveis. Separar calor e ventilação de cada banco. Registrar envio, confirmação, incerteza e bloqueio sem repetir automaticamente. Diagnóstico limitado aos 24 últimos eventos em memória.
-   - **0.6** fica reservada para o redesign visual completo do aplicativo.
+10. **0.5.10 · Engenharia e diagnóstico (code 21)**. Priorizar observação e comparação de sinais em sessão local.
 
 Depois, em 0.6.x, celular primeiro em leitura, depois automação, Valet com PIN e remoto. Criar safe_zones só com locais seguros e nova migração. Reservar 0.7 para voz, 0.8 para câmeras e sentinela com limites térmicos, proteção da bateria e prioridade da ré, 0.9 para pesquisa do cluster Qt/QML separado e 1.0 para estabilização.
 
@@ -57,6 +57,10 @@ Depois, em 0.6.x, celular primeiro em leitura, depois automação, Valet com PIN
 - Exija pareamento presencial, autenticação forte, autorização por dispositivo e ação, criptografia em trânsito, chaves protegidas, revogação, expiração curta e rejeição de mensagens repetidas. Antes de executar, reconfirme ações sensíveis e reavalie localmente todas as condições. Descarte comandos vencidos ou pendentes após desconexão.
 - Voz e IA propõem intenções tipadas de uma lista permitida. Valide parâmetros e confirmação fora do modelo. Sem acesso direto à HAL, terminal ou credenciais. Rejeite ambiguidades. Priorize voz básica offline.
 - Minimize registros, oculte VIN, tokens e localização. Exija consentimento para guardar trajetos e imagens. Defina retenção e exclusão. Audite recusas e resultados sem incluir segredos.
+
+## Engenharia 0.5.10 · código 21
+
+Manter sessões manuais de garagem em leitura. Compartilhar o ponto de criação de dispositivos do BydVehicleRepository e manter a janela como consumidora da sessão. Não deduzir estados físicos de códigos não validados. Testar pausa, sobreposição, marcadores, comparação, privacidade e exportação ZIP em Documents. Não acionar IDs desconhecidos. A série 0.6.x prioriza funcionalidades validadas. O redesign completo fica para 0.9.0.
 
 ## Antes de liberar
 
