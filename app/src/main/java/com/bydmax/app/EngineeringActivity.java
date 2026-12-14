@@ -1,0 +1,138 @@
+package com.bydmax.app;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.Typeface;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
+import java.io.File;
+import java.util.concurrent.atomic.AtomicBoolean;
+import static com.bydmax.app.EngineeringService.*;
+
+public final class EngineeringActivity extends Activity {
+    private TextView status,body;
+    private Button start,pause,overlay,profile;
+    private EditText filter;
+    private int tab;
+    private ThemeManager.Palette palette;
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private static final AtomicBoolean exporting=new AtomicBoolean();
+    private final Runnable refresh=new Runnable(){
+        public void run(){
+            EngineeringSession s=last;
+            start.setText(live==null?"Iniciar":"Encerrar");
+            pause.setText(s!=null && s.paused?"Retomar":"Pausar");
+            overlay.setText(live!=null && live.floating?"Ocultar":"Flutuante");
+            profile.setText(s==null?"Perfil":s.profile+" ▾");
+            status.setText(s==null?"Engenharia · somente leitura":s.summary());
+            String text=s==null?"Inicie uma sessão com o veículo estacionado. Exporte o ZIP antes de iniciar outra sessão ou fechar o processo.":s.display(tab,filter.getText().toString(),100);
+            if(!text.contentEquals(body.getText()))body.setText(text);
+            main.postDelayed(this,500);
+        }
+    };
+    private void toast(String msg){Toast.makeText(getApplicationContext(),msg,Toast.LENGTH_LONG).show();}
+    private int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
+    private LinearLayout row(LinearLayout root){
+        LinearLayout row=new LinearLayout(this);root.addView(row,-1,-2);return row;
+    }
+    private Button button(LinearLayout parent,String name,Runnable callback){
+        Button b=new Button(this);
+        b.setAllCaps(false);b.setText(name);b.setPadding(2,0,2,0);b.setTextSize(14);
+        b.setAutoSizeTextTypeUniformWithConfiguration(10,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        ThemeViews.button(b,palette);
+        b.setOnClickListener(v->callback.run());
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),1);
+        lp.setMargins(dp(2),dp(2),dp(2),dp(2));parent.addView(b,lp);return b;
+    }
+    @Override protected void onCreate(Bundle saved){
+        super.onCreate(saved);
+        palette=new ThemeManager(this).resolve(getResources().getConfiguration().uiMode);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(palette.surface);root.setPadding(dp(10),dp(6),dp(10),dp(8));
+        setContentView(root);
+        status=new TextView(this);status.setTextColor(palette.text);status.setTextSize(16);
+        root.addView(status,-1,-2);
+        LinearLayout controls=row(root);
+        button(controls,"Voltar",this::finish);
+        start=button(controls,"Iniciar",()->{
+            if(live!=null){stopService(new Intent(this,EngineeringService.class));return;}
+            if(busy()){toast("Aguardando a leitura anterior");return;}
+            Runnable begin=()->startForegroundService(new Intent(this,EngineeringService.class));
+            if(last==null)begin.run();
+            else new AlertDialog.Builder(this).setMessage("Substituir a sessão anterior? Exporte o ZIP antes de continuar.")
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Nova sessão",(d,i)->begin.run()).show();
+        });
+        pause=button(controls,"Pausar",()->{if(active())live.togglePause();});
+        profile=button(controls,"Perfil",()->{
+            if(active()) new AlertDialog.Builder(this).setTitle("Prioridade de coleta")
+                    .setItems(EngineeringCollector.PROFILES,(d,i)->{if(active())live.data.profile=EngineeringCollector.PROFILES[i];}).show();
+        });
+        overlay=button(controls,"Flutuante",()->{if(active())live.floating=!live.floating;});
+        LinearLayout tabs=row(root);
+        String[] sections={"Monitor","Sinais","Comparador","Dispositivos"};
+        for(int i=0;i<sections.length;i++){
+            int page=i;button(tabs,sections[i],()->tab=page);
+        }
+        LinearLayout actions=row(root);
+        button(actions,"Capturar A",()->capture(1));button(actions,"Capturar B",()->capture(2));
+        button(actions,"Marcar",this::marker);button(actions,"Exportar ZIP",this::export);
+        filter=new EditText(this);filter.setSingleLine();filter.setTextColor(palette.text);
+        filter.setHintTextColor(palette.muted);filter.setHint("Filtrar sinais ou métodos");
+        root.addView(filter,-1,dp(44));
+        ScrollView scroll=new ScrollView(this);body=new TextView(this);
+        body.setTextColor(palette.text);body.setTypeface(Typeface.MONOSPACE);body.setTextSize(14);
+        body.setPadding(dp(5),dp(8),dp(5),dp(80));body.setLineSpacing(dp(3),1);
+        scroll.addView(body,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        if(saved!=null){tab=saved.getInt("tab");filter.setText(saved.getString("filter"));}
+        root.setFocusableInTouchMode(true);root.requestFocus();
+    }
+    @Override protected void onSaveInstanceState(Bundle out){
+        super.onSaveInstanceState(out);out.putInt("tab",tab);out.putString("filter",filter.getText().toString());
+    }
+    @Override protected void onResume(){super.onResume();refresh.run();}
+    @Override protected void onPause(){main.removeCallbacks(refresh);super.onPause();}
+    private boolean active(){if(live!=null)return true;toast("Inicie a sessão primeiro");return false;}
+    private void capture(int which){
+        if(!active())return;
+        synchronized(last){
+            if(which==2 && last.a.isEmpty()){toast("Capture A primeiro");return;}
+        }
+        if(live.collector.request.compareAndSet(0,which)){tab=2;toast("Captura solicitada");}
+        else toast("Aguarde a captura atual");
+    }
+    private void marker(){
+        if(!active())return;
+        String[] items={"Vidro","Porta","Climatização","Câmbio","Energia","Áudio","Outra observação"};
+        new AlertDialog.Builder(this).setTitle("Marcar evento").setItems(items,(d,i)->{
+            if(!active())return;
+            if(i<items.length-1){live.mark(items[i]);toast("Evento marcado");return;}
+            EditText input=new EditText(this);input.setHint("Sem dados pessoais");input.setSingleLine();
+            new AlertDialog.Builder(this).setTitle("Observação").setView(input).setPositiveButton("Salvar",(dialog,w)->{
+                if(active())live.mark(input.getText().toString().replaceAll("(?i)([0-9a-f]{2}[:-]){5}[0-9a-f]{2}|[a-z0-9]{17,}","[oculto]")
+                        .replaceAll("[\\p{Cntrl}]"," ").trim().replaceFirst("(?s)^(.{0,160}).*$","$1"));
+            }).show();
+        }).show();
+    }
+    private void export(){
+        EngineeringSession s=last;
+        if(s==null || !exporting.compareAndSet(false,true)){toast("Sem sessão ou exportação em andamento");return;}
+        new Thread(()->{
+            try {
+                String build="BYD Max "+BuildConfig.VERSION_NAME+" ("+BuildConfig.VERSION_CODE+") · "+BuildConfig.BUILD_TYPE+
+                        "\nFirmware "+Build.VERSION.INCREMENTAL+"\nAPK SHA-256 "+digest();
+                File file=s.save(getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS),build);
+                runOnUiThread(()->toast("ZIP salvo em "+file.getAbsolutePath()));
+            } catch(Exception error){runOnUiThread(()->toast("Falha ao salvar ZIP · "+error.getClass().getSimpleName()));}
+            finally{exporting.set(false);}
+        },"engineering-zip").start();
+    }
+    private String digest() throws Exception {
+        java.security.MessageDigest hash=java.security.MessageDigest.getInstance("SHA-256");
+        try(java.io.InputStream in=new java.io.FileInputStream(getPackageCodePath())){
+            byte[] buf=new byte[32768];int n;
+            while((n=in.read(buf))!=-1)hash.update(buf,0,n);
+        }
+        return String.format(java.util.Locale.ROOT,"%064x",new java.math.BigInteger(1,hash.digest()));
+    }
+}

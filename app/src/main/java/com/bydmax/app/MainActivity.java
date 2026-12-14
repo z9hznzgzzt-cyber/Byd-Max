@@ -92,10 +92,17 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                 recordingButton.setText(label);
                 if (!recording) updateTrips();
             }
-            if (!demo && !telemetryInFlight) {
+            if (!demo && !telemetryInFlight && !EngineeringService.busy()) {
                 telemetryInFlight = true;
                 telemetryExecutor.execute(() -> {
-                    VehicleSnapshot read = vehicleRepository.read();
+                    VehicleSnapshot read;
+                    synchronized (BydVehicleRepository.class) {
+                        if (EngineeringService.busy()) {
+                            runOnUiThread(() -> telemetryInFlight = false);
+                            return;
+                        }
+                        read = vehicleRepository.read();
+                    }
                     runOnUiThread(() -> {
                         telemetryInFlight = false;
                         latestVehicle = read;
@@ -752,7 +759,8 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                 .setNeutralButton("Teste DiLink", (dialog, which) -> startBydTelemetryProbe())
                 .setPositiveButton("Permissões", (dialog, which) ->
                         open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))))
-                .setNegativeButton("Fechar", null).show();
+                .setNegativeButton("Engenharia", (d,w) ->
+                        startActivity(new Intent(this, EngineeringActivity.class))).show();
     }
 
     private String fullDiagnostic() {
@@ -895,6 +903,10 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     private void readBydTelemetry() {
         if (isFinishing() || isDestroyed() || telemetryProbeRunning) return;
+        if (EngineeringService.busy()) {
+            android.widget.Toast.makeText(this,"Encerre a sessão de Engenharia primeiro",1).show();
+            return;
+        }
         telemetryProbeRunning = true;
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Telemetria do carro")
