@@ -31,10 +31,17 @@ public class Engineering511Test {
         EngineeringEvents events=new EngineeringEvents();
         EngineeringSession session=new EngineeringSession();
         assertTrue(events.attach("bodywork",d,Device.class.getMethod("registerListener",IBYDAutoListener.class),session));
+        android.os.IBinder identity=d.listener.asBinder();
+        assertNotNull(identity);
+        session.paused=true;
+        assertSame(identity,d.listener.asBinder());
+        session.paused=false;
+        d.listener.onDataChanged();
         d.listener.onDataChanged(new Event());
         d.listener.onDataEventChanged(42,77);
         d.listener.onDataEventChanged(43,"private");
         events.drain(session,88);
+        assertFalse(session.inventory.containsKey("Eventos descartados"));
         assertEquals(42,new JSONObject(session.events.peek()).getInt("featureId"));
         assertEquals("push",new JSONObject(session.events.peek()).getString("origem"));
         assertEquals("77",session.signals.get("bodywork.push.42").value);
@@ -42,6 +49,23 @@ public class Engineering511Test {
         assertFalse(session.display(0,"",5).contains("private"));
         events.close();
         assertNull(d.listener);
+    }
+    public static class DeniedDevice {
+        int registrations,removals;
+        public void registerListener(IBYDAutoListener listener){
+            registrations++;
+            throw new SecurityException();
+        }
+        public void unregisterListener(IBYDAutoListener listener){removals++;}
+    }
+    @Test public void failedRegistrationDoesNotScheduleCleanup() throws Exception {
+        DeniedDevice d=new DeniedDevice();
+        EngineeringEvents events=new EngineeringEvents();
+        assertFalse(events.attach("light",d,DeniedDevice.class.getMethod("registerListener",IBYDAutoListener.class),
+                new EngineeringSession()));
+        events.close();
+        assertEquals(1,d.registrations);
+        assertEquals(0,d.removals);
     }
     @Test public void diskSurvivesPreviewEvictionAndCompacts() throws Exception {
         EngineeringSession s=new EngineeringSession();

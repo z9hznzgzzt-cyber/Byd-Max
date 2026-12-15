@@ -13,6 +13,11 @@ final class EngineeringEvents {
     private volatile boolean active=true;
     private final java.util.concurrent.atomic.AtomicInteger lost=new java.util.concurrent.atomic.AtomicInteger();
 
+    private static boolean isBinderAccessor(Method method){
+        return method.getName().equals("asBinder") && method.getParameterCount()==0 &&
+                method.getReturnType()==android.os.IBinder.class && !Modifier.isStatic(method.getModifiers());
+    }
+
     boolean attach(String group,Object device,Method register,EngineeringSession data) {
         if(!group.matches("bodywork|doorlock|ac|setting|light|audio|multimedia|radio|energy|charging|gearbox|tyre|radar") ||
                 !register.getName().equals("registerListener") || register.getParameterCount()!=1 ||
@@ -26,6 +31,7 @@ final class EngineeringEvents {
             int callbacks=0;
             for(Method method:type.getMethods()){
                 if(nativeApi){
+                    if(isBinderAccessor(method))continue;
                     if(method.getReturnType()!=void.class) return false;
                     if(method.getName().equals("onDataEventChanged") || method.getName().equals("onDataChanged")) callbacks++;
                     continue;
@@ -37,10 +43,14 @@ final class EngineeringEvents {
                 callbacks++;
             }
             if(callbacks==0)return false;
+            // Stable local identity only. This does not implement a remote AIDL stub.
+            final android.os.IBinder binder=nativeApi?new android.os.Binder():null;
             Object listener=Proxy.newProxyInstance(type.getClassLoader(),new Class<?>[]{type},(proxy,m,args)->{
                 if(m.getName().equals("equals"))return proxy==args[0];
                 if(m.getName().equals("hashCode"))return System.identityHashCode(proxy);
                 if(m.getName().equals("toString"))return "BYD Max · Engenharia";
+                if(nativeApi && isBinderAccessor(m))return binder;
+                if(args==null || args.length==0)return null;
                 if(active && !data.ended && !data.paused){
                     if(nativeApi){
                         try {
@@ -60,11 +70,11 @@ final class EngineeringEvents {
                 }
                 return null;
             });
+            register.invoke(device,listener);
             cleanup.add(()->{
                 try{remove.invoke(device,listener);}
                 catch(ReflectiveOperationException | RuntimeException | LinkageError error){data.info(group+".push","Falha ao remover");}
             });
-            register.invoke(device,listener);
             data.info(group+".push","Ativo · "+type.getSimpleName());
             return true;
         } catch(ReflectiveOperationException | RuntimeException | LinkageError error){
