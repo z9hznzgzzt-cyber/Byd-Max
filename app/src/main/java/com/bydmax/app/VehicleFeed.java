@@ -90,12 +90,68 @@ final class VehicleFeed {
             VehicleSnapshot old=state.getValue();
             if(old!=next){
                 state.setValue(next);
-                VehicleCommandController.shared.update(next,SafetyGate.Gear.UNKNOWN);
+                VehicleCommandController.shared.update(next,SafetyGate.gear(next.gear));
                 for(Consumer<VehicleSnapshot> observer:new ArrayList<>(observers))observer.accept(next);
             }
             if(!observers.isEmpty())main.postDelayed(this,100);
         }
     };
+    void climate(VehicleCapabilities.Operation op,int value,java.util.function.BooleanSupplier active,
+                 java.util.function.BiConsumer<CommandResult,String> callback){
+        long token=epoch, requested=SystemClock.elapsedRealtimeNanos();
+        VehicleSignalCatalog key=SafetyGate.feedback(op);
+        java.util.function.BooleanSupplier ready=()->running && epoch==token && !broken &&
+                !EngineeringService.busy() && active.getAsBoolean();
+        java.util.function.BiConsumer<CommandResult,String> finish=(status,msg)->
+                main.post(()->callback.accept(status,msg));
+        io.execute(()->{
+            try{
+                int raw;
+                synchronized(BydVehicleRepository.class){
+                    if(!ready.getAsBoolean())throw new BydCommandPort.Blocked("Sessão inativa");
+                    raw=AcWriter.send(devices.get("ac"),op,value,()->{
+                        long now=SystemClock.elapsedRealtimeNanos();
+                        return ready.getAsBoolean() && now>=requested && now-requested<=1_000_000_000L &&
+                                SafetyGate.climate(op,value,false,readings.snapshot(now),now)==SafetyGate.Decision.ALLOWED;
+                    });
+                }
+                if(raw!=0){
+                    finish.accept(CommandResult.BLOCKED,(raw==-10013?"RESTRITO":"FALHA")+" · retorno "+raw);
+                    return;
+                }
+                long sent=SystemClock.elapsedRealtimeNanos();
+                io.schedule(()->{
+                    boolean confirmed=false;
+                    try{
+                        synchronized(BydVehicleRepository.class){
+                            if(ready.getAsBoolean()){
+                                poll(key,token);
+                                VehicleSnapshot after=readings.snapshot(SystemClock.elapsedRealtimeNanos());
+                                SignalValue sample=after.readings.get(key);
+                                confirmed=sample!=null && sample.startNanos>=sent &&
+                                        sample.status==SignalValue.Status.VALID && sample.connectionGenerationId==token &&
+                                        Integer.valueOf(value).equals(after.controls.get(op));
+                            }
+                        }
+                    }catch(RuntimeException | LinkageError failure){
+                        confirmed=false;
+                    }finally{
+                        finish.accept(confirmed?CommandResult.CONFIRMED:CommandResult.UNCERTAIN,
+                                confirmed?"Confirmado · retorno 0":"Sem confirmação · retorno 0");
+                    }
+                },600,TimeUnit.MILLISECONDS);
+            }catch(BydCommandPort.Blocked blocked){
+                finish.accept(CommandResult.BLOCKED,blocked.getMessage());
+            }catch(Exception | LinkageError error){
+                Throwable cause=error instanceof InvocationTargetException?error.getCause():error;
+                String reason=cause instanceof SecurityException?"RESTRITO · acesso negado":
+                        cause instanceof ReflectiveOperationException || cause instanceof IllegalArgumentException?
+                        "INDISPONÍVEL · confira o recurso":"FALHA · comunicação";
+                finish.accept(CommandResult.BLOCKED,reason);
+            }
+        });
+    }
+
     private void disconnect(){
         for(Runnable r:detach)r.run();
         observedGroups.clear();attachAfter.clear();

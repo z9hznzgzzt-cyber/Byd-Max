@@ -9,8 +9,12 @@ import static com.bydmax.app.CommandResult.*;
 final class VehicleCommandController {
     static final VehicleCommandController shared = new VehicleCommandController();
     VehicleSnapshot current;
+    private VehicleFeed feed;
+    private volatile long session;
+    private boolean pending;
 
     void connect(android.content.Context context) {
+        if(this==shared)feed=VehicleFeed.from(context);
         if (port instanceof BydCommandPort) ((BydCommandPort) port).connect(context);
     }
     interface Port {
@@ -46,6 +50,7 @@ final class VehicleCommandController {
 
     void simulation(boolean enabled, int kmh) {
         if (demo != enabled) {
+            session++;pending=false;
             current=null;
             values.clear();
             caps = new VehicleCapabilities();
@@ -80,6 +85,7 @@ final class VehicleCommandController {
         if (snapshot.minTemp>=10 && snapshot.maxTemp<=40 && snapshot.minTemp<snapshot.maxTemp) {
             min=snapshot.minTemp; max=snapshot.maxTemp;
         }
+        if(this==shared){min=17;max=32;}
         changed();
     }
 
@@ -89,6 +95,7 @@ final class VehicleCommandController {
 
     void clearReading() {
         if (demo) return;
+        session++;pending=false;
         current=null;
         speed=null;
         captured=0;
@@ -116,7 +123,7 @@ final class VehicleCommandController {
         return decision;
     }
     String badge() {
-        if (!demo) return "Bloqueado · operações físicas sem validação";
+        if (!demo) return "Climatização real · carroceria bloqueada";
         return speed!=null && speed==0 ? "Simulação · Estacionado · P" : "Simulação · Carroceria bloqueada em movimento";
     }
 
@@ -135,7 +142,18 @@ final class VehicleCommandController {
     }
 
     CommandResult command(Operation op,int v) {
-        return execute(op,v,android.os.SystemClock.elapsedRealtime());
+        if(this!=shared || demo)return execute(op,v,android.os.SystemClock.elapsedRealtime());
+        SafetyGate.Decision decision=SafetyGate.climate(op,v,demo,current,android.os.SystemClock.elapsedRealtimeNanos());
+        if(decision!=SafetyGate.Decision.ALLOWED)return result(op,BLOCKED,decision.message);
+        if(feed==null || pending)return result(op,BLOCKED,pending?"Aguarde o retorno":"HAL indisponível");
+        pending=true;
+        long token=session;
+        feed.climate(op,v,()->session==token && !demo,(status,detail)->{
+            if(session!=token || demo)return;
+            pending=false;
+            result(op,status,detail);
+        });
+        return result(op,SENT,"Verificando A/C…");
     }
     CommandResult execute(Operation op,int v,long now) {
         SafetyGate.Decision decision=check(op,now);

@@ -68,6 +68,7 @@ final class BydCommandPort implements VehicleCommandController.Port {
 
     static Signature signature(Operation op, int value) throws Blocked {
         switch (op) {
+            case AC_POWER: return new Signature(AC, "setAcStartState", 2);
             case DRIVER: case PASSENGER: return new Signature(AC, "setAcTemperature", 4);
             case FAN: return new Signature(AC, value == 8 ? "setAcControlMode" : "setAcWindLevel", 2);
             case COMPRESSOR: return new Signature(AC, "setAcCompressorMode", 2);
@@ -103,7 +104,7 @@ final class BydCommandPort implements VehicleCommandController.Port {
             throw new Blocked("Operação não autorizada");
     }
 
-    private static int integer(Object device, String getter) throws ReflectiveOperationException, Blocked {
+    static int integer(Object device, String getter) throws ReflectiveOperationException, Blocked {
         Method method = device.getClass().getMethod(getter);
         if (method.getReturnType() != int.class) throw new Blocked("Leitura incompatível");
         int value = (Integer) method.invoke(device);

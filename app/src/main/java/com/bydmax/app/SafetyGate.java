@@ -5,7 +5,56 @@ import com.bydmax.app.VehicleCapabilities.Operation;
 
 /** Apenas decisão. Não interpreta números da HAL nem executa comandos. */
 final class SafetyGate {
-    // Dedicated laboratory exception. Never adds DRIVER to the production allowlist.
+    // Production eligibility is independent of read capabilities and of the laboratory probe.
+    static VehicleSignalCatalog feedback(Operation op){
+        if(op==null)return null;
+        switch(op){
+            case AC_POWER:return VehicleSignalCatalog.AC;
+            case DRIVER:return VehicleSignalCatalog.LEFT;
+            case PASSENGER:return VehicleSignalCatalog.RIGHT;
+            case FAN:return VehicleSignalCatalog.WIND;
+            case SYNC:return VehicleSignalCatalog.SEPARATE;
+            case COMPRESSOR:return VehicleSignalCatalog.COMP;
+            case RECIRCULATE:return VehicleSignalCatalog.CYCLE;
+            case MAX_AC:return VehicleSignalCatalog.MAX;
+            case FRONT:return VehicleSignalCatalog.FRONT_GLASS;
+            case REAR:return VehicleSignalCatalog.BACK_GLASS;
+            case FACE:case FEET:case GLASS:return VehicleSignalCatalog.FLOW;
+            default:return null;
+        }
+    }
+
+    static Gear gear(Double code){
+        if(code==null || code!=Math.rint(code) || code<1 || code>4)return Gear.UNKNOWN;
+        switch(code.intValue()){
+            case 1:return Gear.P;
+            case 2:return Gear.R;
+            case 3:return Gear.N;
+            case 4:return Gear.D;
+            default:return Gear.UNKNOWN;
+        }
+    }
+
+    static Decision climate(Operation op,int value,boolean demo,VehicleSnapshot v,long nowNs){
+        if(demo)return Decision.SIMULATION;
+        VehicleSignalCatalog key=feedback(op);
+        if(key==null)return Decision.DENIED;
+        if(op==Operation.DRIVER || op==Operation.PASSENGER ? value<17 || value>32 :
+                op==Operation.FAN ? value<1 || value>7 : value<0 || value>1)return Decision.DENIED;
+        if(v==null || gear(v.gear)==Gear.UNKNOWN || v.speed==null ||
+                !Double.isFinite(v.speed) || v.speed<0 || v.speed>360)return Decision.INVALID;
+        long generation=-1;
+        for(VehicleSignalCatalog k:new VehicleSignalCatalog[]{VehicleSignalCatalog.SPEED,VehicleSignalCatalog.GEAR,key}){
+            SignalValue s=v.readings.get(k);
+            if(s==null || s.status!=SignalValue.Status.VALID || s.source==null || s.source==SignalValue.Source.DEMO ||
+                    s.startNanos<=0 || s.endNanos<s.startNanos || s.endNanos>nowNs ||
+                    (generation!=-1 && generation!=s.connectionGenerationId) ||
+                    (k!=key && nowNs-s.startNanos>1_000_000_000L))return Decision.INVALID;
+            generation=s.connectionGenerationId;
+        }
+        return v.controls.containsKey(op)?Decision.ALLOWED:Decision.UNSUPPORTED;
+    }
+
     static boolean acProbe(boolean demo,double gear,double speed,double power,double temp,long elapsedMs){
         return !demo && gear==1 && speed==0 && power==1 && temp>=17 && temp<=32
                 && temp==Math.rint(temp) && elapsedMs>=0 && elapsedMs<=1000;
@@ -38,7 +87,7 @@ final class SafetyGate {
             case WINDOW: case LOCK: case SEAT: case TRUNK: case MEMORY: case MIRROR:
             case ALL_WINDOWS: case SEAT_RETURN: case ENGINE_SOURCE: case OPERATION_MODE:
                 return Policy.PARK;
-            case FAN: case DRIVER: case PASSENGER: case COMPRESSOR: case SYNC: case MAX_AC:
+            case AC_POWER: case FAN: case DRIVER: case PASSENGER: case COMPRESSOR: case SYNC: case MAX_AC:
             case FACE: case FEET: case GLASS: case FRONT: case REAR: case RECIRCULATE:
             case PURIFY: case HEAT_LEFT: case COOL_LEFT: case HEAT_RIGHT: case COOL_RIGHT:
                 return Policy.CLIMATE;

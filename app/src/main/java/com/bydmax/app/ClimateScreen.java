@@ -38,9 +38,10 @@ final class ClimateScreen extends LinearLayout {
             Double external=current==null?null:current.value(VehicleSignalCatalog.OUTSIDE);
             title.setText(external==null?"Climatização":"Clima · "+units.temperature(external));
         });
-        TextView mode=text(c.demo?"Simulação":"Somente leitura",12);
+        TextView mode=text(c.demo?"Simulação":"A/C real",12);
         mode.setTextColor(p.accent);
-        header.addView(mode,dp(104),-1);
+        header.addView(mode,dp(c.demo?104:160),-1);
+        if(!c.demo)bindings.add(()->mode.setText(c.message.isEmpty()?"A/C real":c.message));
 
         if(!c.demo){
             TextView air=text("",14);
@@ -93,7 +94,7 @@ final class ClimateScreen extends LinearLayout {
         group(console,flow,7,52);
         fan.setPadding(dp(4),0,dp(4),0);
         if(c.visible(FAN)) {
-            action(power,FAN,"OFF",0);
+            if(c.demo)action(power,FAN,"OFF",0);
             ImageView icon=new ImageView(context);
             icon.setImageResource(R.drawable.dock_fan);
             icon.setColorFilter(p.accent);
@@ -102,6 +103,7 @@ final class ClimateScreen extends LinearLayout {
         } else fan.setVisibility(GONE);
         action(power,COMPRESSOR,"A/C",-1);
         action(power,FAN,"AUTO",8);
+        if(!c.demo)action(power,AC_POWER,"Ligar/Desl.",-1);
         action(power,SYNC,"SYNC",-1);
         action(power,MAX_AC,"MAX A/C",-1);
         action(flow,FACE,"Rosto",-1);
@@ -110,7 +112,7 @@ final class ClimateScreen extends LinearLayout {
         action(flow,FRONT,"Frontal", -1);
         action(flow,REAR,"Traseiro",-1);
         action(flow,RECIRCULATE,"Ar interno",-1);
-        action(flow,PURIFY,"PM2.5",-1);
+        if(c.demo)action(flow,PURIFY,"PM2.5",-1);
     }
 
     void refresh() {
@@ -157,6 +159,7 @@ final class ClimateScreen extends LinearLayout {
     private void action(LinearLayout parent,Operation op,String label,int target) {
         if(!c.visible(op)) return;
         Button b=button(label,()->send(op,target<0?(c.on(op)?0:1):target));
+        if(!c.demo && op==FAN && target==8)b.setEnabled(false);
         if(op==MAX_AC || op==GLASS) {
             b.setText(op==MAX_AC?"MAX\nA/C":"Para-\nbrisa");
             b.setContentDescription(label);
@@ -268,8 +271,12 @@ final class ClimateScreen extends LinearLayout {
                 getParent().requestDisallowInterceptTouchEvent(true);
             }
             if(action==android.view.MotionEvent.ACTION_CANCEL) return true;
-            if(action==android.view.MotionEvent.ACTION_UP) { performClick(); return true; }
-            if(action!=android.view.MotionEvent.ACTION_MOVE && action!=android.view.MotionEvent.ACTION_DOWN) return true;
+            if(action==android.view.MotionEvent.ACTION_UP) {
+                performClick();
+                if(c.demo)return true;
+            }
+            if(!c.demo && action!=android.view.MotionEvent.ACTION_UP)return true;
+            if(c.demo && action!=android.view.MotionEvent.ACTION_MOVE && action!=android.view.MotionEvent.ACTION_DOWN)return true;
             float y=Math.max(0,Math.min(.99999f,e.getY()/Math.max(1,getHeight())));
             int next=op==FAN?Math.max(1,Math.min(7,1+(int)(7*e.getX()/Math.max(1,getWidth())))):
                     thermal?heat()-(int)(y*(heat()+1+cool())):c.temperature(y);

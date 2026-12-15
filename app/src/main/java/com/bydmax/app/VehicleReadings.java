@@ -31,7 +31,7 @@ final class VehicleReadings {
         if(source==LEGACY && modern.containsKey(key) && end-modern.get(key)<key.ttl)return false;
         boolean valid=value!=null && key.valid(value);
         if(!valid && source!=POLL)return false;
-        if(!valid && !restricted && previous!=null && previous.status==VALID && end-previous.endNanos<key.ttl)return false;
+        if(!valid && key!=SPEED && key!=GEAR && !restricted && previous!=null && previous.status==VALID && end-previous.endNanos<key.ttl)return false;
         if(valid && key==VOICE && value!=0){
             if(end>=voiceUntil) savedPreset=get(EQ);
             voiceUntil=end+15_000_000_000L;
@@ -75,6 +75,7 @@ final class VehicleReadings {
                     data.containsKey(k)&&data.get(k).status==RESTRICTED?VehicleCapabilities.State.RESTRICTED:VehicleCapabilities.State.UNAVAILABLE;
         }
         for(Operation op:Operation.values())v.capabilities.record(op,VehicleCapabilities.State.UNAVAILABLE);
+        bind(v,Operation.AC_POWER,get(AC));
         bind(v,Operation.DRIVER,get(LEFT));bind(v,Operation.PASSENGER,get(RIGHT));
         bind(v,Operation.FRONT,get(FRONT_GLASS));bind(v,Operation.REAR,get(BACK_GLASS));
         bind(v,Operation.COMPRESSOR,get(COMP));bind(v,Operation.RECIRCULATE,get(CYCLE));
