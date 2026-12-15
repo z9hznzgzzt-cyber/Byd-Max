@@ -114,8 +114,12 @@ public final class EngineeringActivity extends Activity {
         button(actions,"Marcar",this::marker);button(actions,"Exportar ZIP",this::export);
         LinearLayout search=row(root);
         filter=new EditText(this);filter.setSingleLine();filter.setTextColor(palette.text);
-        filter.setHintTextColor(palette.muted);filter.setHint("Filtrar sinais ou métodos");
+        filter.setHintTextColor(palette.muted);filter.setHint("Sinal, método ou @domínio");
         search.addView(filter,new LinearLayout.LayoutParams(0,dp(48),3));
+        String[] domains={"Todos","ac","bodywork","light","audio","energy","charging","gearbox","setting","doorlock","radio","statistic","radar","tyre","speed","android","multimedia"};
+        button(search,"Domínio",()->new AlertDialog.Builder(this).setItems(domains,(d,i)->{
+            filter.setText(i==0?"":"@"+domains[i]);tab=0;frozen=false;
+        }).show());
         onlyNew=saved!=null && saved.getBoolean("onlyNew");
         Button mode=button(search,onlyNew?"Só novos":"Todos",()->{});
         mode.setOnClickListener(v->{

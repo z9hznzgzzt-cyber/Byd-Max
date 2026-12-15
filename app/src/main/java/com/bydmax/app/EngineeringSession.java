@@ -109,6 +109,7 @@ final class EngineeringSession {
         String line;
         while((line=queuedEvents.poll())!=null)journal.line("eventos.json",line);
         while((line=queuedLines.poll())!=null)journal.line("historico.txt",line);
+        archive(at);
         journal.flush(at);
         if(checkpoint)journal.checkpoint(files(""));
     }
@@ -120,7 +121,30 @@ final class EngineeringSession {
     }
     volatile boolean paused, ended;
     volatile long heartbeat;
-    int discarded;
+    private int markerCount,previewRemoved,eventEvictions,markerFailures;
+    private final StringBuilder markerIndex=new StringBuilder();
+    private final Map<String,double[]> ranges=new LinkedHashMap<>();
+    private final Map<String,String> latestAnalog=new HashMap<>();
+    private static boolean noisy(String k){
+        String id=EngineeringLabels.base(k);
+        return id.endsWith(".300941320") || id.endsWith(".1145045016");
+    }
+    private void aggregate(String key,String raw){
+        if(!noisy(key))return;
+        try{
+            double n=Double.parseDouble(raw);
+            if(!Double.isFinite(n) || failure(key,raw))return;
+            double[] span=ranges.computeIfAbsent(key,k->new double[]{n,n});
+            span[0]=Math.min(span[0],n);span[1]=Math.max(span[1],n);
+        }catch(NumberFormatException ignored){}
+    }
+    private synchronized void archive(long at)throws IOException{
+        while(!marks.isEmpty() && at>marks.getFirst().at+10000){
+            try{journal.line("marcas.txt",marks.getFirst().text.toString());}
+            catch(IOException failure){markerFailures++;throw failure;}
+            marks.removeFirst();
+        }
+    }
     long count;
     static final class Sample {
         final long at;
@@ -140,7 +164,9 @@ final class EngineeringSession {
         }
     }
     synchronized void mark(long at,String label) {
-        if(marks.size()>=32) { marks.removeFirst(); discarded++; }
+        if(ended)return;
+        markerCount++;
+        markerIndex.append(at).append(" ms · ").append(label).append('\n');
         Mark m=new Mark(at,label);
         for(Sample s:ring) m.add(s);
         marks.add(m);
@@ -151,7 +177,7 @@ final class EngineeringSession {
         try{
             long at=e.ns/1000000;
             Signal old=signals.get(e.key);
-            if(e.legacy && old!=null && e.key.contains(".legacy.")){
+            if(e.legacy && old!=null && noisy(e.key)){
                 // Conservar transições curtas e limitar fluxos contínuos sem identidade de feature.
                 if(at-old.burstStart>=1000){old.burst=0;old.burstStart=at;}
                 if(++old.burst>8 && !old.value.equals(e.value)){
@@ -181,7 +207,7 @@ final class EngineeringSession {
         event(at,"Tecla "+key,"",value);
     }
     private void event(long at,String key,String old,String raw) {
-        if(events.size()>=5000){events.removeFirst();discarded++;}
+        if(events.size()>=5000){events.removeFirst();eventEvictions++;}
         int pos=key.indexOf(".push.");
         String source=key.startsWith("Tecla ")?"KeyEvent":key.contains(".legacy.")?"push":
                 key.endsWith("(derivado)")?"derivado":pos<0?(key.equals("Marcador")?"manual":"consulta"):"push";
@@ -197,7 +223,11 @@ final class EngineeringSession {
         if(!key.equals("Marcador") && failure(key,raw)){
             line=at+" ms   "+key+" · indisponível ("+raw+")";
         }else{
-            if(changes.size()>=300)details.remove(changes.removeLast());
+            if(noisy(key)){
+                String previous=latestAnalog.put(key,line);
+                if(previous!=null){changes.remove(previous);details.remove(previous);}
+            }
+            if(changes.size()>=300){details.remove(changes.removeLast());previewRemoved++;}
             String interpretation=text.startsWith("[NOVO]")?"Nome oficial · significado pendente":
                     text.startsWith("[DESCONHECIDO]")?"Sem interpretação":"Tradução diagnóstica";
             details.put(line,source+" · "+key+"\n"+(old.isEmpty()?"":old+" → ")+raw+"\n"+interpretation);
@@ -239,6 +269,7 @@ final class EngineeringSession {
             timestamps.incrementAndGet();
             return;
         }
+        aggregate(key,raw);
         Signal old=signals.get(key);
         if(old!=null && !raw.equals(old.value) && belowThreshold(key,old.value,raw)){
             // Compare future samples against the last published value, not each small step.
@@ -301,6 +332,11 @@ final class EngineeringSession {
         if(tab==2) return comparison+"\n"+automatic;
         StringBuilder out=new StringBuilder();
         if(tab==0) {
+            if(!onlyNew && limit>4)for(Map.Entry<String,double[]> entry:ranges.entrySet()){
+                if(!matches(entry.getKey(),filter))continue;
+                double[] span=entry.getValue();
+                out.append(entry.getKey()).append(" · mín ").append(span[0]).append(" / máx ").append(span[1]).append('\n');
+            }
             for(String line:changes) {
                 if(onlyNew && !line.contains(" ms   [NOVO] ") && !line.contains(" ms   [DESCONHECIDO] "))continue;
                 if(!matches(line,filter) && !matches(details.getOrDefault(line,""),filter))continue;
@@ -328,17 +364,21 @@ final class EngineeringSession {
         return out.toString();
     }
     private boolean matches(String value,String filter) {
+        if(filter.startsWith("@")){
+            String prefix=filter.substring(1).trim()+".";
+            return value.startsWith(prefix)||value.contains(" · "+prefix);
+        }
         return value.toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT));
     }
     synchronized String summary(){
-        return status+"  ·  "+signals.size()+" sinais  ·  "+count+" leituras  ·  "+marks.size()+" marcas · "+repeated+" repetições agrupadas";
+        return status+"  ·  "+signals.size()+" sinais  ·  "+count+" leituras  ·  "+markerCount+" marcas · "+repeated+" repetições agrupadas";
     }
     synchronized void info(String name,String value){inventory.put(name,value);}
     synchronized void state(String message){status=message;}
     private synchronized Map<String,String> files(String build) {
         Map<String,String> result=new LinkedHashMap<>();
         result.put("resumo.txt",build+"\nInício (Unix ms) "+start+"\n"+summary()+"\nColeta automática"+
-                "\nRemoções da prévia em memória "+discarded+"\nTempos relativos ao início em ms. Marcadores de −15 s a +10 s, conforme coleta disponível.");
+                "\nRemoções da prévia em memória "+previewRemoved+"\nEvicções de eventos em memória "+eventEvictions+"\nFalhas de gravação de marcas "+markerFailures+"\n"+markerIndex+"\nTempos relativos ao início em ms. Marcadores de −15 s a +10 s, conforme coleta disponível.");
         if(journal==null)result.put("sinais.csv",EngineeringJournal.HEADER+"\n"+String.join("\n",csv));
         if(journal==null)result.put("eventos.json","["+String.join(",\n",events)+"]");
         result.put("comparacoes.txt",comparison+"\n"+automatic);

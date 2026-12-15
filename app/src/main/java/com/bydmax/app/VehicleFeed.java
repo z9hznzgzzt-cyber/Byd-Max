@@ -35,9 +35,9 @@ final class VehicleFeed {
     private volatile long epoch;
     private volatile boolean running;
     private volatile boolean broken;
-    private long lastTick, workerEpoch;
+    private long lastTick;
     private int cursor;
-    private static final VehicleSignalCatalog[] KEYS=values();
+    private static final VehicleSignalCatalog[] KEYS=VehicleSignalCatalog.values();
 
     private VehicleFeed(Context app){
         this.app=app;

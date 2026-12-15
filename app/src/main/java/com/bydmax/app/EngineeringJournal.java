@@ -98,6 +98,8 @@ final class EngineeringJournal {
                     Path path=new File(dir,name).toPath();
                     if(Files.exists(path))Files.copy(path,zip);
                     else if(name.endsWith(".json"))zip.write("{}".getBytes(StandardCharsets.UTF_8));
+                    Path archived=new File(dir,"marcas.txt").toPath();
+                    if(name.equals("observacoes.txt") && Files.exists(archived))Files.copy(archived,zip);
                     Path history=new File(dir,"historico.txt").toPath();
                     if(name.equals("observacoes.txt") && Files.exists(history))Files.copy(history,zip);
                     zip.closeEntry();
@@ -122,7 +124,7 @@ final class EngineeringJournal {
             }
             verify(tmp);
             long size=tmp.length();
-            Files.move(tmp.toPath(),dest.toPath());
+            Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE);
             if(dest.length()!=size || size==0)throw new IOException("Tamanho de ZIP inválido");
             verify(dest);
             return dest;
