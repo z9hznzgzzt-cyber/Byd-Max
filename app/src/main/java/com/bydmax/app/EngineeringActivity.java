@@ -160,7 +160,7 @@ public final class EngineeringActivity extends Activity {
         String[] items={live!=null && live.data.paused?"Retomar":"Pausar",
                 live!=null && live.floating?"Ocultar":"Flutuante",frozen?"Atualizar":"Congelar",
                 "Comparar A/B","Resumo ao vivo","Catálogo de sinais","Dispositivos",
-                search.getVisibility()==View.VISIBLE?"Ocultar filtros":"Filtros","Testes","A/C +1 °C"};
+                search.getVisibility()==View.VISIBLE?"Ocultar filtros":"Filtros","Testes","A/C +1 °C","Lab ADB (127.0.0.1:5555)"};
         new AlertDialog.Builder(this).setTitle("Engenharia").setItems(items,(d,i)->{
             switch(i){
                 case 0: if(active())live.togglePause(); break;
@@ -173,6 +173,7 @@ public final class EngineeringActivity extends Activity {
                 case 7: search.setVisibility(search.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);break;
                 case 8: showPage(4);break;
                 case 9: probe();break;
+                case 10: startActivity(new Intent(this, AdbLabActivity.class));break;
             }
         }).show();
     }

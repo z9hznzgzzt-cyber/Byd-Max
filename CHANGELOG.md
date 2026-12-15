@@ -1,5 +1,9 @@
 # Histórico do BYD Max
 
+## 0.6.3-adb-lab · experimento isolado
+
+Em lab/0.6.3-adb, o pacote com sufixo .adblab usa INTERNET para consultar o ADB local em modo de leitura. Autorização RSA e funcionamento no DiLink ainda pendem de teste no carro.
+
 ## 0.6.3 · código 31
 
 A 0.6.3 corrige a escrita do A/C, simplifica Engenharia e sincroniza e verifica o ZIP no destino. O app permanece offline com SQLite v3. Pesquisa ADB exclusivamente em `lab/0.6.3-adb`.
