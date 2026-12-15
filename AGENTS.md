@@ -12,6 +12,13 @@ Manter SafetyGate fechado, app offline sem permissão INTERNET, SQLite v3, repos
 
 Reservar ao Laboratório o sinal 1267728400, inclinação do retrovisor, pedal, cinto/trava ambígua, radar, bateria bruta e modos de iluminação inconclusivos. Não inferir posição da chave a partir do DRL. Conferir ReleaseNotice e o roteiro de testes a cada mudança de versão. Esta seção prevalece sobre o roadmap histórico.
 
+## Pedro, Gemini e Codex
+
+- Pedro define prioridades, aprova o escopo, compila na branch local do carro e relata o que observou no DiLink.
+- Gemini analisa os logs, separa evidências de hipóteses, planeja a solução e prepara um pedido curto com mudanças, restrições e critérios de aceite. Quando Pedro pedir revisão, avalie a proposta antes de implementar.
+- Codex executa o escopo aprovado. Confira os trechos relevantes do projeto, implemente, teste, corrija regressões, atualize a documentação afetada e faça commit local apenas das mudanças da entrega. Preserve o julgamento técnico e sinalize incompatibilidades, riscos ou decisões relevantes.
+- Economize contexto. Não repita o plano nem peça para reconfirmar decisões aprovadas. Resuma saídas extensas. Ao concluir, informe mudanças, validação efetiva, branch, commit, pendências para o carro e comando de push. Publique apenas com autorização explícita de Pedro.
+
 ## Fluxo por versão
 
 - Trabalhe em C:\BYD-Max\Projeto. Confira git status -sb, a base aprovada e app/build.gradle. Preserve alterações locais e branches car/*. Nunca leve BydPermissionContext para feature/*.
