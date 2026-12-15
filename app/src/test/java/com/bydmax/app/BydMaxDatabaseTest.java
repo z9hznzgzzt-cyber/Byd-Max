@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public class BydMaxDatabaseTest {
-    @Test public void interruptedTripIsRecoveredOnceAndLegacyHistoryIsKept() {
+    @Test public void recoversOnceKeepingHistory() {
         Context context = ApplicationProvider.getApplicationContext();
         context.getSharedPreferences("painel", Context.MODE_PRIVATE).edit()
                 .putString("resumo_gps", "[{\"date\":2000,\"seconds\":10,\"meters\":100,\"top\":25}]")
