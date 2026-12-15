@@ -241,7 +241,8 @@ final class DashboardView {
             return;
         }
         String info=snapshot.summary(VehicleSignalCatalog.EPB,VehicleSignalCatalog.DRIVE,VehicleSignalCatalog.ENERGY,
-                VehicleSignalCatalog.REGEN,VehicleSignalCatalog.SAVE,VehicleSignalCatalog.TURN);
+                VehicleSignalCatalog.REGEN,VehicleSignalCatalog.SAVE,VehicleSignalCatalog.TURN,
+                VehicleSignalCatalog.HIGH,VehicleSignalCatalog.FOG,VehicleSignalCatalog.REVERSE);
         telemetrySubtitle.setText(info.isEmpty()?context.getString(R.string.telemetry_byd_reading, age / 1000):info);
         displaySignals(snapshot.signals != null ? snapshot.signals : EMPTY_SIGNALS, false);
     }

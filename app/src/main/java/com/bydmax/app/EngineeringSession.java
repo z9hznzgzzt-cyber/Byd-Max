@@ -165,6 +165,8 @@ final class EngineeringSession {
     }
     synchronized void mark(long at,String label) {
         if(ended)return;
+        label=label.replaceAll("(?i)([0-9a-f]{2}[:-]){5}[0-9a-f]{2}|[a-z0-9]{17,}|[^ ]+@[^ ]+|[+-]?[0-9]{1,3}[.,][0-9]{4,}|[0-9]{8,}","[oculto]")
+                .replaceAll("[\\p{Cntrl}]"," ").trim();
         markerCount++;
         markerIndex.append(at).append(" ms · ").append(label).append('\n');
         Mark m=new Mark(at,label);

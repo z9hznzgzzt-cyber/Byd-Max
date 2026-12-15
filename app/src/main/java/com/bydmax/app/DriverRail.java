@@ -28,7 +28,7 @@ final class DriverRail {
 
     private final View root;
     private final ThemeManager theme;
-    private final Weather weather;
+    private final UnitManager units;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Context app;
     private final LocationManager locations;
@@ -76,7 +76,7 @@ final class DriverRail {
         statusGps.setOnClickListener(v -> SystemSettingsNavigator.gps(app));
         statusCell.setOnClickListener(v -> SystemSettingsNavigator.cell(app));
         locations = app.getSystemService(LocationManager.class);
-        weather = new Weather(app);
+        units = new UnitManager(app);
         boolean vertical = root instanceof android.widget.ScrollView;
         View row = ((android.view.ViewGroup) root).getChildAt(0);
         // Cinco páginas, atalho de 48 dp, relógio e até quatro indicadores.
@@ -147,9 +147,10 @@ final class DriverRail {
         }
         VehicleSnapshot snapshot=VehicleCommandController.shared.current;
         Double external=snapshot==null || demo?null:snapshot.value(VehicleSignalCatalog.OUTSIDE);
-        String degrees = external==null?"—":new UnitManager(app).temperature(external);
+        String degrees = external==null?"—":units.temperature(external);
         if (!degrees.contentEquals(railTemp.getText())) railTemp.setText(degrees);
-        railSky.setImageResource(weather.icon());
+        railSky.setImageResource(R.drawable.rail_neutral);
+        railSky.setContentDescription("Temperatura externa do veículo");
     }
 
     private void status(ImageView icon, String name, Boolean on, int mode) {

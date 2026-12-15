@@ -70,16 +70,21 @@ enum VehicleSignalCatalog {
         confidence=getter.isEmpty()?"Evento observado":"Leitura";
     }
     String type(){return states.length>0?"enum":unit.isEmpty()?"int":"number";}
-    static final Map<String,VehicleSignalCatalog> index=new HashMap<>();
+    private static final Map<String,VehicleSignalCatalog> index=new HashMap<>();
+    private static final Map<String,Map<Integer,VehicleSignalCatalog>> byId=new HashMap<>();
+    private static void register(VehicleSignalCatalog signal,int id){
+        index.put(key(signal.device,id,signal.area),signal);
+        byId.computeIfAbsent(signal.device,ignored->new HashMap<>()).put(id,signal);
+    }
     static {
-        for(VehicleSignalCatalog s:values()) if(s.id!=0) index.put(key(s.device,s.id,s.area),s);
-        index.put(key("bodywork",947912752,4),WINDOW4);
+        for(VehicleSignalCatalog s:values())if(s.id!=0)register(s,s.id);
+        register(WINDOW4,947912752);
     }
     static String key(String device,int id,int area){return device+":"+id+":"+area;}
     static VehicleSignalCatalog resolve(String device,int id,int area){
         if(id==0 || id==1267728400)return null;
-        if(area==0)for(VehicleSignalCatalog s:values())if(s.id==id && s.device.equals(device))return s;
-        return index.get(key(device,id,area==0 && id==947912752?4:area));
+        if(area==0)return byId.getOrDefault(device,Collections.emptyMap()).get(id);
+        return index.get(key(device,id,area));
     }
     boolean valid(double n){
         if(!Double.isFinite(n)||VehicleCapabilities.absent(n)||n==-1e9||n==-2147482648d||n==-2147482645d)return false;

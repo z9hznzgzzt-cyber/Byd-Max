@@ -109,6 +109,13 @@ public class VehicleReplayTest {
         assertEquals(1,d.calls);
         assertTrue(VehicleFeed.delay(2)>VehicleFeed.delay(1));
     }
+    @Test public void redactsIdentifiersInManualMarkers(){
+        EngineeringSession s=new EngineeringSession();
+        s.mark(1,"Clima 11:22:33:44:55:66 teste@example.invalid -12.345678");
+        String notes=s.marks.getFirst().text.toString();
+        assertTrue(notes.contains("Clima"));
+        assertFalse(notes.contains("11:22") || notes.contains("example") || notes.contains("345678"));
+    }
     @Test public void rotationKeepsSubscriptionAndInstalledBuild(){
         android.app.Application app=RuntimeEnvironment.getApplication();
         VehicleFeed feed=VehicleFeed.from(app);
