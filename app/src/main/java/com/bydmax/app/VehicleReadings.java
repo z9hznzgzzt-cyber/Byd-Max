@@ -1,0 +1,76 @@
+package com.bydmax.app;
+
+import java.util.*;
+import static com.bydmax.app.VehicleSignalCatalog.*;
+import static com.bydmax.app.SignalValue.Status.*;
+import static com.bydmax.app.SignalValue.Source.*;
+import com.bydmax.app.VehicleCapabilities.Operation;
+
+/** All timestamps use elapsed realtime including deep sleep. No SDK objects escape. */
+final class VehicleReadings {
+    private final EnumMap<VehicleSignalCatalog,SignalValue> data=new EnumMap<>(VehicleSignalCatalog.class);
+    private final EnumMap<VehicleSignalCatalog,Long> modern=new EnumMap<>(VehicleSignalCatalog.class);
+    private long generation;
+    synchronized long reset(){
+        data.replaceAll((key,s)->s.stale());
+        modern.clear();
+        return ++generation;
+    }
+    synchronized boolean accept(VehicleSignalCatalog key,Double value,SignalValue.Source source,
+                                long start,long end,long epoch,boolean restricted){
+        if(key==null || source==DEMO || generation!=epoch || end<start)return false;
+        SignalValue previous=data.get(key);
+        if(previous!=null && previous.connectionGenerationId==epoch &&
+                (start<previous.startNanos || (source==POLL && previous.source!=POLL && start<=previous.endNanos)))return false;
+        if(source==LEGACY && modern.containsKey(key) && end-modern.get(key)<key.ttl)return false;
+        boolean valid=value!=null && key.valid(value);
+        if(!valid && source!=POLL)return false;
+        if(!valid && !restricted && previous!=null && previous.status==VALID && end-previous.endNanos<key.ttl)return false;
+        if(source==PUSH)modern.put(key,end);
+        data.put(key,new SignalValue(valid?value:null,source,valid?VALID:restricted?RESTRICTED:UNAVAILABLE,start,end,epoch));
+        return true;
+    }
+    private Double get(VehicleSignalCatalog k){
+        SignalValue s=data.get(k);
+        return s!=null && s.status==VALID?s.value:null;
+    }
+    private static void bind(VehicleSnapshot v,Operation op,Double n){
+        if(n==null || n!=Math.rint(n))return;
+        v.controls.put(op,n.intValue());
+        v.capabilities.observe(op,n);
+    }
+    synchronized VehicleSnapshot snapshot(long now){
+        data.replaceAll((k,s)->s.status==VALID && now-s.endNanos>k.ttl?s.stale():s);
+        VehicleSnapshot v=new VehicleSnapshot(now/1000000,get(SPEED),get(SOC),get(FUEL),get(EV),get(RANGE),
+                get(ODO),get(CHARGE),get(GEAR),get(AC),get(ENERGY),null);
+        v.readings=Collections.unmodifiableMap(new EnumMap<>(data));
+        v.signals=new Signals();
+        v.signals.standard(v);
+        int i=0;
+        for(VehicleSignalCatalog k:new VehicleSignalCatalog[]{SOC,FUEL,EV,RANGE,ODO,RPM,POWER,LEFT,OUTSIDE,AUX,GEAR,CHARGE}){
+            v.signals.values[i]=get(k);
+            v.signals.states[i++]=get(k)!=null?VehicleCapabilities.State.VALIDATED:
+                    data.containsKey(k)&&data.get(k).status==RESTRICTED?VehicleCapabilities.State.RESTRICTED:VehicleCapabilities.State.UNAVAILABLE;
+        }
+        for(Operation op:Operation.values())v.capabilities.record(op,VehicleCapabilities.State.UNAVAILABLE);
+        bind(v,Operation.DRIVER,get(LEFT));bind(v,Operation.PASSENGER,get(RIGHT));
+        bind(v,Operation.FRONT,get(FRONT_GLASS));bind(v,Operation.REAR,get(BACK_GLASS));
+        bind(v,Operation.COMPRESSOR,get(COMP));bind(v,Operation.RECIRCULATE,get(CYCLE));
+        bind(v,Operation.MAX_AC,get(MAX));bind(v,Operation.WINDOW_PERCENT,get(WINDOW1));
+        bind(v,Operation.AUDIO,get(EQ));bind(v,Operation.CHARGING,get(CHARGE));
+        bind(v,Operation.OPERATION_MODE,get(DRIVE));v.operationMode=get(DRIVE);
+        if(get(DAY)!=null)bind(v,Operation.DRL,get(DAY)==1?1d:0d);
+        if(get(SEPARATE)!=null)bind(v,Operation.SYNC,1-get(SEPARATE));
+        if(get(CLEAN)!=null)bind(v,Operation.PURIFY,get(CLEAN)==1?1d:0d);
+        if(get(WIND)!=null)v.windLevel=get(WIND).intValue();
+        if(v.ac!=null && v.ac==0)bind(v,Operation.FAN,0d);
+        else if(v.ac!=null && Double.valueOf(0).equals(get(MODE)))bind(v,Operation.FAN,8d);
+        else bind(v,Operation.FAN,get(WIND));
+        if(get(FLOW)!=null){
+            int mask=WindModes.mask(get(FLOW).intValue());
+            bind(v,Operation.FACE,(double)(mask&1));bind(v,Operation.FEET,(double)((mask>>1)&1));
+            bind(v,Operation.GLASS,(double)((mask>>2)&1));
+        }
+        return v;
+    }
+}

@@ -146,7 +146,7 @@ final class EngineeringDecoder {
             if(slots.isEmpty())return "0";
         }
         if(slots.size()==1)return slots.values().iterator().next();
-        describe(obj,data);
+        if(data!=null)describe(obj,data);
         return slots.isEmpty()?null:slots.toString();
     }
 }
