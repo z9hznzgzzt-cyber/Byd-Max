@@ -82,6 +82,7 @@ final class Personalization {
             fullButton("Diagnóstico de mídia",()->new android.app.AlertDialog.Builder(owner)
                     .setMessage(DockMedia.diagnostic(owner)).setPositiveButton("OK",null).show());
         } else if (page == 6) {
+            fullButton("Novidades e o que testar",owner::releaseNotes);
             note("BYD Max · " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")\nAplicativo independente para DiLink.");
             note("Clima por https://open-meteo.com/ · Com localização autorizada, o app consulta o clima usando coordenadas aproximadas.");
         } else if(page==8) {

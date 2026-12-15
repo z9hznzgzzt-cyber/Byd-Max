@@ -105,6 +105,8 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         status.setText(R.string.gps_waiting);
     };
 
+    private final ReleaseNotice notice=new ReleaseNotice();
+    void releaseNotes(){notice.show(this,theme,true);}
     private ThemeManager theme;
     private Personalization customization;
     private WallpaperModel photos;
@@ -425,6 +427,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         updateTrips();
         if (demo) showDemo();
         else { startGps(); arm(); }
+        notice.show(this,theme,false);
     }
 
     @Override
@@ -597,6 +600,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         dashboard.launcher.close();
         photos.changed = null;
 
+        notice.close();
         super.onDestroy();
     }
 
