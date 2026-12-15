@@ -35,6 +35,16 @@ public class Diagnostics062Test {
             assertEquals(1,s.signals.get(key).changes);
         }
     }
+    @Test public void confirmedAcAndDistinctBatteryLabels(){
+        assertNotEquals(lookup("charging.push.1105199115").title,lookup("statistic.getRemainingBatteryPower()").title);
+        for(String id:new String[]{"1077936164","1314914314","1127219248"})
+            assertEquals(Confidence.CONFIRMADO,lookup("ac.push."+id).confidence);
+        assertEquals("SYNC",lookup("ac.push.1077936164").format("0"));
+        assertEquals("Independente",lookup("ac.push.1077936164").format("1"));
+        assertEquals("Ventilação",lookup("ac.push.1314914314").format("1"));
+        assertEquals("Desligado",lookup("ac.push.1314914314").format("0"));
+        assertEquals(Kind.CONFIGURACAO,lookup("ac.push.1127219248").kind);
+    }
     @Test public void sentinelsAreScoped(){
         for(String key:new String[]{"sensor.getTemperatureSensorValue()","sensor.getHumiditySensorValue()"})
             assertEquals(Availability.INDISPONIVEL,availability(key,"-1.0",0,0));

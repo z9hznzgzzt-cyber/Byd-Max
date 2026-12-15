@@ -68,7 +68,9 @@ final class SongProSignalCatalog {
             case "statistic.getHEVMileageValue()":return confirmed("Odômetro HEV (km)");
             case "statistic.getFuelDrivingRangeValue()":return confirmed("Autonomia a combustível (km)");
             case "statistic.getFuelPercentageValue()":return confirmed("Combustível (%)");
-            case "statistic.getRemainingBatteryPower()":case "charging.push.1105199115":
+            case "charging.push.1105199115":
+                return new Definition("Carga · 1105199115 (bruto)",null,Confidence.EXPERIMENTAL,Kind.INDETERMINADO);
+            case "statistic.getRemainingBatteryPower()":
                 return new Definition("Bateria experimental (bruto)",null,Confidence.EXPERIMENTAL,Kind.INDETERMINADO);
             case "light.push.321912867":title="Seletor de farol";states=new String[]{null,"Desligado","AUTO","Lanternas","Farol baixo"};break;
             case "light.push.950009864":title="Lanterna dianteira";states=new String[]{"Desligada","Ligada"};break;
@@ -88,6 +90,12 @@ final class SongProSignalCatalog {
             case "light.push.950009874":case "light.getStopLightState()":title="Luz de freio";states=new String[]{null,"Ligada",null,"Apagada"};break;
             case "setting.push.592445488":title="Brilho do painel";break;
             case "setting.push.1196425250":title="Limpador dianteiro";break;
+            case "ac.push.1077936164":
+                return new Definition("A/C SYNC",new String[]{"SYNC","Independente"},Confidence.CONFIRMADO,Kind.ESTADO);
+            case "ac.push.1314914314":
+                return new Definition("Ventilação do A/C",new String[]{"Desligado","Ventilação"},Confidence.CONFIRMADO,Kind.ESTADO);
+            case "ac.push.1127219248":
+                return new Definition("Configuração do A/C frontal",null,Confidence.CONFIRMADO,Kind.CONFIGURACAO);
             case "ac.push.1077936144":
             case "ac.getAcStartState()":title="Ar-condicionado";states=new String[]{"Desligado","Ligado"};break;
             case "ac.push.1077936137":
