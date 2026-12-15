@@ -1,8 +1,23 @@
 # BYD Max • Guia de desenvolvimento
 
-Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. 0.6.2 (30) sobre feature/0.6.2 (base 98f4282). Verifique a versão em `app/build.gradle` antes de começar.
+Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. 0.6.3 (31) sobre feature/0.6.2 (base df474f4). Verifique a versão em `app/build.gradle` antes de começar.
 
-## Contrato 0.6.2
+## Contrato 0.6.3
+
+A 0.6.3 corrige a escrita do A/C, simplifica Engenharia e sincroniza e verifica o ZIP no destino. O app permanece offline com SQLite v3. Pesquisa ADB exclusivamente em `lab/0.6.3-adb`.
+
+### Evidências da 0.6.2 · Song Pro 2025
+
+Segundo o relato de campo recebido para a 0.6.3, a confirmação de uma assinatura indica disponibilidade da API. O efeito físico exige teste por operação.
+
+- **CONFIRMADO** em `BYDAutoAcDevice` — temperaturas por zona e MAX validados no relato. Ventilador, direção, compressor, ciclo, SYNC e desembaçadores recebem `source` primeiro (UI = 0). Alimentação por `start(int)` e `stop(int)`. A API expõe `setAcControlMode(int, int)` (0 AUTO, 1 Manual).
+- **CONFIRMADO** nos eventos de A/C — `1077936164` AC_TEMPCTRL_SEPARATE_STATE (0 SYNC, 1 independente), `1314914314` AC_VENTILATION_STATE (1 ventilação, 0 desligado) e `1127219248` AC_FRONT_AC_CONFIG_FLAG (configuração frontal).
+- **INDISPONÍVEL** nesta central — `setAcStartState` ausente e `BYDAutoSeatDevice` com `ClassNotFoundException`.
+- **CONFIRMADO** no inventário — `BYDAutoDoorLockDevice` oferece somente leitura por `getDoorLockStatus(int)`. A escrita fica em `BYDAutoSettingDevice.setDoorLock(int)`, junto de `setPadRotation`, `setSOCTarget`, `setEPedalMode` e `setEnergyFeedback`.
+- **CONFIRMADO** em `BYDAutoBodyworkDevice` — assinaturas expostas de `setBodyWindowCtrlState(int, int)`, `setAllWindowState(int, int, int, int)`, `setMoonRoofState(int)`, `setSunshadeState(int)` e `setMoonRoofAndSunshadeStop()`. A versão mantém carroceria somente em leitura.
+- **CONFIRMADO** em telemetria — `statistic.getElecDrivingRangeValue()` variou com o compressor. **PROVÁVEL** que `statistic.getRemainingBatteryPower()` expresse SOC em décimos de % (953 com 95% no painel). Preservar o bruto e separar de `charging.push.1105199115`.
+
+### Regras de execução
 
 Este contrato prevalece sobre as versões anteriores. Apenas Climatização pode solicitar escrita de produção por VehicleCommandController e SafetyGate.climate. Exigir velocidade e marcha conhecidas da HAL com até 1 s, geração atual, limites do firmware e ação manual. Sem exigência de P ou parada para A/C. Simular nunca envia comandos. Manter carroceria e bancos em leitura, sem INTERNET, ADB ou migração do SQLite v3. Preservar a confirmação e as restrições adicionais da AcProbe. Uma chamada por gesto, retorno bruto e verificação posterior, sem repetição automática. Distinguir suporte de leitura de evidência física de escrita.
 
@@ -84,7 +99,7 @@ A R3 confirmou recusas por assinatura em SPEED_GET e STATISTIC_GET. Consulte a m
 ## Roadmap
 
 - 0.6.2 · Climatização real e Diagnóstico 2.0.
-- 0.6.3 · Sondas de carroceria em Engenharia apenas em P e a 0,0 km/h. Pesquisa de ADB em branch isolada de laboratório.
+- 0.6.3 · A/C, Engenharia e ZIP. Sondas de carroceria adiadas, sujeitas a P e 0,0 km/h.
 - 0.6.4 · Controles validados de carroceria e telemetria ampliada na interface.
 - 0.6.5 · Automação segura, Valet com PIN e safe_zones com migração SQLite.
 - 0.6.6 · Companheiro no celular, primeiro leitura e depois remoto.
