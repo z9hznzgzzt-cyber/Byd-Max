@@ -2,6 +2,7 @@ package com.bydmax.app;
 
 import android.app.*;
 import android.content.*;
+import android.media.MediaScannerConnection;
 import android.graphics.Typeface;
 import android.os.*;
 import android.view.*;
@@ -12,7 +13,8 @@ import static com.bydmax.app.EngineeringService.*;
 
 public final class EngineeringActivity extends Activity {
     private TextView status,body;
-    private Button start,pause,overlay,freeze;
+    private Button start,mode;
+    private LinearLayout search;
     private EditText filter;
     private int quick;
     private int tab;
@@ -35,10 +37,7 @@ public final class EngineeringActivity extends Activity {
             }
             start.setEnabled(!exporting.get() && !exportWhenStopped && (s==null || !busy() || !s.stopping));
             start.setText(exporting.get()?"Exportando…":live==null?"Iniciar":"Encerrar");
-            pause.setText(s!=null && s.paused?"Retomar":"Pausar");
-            overlay.setText(live!=null && live.floating?"Ocultar":"Flutuante");
-
-            status.setText(s==null?"Engenharia · sonda de A/C manual":s.summary()+"  "+s.probe.status);
+            status.setText(s==null?"Engenharia · Resumo ao vivo":s.summary()+"  "+s.probe.status);
             if(frozen){main.postDelayed(this,500);return;}
             String text=s==null?"Inicie uma sessão com o veículo estacionado. Exportar ZIP também recupera a última sessão em disco.":s.display(tab,filter.getText().toString(),100,onlyNew,quick);
             if(!text.contentEquals(body.getText()))body.setText(tab==0 && s!=null?links(s,text):text);
@@ -85,7 +84,6 @@ public final class EngineeringActivity extends Activity {
         root.setBackgroundColor(palette.surface);root.setPadding(dp(10),dp(6),dp(10),dp(8));
         setContentView(root);
         status=new TextView(this);status.setTextColor(palette.text);status.setTextSize(16);
-        root.addView(status,-1,-2);
         LinearLayout controls=row(root);
         button(controls,"Voltar",this::finish);
         start=button(controls,"Iniciar",()->{
@@ -94,7 +92,7 @@ public final class EngineeringActivity extends Activity {
             if(busy()){toast("Aguardando a leitura anterior");return;}
             Runnable begin=()->{
                 if(busy() || exporting.get() || exportWhenStopped)return;
-                frozen=false;freeze.setText("Congelar");
+                frozen=false;
                 body.setText("Iniciando nova sessão…");
                 startForegroundService(new Intent(this,EngineeringService.class));
             };
@@ -102,43 +100,18 @@ public final class EngineeringActivity extends Activity {
             else new AlertDialog.Builder(this).setMessage("Substituir a sessão anterior? Exporte o ZIP antes de continuar.")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Nova sessão",(d,i)->begin.run()).show();
         });
-        pause=button(controls,"Pausar",()->{if(active())live.togglePause();});
-        button(controls,"Não detectou",()->{if(active()){live.missed();toast("Registrado · nova captura solicitada");}});
-        overlay=button(controls,"Flutuante",()->{if(active())live.floating=!live.floating;});
-        LinearLayout tabs=row(root);
-        String[] sections={"Monitor","Sinais","Comparador","Dispositivos","Testes"};
-        for(int i=0;i<sections.length;i++){
-            int page=i;button(tabs,sections[i],()->{tab=page;frozen=false;freeze.setText("Congelar");body.setText("");});
-        }
-        LinearLayout actions=row(root);
-        button(actions,"A/C +1 °C",()->{
-            if(!active() || live.data.paused){toast("Inicie ou retome a coleta");return;}
-            EngineeringSession session=live.data;
-            new AlertDialog.Builder(this).setTitle("Alterar o A/C real em +1 °C?")
-                .setMessage("Uma tentativa no motorista. Com SYNC, o passageiro também pode mudar. Estacione em P e mantenha o A/C ligado. Não há reversão automática.")
-                .setNegativeButton("Cancelar",null).setPositiveButton("Aplicar uma vez",(d,i)->{
-                    if(!active() || live.data!=session || session.paused || session.stopping)return;
-                    if(!session.probe.request(android.os.SystemClock.elapsedRealtime()))toast("Solicitação em andamento ou tentativa já utilizada");
-                }).show();
-        });
-        button(actions,"Capturar A",()->capture(1));button(actions,"Capturar B",()->capture(2));
-        button(actions,"Marcar",this::marker);button(actions,"Exportar ZIP",this::export);
-        button(actions,"Ao vivo",()->{
-            if(!active())return;
-            last.liveComparison(true);
-            tab=2;frozen=false;freeze.setText("Congelar");
-        });
-        button(actions,"Limpar",()->{
-            if(last!=null)last.liveComparison(false);
-            frozen=false;freeze.setText("Congelar");
-        });
-        LinearLayout search=row(root);
+        button(controls,"Marcar",this::marker);
+        button(controls,"Exportar ZIP",this::export);
+        button(controls,"Mais ▾",this::more);
+        root.addView(status,-1,-2);
+        search=row(root);
+        search.setVisibility(saved!=null && saved.getBoolean("search")?View.VISIBLE:View.GONE);
         quick=saved==null?0:saved.getInt("quick");
         String[] options={"Todos","Só mudaram","Desconhecidos disponíveis","Indisponíveis/Restritos"};
         Button quickFilter=button(search,"Sinais · "+options[quick],()->{});
         quickFilter.setOnClickListener(v->new AlertDialog.Builder(this).setItems(options,(dialog,i)->{
             quick=i;quickFilter.setText("Sinais · "+options[i]);
-            tab=1;frozen=false;freeze.setText("Congelar");
+            tab=1;frozen=false;
         }).show());
         filter=new EditText(this);filter.setSingleLine();filter.setTextColor(palette.text);
         filter.setHintTextColor(palette.muted);filter.setHint("Sinal, método ou @domínio");
@@ -148,14 +121,12 @@ public final class EngineeringActivity extends Activity {
             filter.setText(i==0?"":"@"+domains[i]);tab=0;frozen=false;
         }).show());
         onlyNew=saved!=null && saved.getBoolean("onlyNew");
-        Button mode=button(search,onlyNew?"Só novos":"Todos",()->{});
+        mode=button(search,onlyNew?"Só novos":"Todos",()->{});
         mode.setOnClickListener(v->{
             onlyNew=!onlyNew;
             mode.setText(onlyNew?"Só novos":"Todos");
-            tab=0;frozen=false;freeze.setText("Congelar");
+            tab=0;frozen=false;
         });
-        freeze=button(search,"Congelar",()->{});
-        freeze.setOnClickListener(v->{frozen=!frozen;freeze.setText(frozen?"Atualizar":"Congelar");});
         ScrollView scroll=new ScrollView(this);body=new TextView(this);
         body.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         body.setTextColor(palette.text);body.setTypeface(Typeface.MONOSPACE);body.setTextSize(14);
@@ -165,7 +136,7 @@ public final class EngineeringActivity extends Activity {
         root.setFocusableInTouchMode(true);root.requestFocus();
     }
     @Override protected void onSaveInstanceState(Bundle out){
-        super.onSaveInstanceState(out);out.putInt("quick",quick);out.putBoolean("onlyNew",onlyNew);out.putInt("tab",tab);out.putBoolean("export",exportWhenStopped);out.putLong("requestedStart",requestedStart);out.putString("filter",filter.getText().toString());
+        super.onSaveInstanceState(out);out.putBoolean("search",search.getVisibility()==View.VISIBLE);out.putInt("quick",quick);out.putBoolean("onlyNew",onlyNew);out.putInt("tab",tab);out.putBoolean("export",exportWhenStopped);out.putLong("requestedStart",requestedStart);out.putString("filter",filter.getText().toString());
     }
     @Override protected void onResume(){super.onResume();refresh.run();}
     @Override protected void onPause(){main.removeCallbacks(refresh);super.onPause();}
@@ -175,13 +146,62 @@ public final class EngineeringActivity extends Activity {
         synchronized(last){
             if(which==2 && last.a.isEmpty()){toast("Capture A primeiro");return;}
         }
-        if(live.collector.request.compareAndSet(0,which)){last.liveComparison(false);tab=2;toast("Captura solicitada");}
+        if(live.collector.request.compareAndSet(0,which)){last.liveComparison(false);showPage(2);toast("Captura solicitada");}
         else toast("Aguarde a captura atual");
+    }
+    private void showPage(int page){
+        tab=page;
+        frozen=false;
+        search.setVisibility(page==1?View.VISIBLE:View.GONE);
+        body.setText("");
+        ((ScrollView)body.getParent()).scrollTo(0,0);
+    }
+    private void more(){
+        String[] items={live!=null && live.data.paused?"Retomar":"Pausar",
+                live!=null && live.floating?"Ocultar":"Flutuante",frozen?"Atualizar":"Congelar",
+                "Comparar A/B","Resumo ao vivo","Catálogo de sinais","Dispositivos",
+                search.getVisibility()==View.VISIBLE?"Ocultar filtros":"Filtros","Testes","A/C +1 °C"};
+        new AlertDialog.Builder(this).setTitle("Engenharia").setItems(items,(d,i)->{
+            switch(i){
+                case 0: if(active())live.togglePause(); break;
+                case 1: if(active())live.floating=!live.floating; break;
+                case 2: frozen=!frozen; break;
+                case 3: compare(); break;
+                case 4: filter.setText("");onlyNew=false;mode.setText("Todos");showPage(0);break;
+                case 5: showPage(1);break;
+                case 6: showPage(3);break;
+                case 7: search.setVisibility(search.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);break;
+                case 8: showPage(4);break;
+                case 9: probe();break;
+            }
+        }).show();
+    }
+    private void compare(){
+        String[] options={"Capturar A","Capturar B","Ao vivo","Limpar"};
+        new AlertDialog.Builder(this).setTitle("Comparar A/B").setItems(options,(d,i)->{
+            if(i<2){capture(i+1);return;}
+            if(i==2 && !active())return;
+            if(last!=null)last.liveComparison(i==2);
+            showPage(i==2?2:0);
+        }).show();
+    }
+    private void probe(){
+        if(!active() || live.data.paused){toast("Inicie ou retome a coleta");return;}
+        EngineeringSession session=live.data;
+        new AlertDialog.Builder(this).setTitle("Alterar o A/C real em +1 °C?")
+            .setMessage("Uma tentativa no motorista. Com SYNC, o passageiro também pode mudar. Estacione em P e mantenha o A/C ligado. Não há reversão automática.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Aplicar uma vez",(d,i)->{
+                if(!active() || live.data!=session || session.paused || session.stopping)return;
+                if(!session.probe.request(android.os.SystemClock.elapsedRealtime()))toast("Solicitação em andamento ou tentativa já utilizada");
+            }).show();
     }
     private void marker(){
         if(!active())return;
         String[] items={"Vidro","Porta","Climatização","Câmbio","Energia","Áudio","Outra observação"};
-        new AlertDialog.Builder(this).setTitle("Marcar evento").setItems(items,(d,i)->{
+        new AlertDialog.Builder(this).setTitle("Marcar evento")
+                .setNeutralButton("Não detectou",(dialog,which)->{
+                    if(active()){live.missed();toast("Registrado · nova captura solicitada");}
+                }).setItems(items,(d,i)->{
             if(!active())return;
             if(i<items.length-1){live.mark(items[i]);toast("Evento marcado");return;}
             EditText input=new EditText(this);input.setHint("Sem dados pessoais");input.setSingleLine();
@@ -219,7 +239,10 @@ public final class EngineeringActivity extends Activity {
                     if(s.journal==null)throw new EngineeringJournal.EmptySession();
                     file=s.save(folder,build);
                 }
-                runOnUiThread(()->toast("ZIP salvo em "+file.getAbsolutePath()));
+                long kb=(file.length()+1023)/1024;
+                MediaScannerConnection.scanFile(this,new String[]{file.getAbsolutePath()},
+                        new String[]{"application/zip"},null);
+                runOnUiThread(()->toast("ZIP salvo · "+kb+" KB · "+file.getAbsolutePath()));
             } catch(EngineeringJournal.EmptySession empty){
                 runOnUiThread(()->toast("Sessão sem leituras. Aguarde a captura inicial antes de encerrar. Nenhum ZIP foi exportado."));
             } catch(Exception error){runOnUiThread(()->toast("Falha ao salvar ZIP · "+error.getClass().getSimpleName()));}

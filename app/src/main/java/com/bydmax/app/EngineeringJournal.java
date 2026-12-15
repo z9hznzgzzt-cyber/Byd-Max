@@ -91,7 +91,8 @@ final class EngineeringJournal {
         File dest=new File(folder,prefix+exported+".zip");
         while(dest.exists())dest=new File(folder,prefix+(++exported)+".zip");
         try{
-            try(ZipOutputStream zip=new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(tmp)))){
+            try(FileOutputStream fos=new FileOutputStream(tmp);
+                ZipOutputStream zip=new ZipOutputStream(new BufferedOutputStream(fos))){
                 for(String name:META){
                     zip.putNextEntry(new ZipEntry(name));
                     if(name.equals("resumo.txt"))zip.write((build+"\n").getBytes(StandardCharsets.UTF_8));
@@ -121,6 +122,10 @@ final class EngineeringJournal {
                     }else if(file.isFile())Files.copy(file.toPath(),zip);
                     zip.closeEntry();
                 }
+                zip.finish();
+                zip.flush();
+                fos.flush();
+                fos.getFD().sync();
             }
             verify(tmp);
             long size=tmp.length();
@@ -130,9 +135,15 @@ final class EngineeringJournal {
                 // Some Android 10 FUSE volumes support regular moves only.
                 Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.REPLACE_EXISTING);
             }
-            if(dest.length()!=size || size==0)throw new IOException("Tamanho de ZIP inválido");
-            verify(dest);
-            return dest;
+            try{
+                if(dest.length()!=size || size<=0)throw new IOException("Tamanho de ZIP inválido");
+                verify(dest);
+                return dest;
+            }catch(IOException | RuntimeException error){
+                try{Files.deleteIfExists(dest.toPath());}
+                catch(IOException cleanup){error.addSuppressed(cleanup);}
+                throw error;
+            }
         }finally{Files.deleteIfExists(tmp.toPath());}
     }
 }

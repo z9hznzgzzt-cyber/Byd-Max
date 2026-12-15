@@ -95,7 +95,18 @@ public class EngineeringTest {
     }
     @Test public void screenOpensWithoutStartingHardware(){
         try(org.robolectric.android.controller.ActivityController<EngineeringActivity> activity=Robolectric.buildActivity(EngineeringActivity.class).setup()){
-            assertNotNull(activity.get().getWindow());
+            android.view.ViewGroup content=activity.get().findViewById(android.R.id.content);
+            android.view.ViewGroup root=(android.view.ViewGroup)content.getChildAt(0);
+            android.view.ViewGroup bar=(android.view.ViewGroup)root.getChildAt(0);
+            String[] labels={"Voltar","Iniciar","Marcar","Exportar ZIP","Mais ▾"};
+            assertEquals(labels.length,bar.getChildCount());
+            for(int i=0;i<labels.length;i++)
+                assertEquals(labels[i],((android.widget.Button)bar.getChildAt(i)).getText().toString());
+            assertEquals(android.view.View.GONE,root.getChildAt(2).getVisibility());
+            bar.getChildAt(4).performClick();
+            android.app.AlertDialog menu=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            assertEquals("Comparar A/B",menu.getListView().getItemAtPosition(3));
+            menu.dismiss();
             assertFalse(EngineeringService.busy());
         }
     }

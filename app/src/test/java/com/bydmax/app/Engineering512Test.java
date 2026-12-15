@@ -238,6 +238,16 @@ public class Engineering512Test {
         }
         assertNotEquals(files[0],files[1]);
         for(int i=0;i<2;i++)try(ZipFile z=new ZipFile(files[i])){
+            assertTrue(files[i].length()>0);
+            assertEquals(8,z.size());
+            for(String name:new String[]{"capacidades.json","comparacoes.txt","desempenho.json","eventos.json",
+                    "falhas.csv","observacoes.txt","resumo.txt","sinais.csv"}){
+                ZipEntry entry=z.getEntry(name);
+                assertNotNull(name,entry);
+                CRC32 crc=new CRC32();
+                try(InputStream stream=z.getInputStream(entry)){crc.update(stream.readAllBytes());}
+                assertEquals(name,entry.getCrc(),crc.getValue());
+            }
             String csv=read(z,"sinais.csv");
             assertTrue(csv.contains("signal"+i));
             assertFalse(csv.contains("signal"+(1-i)));
