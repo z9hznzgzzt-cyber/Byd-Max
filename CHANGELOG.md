@@ -1,5 +1,11 @@
 # Histórico do BYD Max
 
+## 0.6.2 · código 30
+
+- Pedro confirmou no carro que a sonda da 0.6.1-fix-1 (29) alterou a temperatura do A/C. A confirmação se limita a essa alteração.
+- Climatização envia comandos manuais com validação de telemetria, uma chamada e releitura. Validar no DiLink as zonas, SYNC, alimentação, compressor, ventilação, fluxo, recirculação, MAX e desembaçadores, além do isolamento de Simular.
+- Engenharia compara sinais ao vivo, filtra a lista e reduz oscilações legacy. Catálogo atualizado para pneus, odômetros e combustível. Conferir os oito arquivos do ZIP no carro.
+
 ## Ferramentas de desenvolvimento • antes da 0.6.2
 
 - Fluxo por versão e validação offline pelo android-dev.ps1. Testes focados, Lint, conferência de entrega e APK opcional com verificação de assinatura.

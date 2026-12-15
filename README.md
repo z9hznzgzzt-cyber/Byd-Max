@@ -1,10 +1,10 @@
 # BYD Max
 
-Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.6.1-fix-1 · Carroceria, climatização e energia**, código 29. Em Controles, farol baixo e lanterna mostram os sinais recebidos durante a conexão. Eles podem variar juntos.
+Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.6.2 · Climatização e Diagnóstico 2.0**, código 30. Em Controles, farol baixo e lanterna mostram os sinais recebidos durante a conexão. Eles podem variar juntos.
 
 ## Primeira abertura e teste no DiLink
 
-Confira versão, código e data de instalação no aviso. Toque em **Entendi** para dispensar até a próxima instalação. Para rever, abra **Configurações → Sobre → Novidades e o que testar**. A instalação preserva o SQLite v3 e as preferências. A versão funciona offline e mantém os comandos físicos da interface cotidiana bloqueados. Simular usa dados separados.
+Confira versão, código e data de instalação no aviso. Toque em **Entendi** para dispensar até a próxima instalação. Para rever, abra **Configurações → Sobre → Novidades e o que testar**. A instalação preserva o SQLite v3 e as preferências. A versão funciona offline e permite atuação física apenas no A/C pela tela de Climatização. Simular usa dados separados.
 
 Com o veículo estacionado, compare o painel original com os valores do app. Confira a origem BYD · HAL ou GPS, marcha, EPB, SOC inteiro e autonomia sem desconto adicional pelo ar. Ajuste o A/C no sistema nativo e observe Clima e Barra de Tarefas. Compare SYNC (0 sincronizado, 1 separado), os dois lados, ventilação e desembaçadores. Gire a tela e retorne após a suspensão da central.
 
@@ -12,9 +12,15 @@ Em Controles confira abertura dos quatro vidros em percentual bruto, intensidade
 
 No monitor, escolha **Domínio** ou digite @ac, @light ou @gearbox. A prévia resume oscilações de ângulo e corrente. Marque mais de 32 eventos e verifique duas exportações sucessivas com sessões diferentes. Não digite informações pessoais nos marcadores.
 
+## Climatização e Diagnóstico 2.0
+
+Com o carro estacionado, teste ligar e desligar, compressor, temperaturas com SYNC ligado e desligado, ventilação 1–7, sete combinações de fluxo, recirculação, MAX e ambos os desembaçadores. Confira o efeito na central. Retorno 0 indica envio. A confirmação exige observar o alvo após a chamada. Acesso restrito, assinatura ausente ou telemetria vencida impedem a confirmação. Os comandos da nova tela ainda precisam de validação física. Repita em Simular e confira que o carro não muda.
+
+Em Engenharia, inicie a sessão, toque em **Ao vivo**, faça uma ação física e observe as diferenças, inclusive sinais desconhecidos. Toque novamente para redefinir a referência ou em **Limpar** para sair. Use **Sinais** na busca para filtrar mudanças, desconhecidos disponíveis ou indisponíveis/restritos. Capturar A e Capturar B continuam disponíveis para o ZIP. Confira os oito arquivos, os eventos e os totais brutos no resumo.
+
 ## Sonda opcional de A/C
 
-**Esta ação pode alterar a temperatura real.** O contrato dos quatro argumentos foi informado pelo proprietário e ainda exige validação no firmware. Na tela de Engenharia, com uma sessão ativa, A/C +1 °C pede confirmação. O app exige leitura direta e recente de P, velocidade zero, A/C ligado e ajuste inteiro entre 17 e 32 °C. O modo Simulação bloqueia o teste. A fila admite até 5 segundos. As leituras continuam limitadas a 1 segundo. Antes do envio, uma falha permite nova confirmação manual. Após a chamada, inclusive em caso de recusa, a sessão não permite nova tentativa.
+**Esta ação pode alterar a temperatura real.** Pedro confirmou a alteração de temperatura pela sonda na 0.6.1-fix-1 (29). Na tela de Engenharia, com uma sessão ativa, A/C +1 °C pede confirmação. O app exige leitura direta e recente de P, velocidade zero, A/C ligado e ajuste inteiro entre 17 e 32 °C. O modo Simulação bloqueia o teste. A fila admite até 5 segundos. As leituras continuam limitadas a 1 segundo. Antes do envio, uma falha permite nova confirmação manual. Após a chamada, inclusive em caso de recusa, a sessão não permite nova tentativa.
 
 O ajuste é direcionado ao motorista. Com SYNC, o passageiro também pode mudar. Não há reversão automática. Aguarde a releitura de ambas as zonas antes de encerrar. Confira os campos sondaAC em capacidades.json e os marcadores no ZIP. Retorno bruto e mudança observada são evidências distintas. Uma exceção de permissão isolada não identifica necessariamente onde a chamada foi bloqueada.
 

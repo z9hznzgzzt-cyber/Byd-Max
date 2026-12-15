@@ -42,9 +42,9 @@ final class ReleaseNotice {
         line(box,manual?"VERSÃO INSTALADA":updated>installed?"ATUALIZAÇÃO INSTALADA":"BYD MAX INSTALADO",14,p.accent,true);
         line(box,header(activity),23,p.text,true);
         line(box,"O que mudou",20,p.text,true);
-        line(box,"Indução corrigida, equalizador estabilizado durante voz e diagnóstico da sonda com tempos separados de fila e leitura.",16,p.text,false);
+        line(box,"Climatização pode atuar no A/C real. Engenharia ganhou comparação ao vivo e filtros de sinais.",16,p.text,false);
         line(box,"Com o carro estacionado",20,p.text,true);
-        line(box,"Confira Aguardando na base vazia e Carregando com o celular em carga. Observe o equalizador durante um comando longo.",16,p.text,false);
+        line(box,"Compare as duas zonas com e sem SYNC, ventilação, direção, compressor e desembaçadores na central. Em Simular, o carro deve permanecer inalterado.",16,p.text,false);
         line(box,"Engenharia contém uma sonda opcional que pode alterar o A/C real em +1 °C. Com SYNC, as duas zonas podem mudar.",16,p.accent,true);
         line(box,"Reveja em Configurações › Sobre",14,p.muted,false);
         visible=new AlertDialog.Builder(activity).setView(scroll)

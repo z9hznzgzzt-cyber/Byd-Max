@@ -1,8 +1,14 @@
 # BYD Max • Guia de desenvolvimento
 
-Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. 0.6.1-fix-1 (29) sobre feature/0.6.1 (base 4f15ce6). Verifique a versão em `app/build.gradle` antes de começar.
+Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. 0.6.2 (30) sobre feature/0.6.2 (base 98f4282). Verifique a versão em `app/build.gradle` antes de começar.
 
-## Contrato 0.6.1
+## Contrato 0.6.2
+
+Este contrato prevalece sobre as versões anteriores. Apenas Climatização pode solicitar escrita de produção por VehicleCommandController e SafetyGate.climate. Exigir velocidade e marcha conhecidas da HAL com até 1 s, geração atual, limites do firmware e ação manual. Sem exigência de P ou parada para A/C. Simular nunca envia comandos. Manter carroceria e bancos em leitura, sem INTERNET, ADB ou migração do SQLite v3. Preservar a confirmação e as restrições adicionais da AcProbe. Uma chamada por gesto, retorno bruto e verificação posterior, sem repetição automática. Distinguir suporte de leitura de evidência física de escrita.
+
+Engenharia preserva os oito arquivos do ZIP e os totais brutos de callbacks antes de filtrar oscilações. A comparação ao vivo é local à sessão.
+
+## Histórico · contrato 0.6.1
 
 A única exceção manual de escrita é AcProbe dentro de Engenharia com confirmação explícita, uma tentativa por sessão e validação SafetyGate.acProbe. Nunca executar na abertura, na simulação ou no dock. Não usar GPS como substituto das pré-condições da HAL. Registrar retorno, constantes disponíveis e releitura. Não ampliar a lista de produção nem contornar permissões. PM2.5 segue a ordem interno e externo. Indução 0 carregando e 3 aguardando. Limpador 3 rápido.
 
@@ -75,7 +81,17 @@ A R3 confirmou recusas por assinatura em SPEED_GET e STATISTIC_GET. Consulte a m
    - Tratar 65535, -10011 e -10013 como indisponíveis. Separar calor e ventilação de cada banco. Registrar envio, confirmação, incerteza e bloqueio sem repetir automaticamente. Diagnóstico limitado aos 24 últimos eventos em memória.
 10. **0.5.10 · Engenharia e diagnóstico (code 21)**. Priorizar observação e comparação de sinais em sessão local.
 
-Depois, em 0.6.x, celular primeiro em leitura, depois automação, Valet com PIN e remoto. Criar safe_zones só com locais seguros e nova migração. Reservar 0.7 para voz, 0.8 para câmeras e sentinela com limites térmicos, proteção da bateria e prioridade da ré, 0.9 para pesquisa do cluster Qt/QML separado e 1.0 para estabilização.
+## Roadmap
+
+- 0.6.2 · Climatização real e Diagnóstico 2.0.
+- 0.6.3 · Sondas de carroceria em Engenharia apenas em P e a 0,0 km/h. Pesquisa de ADB em branch isolada de laboratório.
+- 0.6.4 · Controles validados de carroceria e telemetria ampliada na interface.
+- 0.6.5 · Automação segura, Valet com PIN e safe_zones com migração SQLite.
+- 0.6.6 · Companheiro no celular, primeiro leitura e depois remoto.
+- 0.7 · Voz e IA offline.
+- 0.8 · Câmeras e sentinela com limites térmicos, proteção da bateria e prioridade da ré.
+- 0.9.0 · Redesign e cluster separado em Qt/QML.
+- 1.0.0 · Estabilização.
 
 ## Remoto, IA e privacidade
 
