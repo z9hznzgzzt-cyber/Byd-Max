@@ -8,7 +8,9 @@ final class VehicleSnapshot {
         SignalValue s=readings.get(key);
         return s!=null && s.status==SignalValue.Status.VALID?s.value:null;
     }
+    Double musicPreset;
     String label(VehicleSignalCatalog key){
+        if(key==VehicleSignalCatalog.EQ && musicPreset!=null)return key.format(musicPreset);
         if(key==VehicleSignalCatalog.BOOT){
             Double left=value(VehicleSignalCatalog.STRUT_L),right=value(VehicleSignalCatalog.STRUT_R);
             if(left!=null && left.equals(right)){

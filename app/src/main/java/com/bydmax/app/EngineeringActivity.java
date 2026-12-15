@@ -117,7 +117,7 @@ public final class EngineeringActivity extends Activity {
                 .setMessage("Uma tentativa no motorista. Com SYNC, o passageiro também pode mudar. Estacione em P e mantenha o A/C ligado. Não há reversão automática.")
                 .setNegativeButton("Cancelar",null).setPositiveButton("Aplicar uma vez",(d,i)->{
                     if(!active() || live.data!=session || session.paused || session.stopping)return;
-                    if(!session.probe.request(android.os.SystemClock.elapsedRealtime()))toast("Sonda já solicitada nesta sessão");
+                    if(!session.probe.request(android.os.SystemClock.elapsedRealtime()))toast("Solicitação em andamento ou tentativa já utilizada");
                 }).show();
         });
         button(actions,"Capturar A",()->capture(1));button(actions,"Capturar B",()->capture(2));

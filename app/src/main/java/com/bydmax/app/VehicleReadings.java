@@ -11,13 +11,14 @@ final class VehicleReadings {
     private final EnumMap<VehicleSignalCatalog,SignalValue> data=new EnumMap<>(VehicleSignalCatalog.class);
     private final EnumMap<VehicleSignalCatalog,Long> modern=new EnumMap<>(VehicleSignalCatalog.class);
     private long voiceUntil;
+    private Double savedPreset;
     private long generation;
     private VehicleSnapshot cached;
     private long nextExpiry=Long.MAX_VALUE;
     synchronized long reset(){
         data.replaceAll((key,s)->s.stale());
         cached=null;
-        voiceUntil=0;
+        voiceUntil=0; savedPreset=null;
         modern.clear();
         return ++generation;
     }
@@ -31,8 +32,13 @@ final class VehicleReadings {
         boolean valid=value!=null && key.valid(value);
         if(!valid && source!=POLL)return false;
         if(!valid && !restricted && previous!=null && previous.status==VALID && end-previous.endNanos<key.ttl)return false;
-        if(valid && key==VOICE)voiceUntil=end+(value==0?1500000000L:15000000000L);
-        if(key==EQ && valid && value==1 && end<voiceUntil && previous!=null && previous.status==VALID)return false;
+        if(valid && key==VOICE && value!=0){
+            if(end>=voiceUntil) savedPreset=get(EQ);
+            voiceUntil=end+15_000_000_000L;
+        }else if(valid && key==VOICE && end<voiceUntil){
+            voiceUntil=end+10_000_000_000L;
+        }
+        if(key==EQ && valid && value!=1 && end<voiceUntil)savedPreset=value;
         if(source==PUSH)modern.put(key,end);
         cached=null;
         data.put(key,new SignalValue(valid?value:null,source,valid?VALID:restricted?RESTRICTED:UNAVAILABLE,start,end,epoch));
@@ -86,6 +92,10 @@ final class VehicleReadings {
             int mask=WindModes.mask(get(FLOW).intValue());
             bind(v,Operation.FACE,(double)(mask&1));bind(v,Operation.FEET,(double)((mask>>1)&1));
             bind(v,Operation.GLASS,(double)((mask>>2)&1));
+        }
+        if(now<voiceUntil && savedPreset!=null && Double.valueOf(1).equals(get(EQ))){
+            v.musicPreset=savedPreset;
+            nextExpiry=Math.min(nextExpiry,voiceUntil-1);
         }
         cached=v;
         return v;

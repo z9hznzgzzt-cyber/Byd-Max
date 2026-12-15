@@ -1,10 +1,10 @@
 # BYD Max • Guia de desenvolvimento
 
-Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. 0.6.1 (28) sobre feature/0.6.0 (base fe2d2ab). Verifique a versão em `app/build.gradle` antes de começar.
+Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. 0.6.1-fix-1 (29) sobre feature/0.6.1 (base 4f15ce6). Verifique a versão em `app/build.gradle` antes de começar.
 
 ## Contrato 0.6.1
 
-A única exceção manual de escrita é AcProbe dentro de Engenharia com confirmação explícita, uma tentativa por sessão e validação SafetyGate.acProbe. Nunca executar na abertura, na simulação ou no dock. Não usar GPS como substituto das pré-condições da HAL. Registrar retorno, constantes disponíveis e releitura. Não ampliar a lista de produção nem contornar permissões. PM2.5 segue a ordem interno e externo. Indução 3 carregando e 0 inativo. Limpador 3 rápido.
+A única exceção manual de escrita é AcProbe dentro de Engenharia com confirmação explícita, uma tentativa por sessão e validação SafetyGate.acProbe. Nunca executar na abertura, na simulação ou no dock. Não usar GPS como substituto das pré-condições da HAL. Registrar retorno, constantes disponíveis e releitura. Não ampliar a lista de produção nem contornar permissões. PM2.5 segue a ordem interno e externo. Indução 0 carregando e 3 aguardando. Limpador 3 rápido.
 
 ## Contrato 0.6.0
 

@@ -1,5 +1,11 @@
 # Histórico do BYD Max
 
+## 0.6.1-fix-1 • código 29
+
+- Indução 0 carregando e 3 aguardando. Perfil musical preservado por até 10 segundos após soltar a tecla de voz.
+- Fila e validade das leituras do A/C separadas. Diagnóstico em seis categorias e uma chamada física por sessão.
+- Versão, build e data da instalação no aviso e em Sobre.
+
 ## 0.6.1 • código 28
 
 - Portas, atuadores da tampa, conforto, seletor, limpador, PM2.5 e ajustes do A/C.

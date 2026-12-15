@@ -83,7 +83,7 @@ final class Personalization {
                     .setMessage(DockMedia.diagnostic(owner)).setPositiveButton("OK",null).show());
         } else if (page == 6) {
             fullButton("Novidades e o que testar",owner::releaseNotes);
-            note("BYD Max · " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")\nAplicativo independente para DiLink.");
+            note(ReleaseNotice.header(owner)+"\nAplicativo independente para DiLink.");
             note("Modo offline · Temperatura externa informada pelo veículo.");
         } else if(page==8) {
             toggle("hideMissing","Ocultar indisponíveis automaticamente");

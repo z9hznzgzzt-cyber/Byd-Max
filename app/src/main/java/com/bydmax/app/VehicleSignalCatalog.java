@@ -24,7 +24,7 @@ enum VehicleSignalCatalog {
     AMPS("Corrente HV", "charging", 1145045016, 0, "getChargeCurrent", 1000, " A"),
     REST("Tempo restante", "charging", 0, 0, "getChargingRestTime", 1000, " min"),
     WIRELESS("Indução", "charging", 0, 0, "getWirelessChargingSwitchState", 1000, "", "", "Habilitada", "Desabilitada"),
-    PHONE("Celular", "charging", 0, 0, "getWirelessChargingState", 1000, "", "Inativo", "", "", "Carregando"),
+    PHONE("Celular", "charging", 0, 0, "getWirelessChargingState", 1000, "", "Carregando", "", "", "Aguardando"),
     VOICE("Tecla de voz", "audio", 1249906718, 0, "", 5000, "", "Solta", "Pressionada", "Longa"),
     MEDIA("Volume de mídia", "android", 0, 0, "volumeMusic", 1000, ""),
     KEY_POWER("Power", "audio", 1108344846, 0, "", 5000, ""),

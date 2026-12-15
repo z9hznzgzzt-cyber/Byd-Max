@@ -1,6 +1,6 @@
 # BYD Max
 
-Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.6.1 · Carroceria, climatização e energia**, código 28. Em Controles, farol baixo e lanterna mostram os sinais recebidos durante a conexão. Eles podem variar juntos.
+Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.6.1-fix-1 · Carroceria, climatização e energia**, código 29. Em Controles, farol baixo e lanterna mostram os sinais recebidos durante a conexão. Eles podem variar juntos.
 
 ## Primeira abertura e teste no DiLink
 
@@ -14,7 +14,7 @@ No monitor, escolha **Domínio** ou digite @ac, @light ou @gearbox. A prévia re
 
 ## Sonda opcional de A/C
 
-**Esta ação pode alterar a temperatura real.** O contrato dos quatro argumentos foi informado pelo proprietário e ainda exige validação no firmware. Na tela de Engenharia, com uma sessão ativa, A/C +1 °C pede confirmação. O app exige leitura direta e recente de P, velocidade zero, A/C ligado e ajuste inteiro entre 17 e 32 °C. O modo Simulação bloqueia o teste. Cada sessão admite uma solicitação, inclusive se for recusada.
+**Esta ação pode alterar a temperatura real.** O contrato dos quatro argumentos foi informado pelo proprietário e ainda exige validação no firmware. Na tela de Engenharia, com uma sessão ativa, A/C +1 °C pede confirmação. O app exige leitura direta e recente de P, velocidade zero, A/C ligado e ajuste inteiro entre 17 e 32 °C. O modo Simulação bloqueia o teste. A fila admite até 5 segundos. As leituras continuam limitadas a 1 segundo. Antes do envio, uma falha permite nova confirmação manual. Após a chamada, inclusive em caso de recusa, a sessão não permite nova tentativa.
 
 O ajuste é direcionado ao motorista. Com SYNC, o passageiro também pode mudar. Não há reversão automática. Aguarde a releitura de ambas as zonas antes de encerrar. Confira os campos sondaAC em capacidades.json e os marcadores no ZIP. Retorno bruto e mudança observada são evidências distintas. Uma exceção de permissão isolada não identifica necessariamente onde a chamada foi bloqueada.
 

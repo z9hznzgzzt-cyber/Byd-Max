@@ -5,13 +5,20 @@ import android.content.*;
 import android.content.pm.*;
 import android.graphics.Typeface;
 import android.widget.*;
-import java.text.DateFormat;
+
 import java.util.Date;
 
 final class ReleaseNotice {
     private AlertDialog visible;
     static String key(long updated){
         return BuildConfig.VERSION_NAME+"-"+BuildConfig.VERSION_CODE+"-"+updated;
+    }
+    static String header(Context context){
+        long date=0;
+        try{date=context.getPackageManager().getPackageInfo(context.getPackageName(),0).lastUpdateTime;}
+        catch(PackageManager.NameNotFoundException ignored){}
+        String when=date>0?new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm",java.util.Locale.ROOT).format(new Date(date)):"—";
+        return "BYD Max "+BuildConfig.VERSION_NAME+" · Build "+BuildConfig.VERSION_CODE+"\nInstalado em "+when;
     }
     void show(MainActivity activity,ThemeManager theme,boolean manual){
         if(activity.isFinishing() || activity.isDestroyed() || visible!=null)return;
@@ -33,12 +40,11 @@ final class ReleaseNotice {
         box.setBackgroundColor(p.surface);
         scroll.addView(box);
         line(box,manual?"VERSÃO INSTALADA":updated>installed?"ATUALIZAÇÃO INSTALADA":"BYD MAX INSTALADO",14,p.accent,true);
-        line(box,"BYD Max "+BuildConfig.VERSION_NAME+"  ·  build "+BuildConfig.VERSION_CODE,28,p.text,true);
-        if(updated>0)line(box,DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(new Date(updated)),15,p.muted,false);
+        line(box,header(activity),23,p.text,true);
         line(box,"O que mudou",20,p.text,true);
-        line(box,"Portas, iluminação, limpador, qualidade do ar e recarga AC. O volume de mídia agora vem do Android.",16,p.text,false);
+        line(box,"Indução corrigida, equalizador estabilizado durante voz e diagnóstico da sonda com tempos separados de fila e leitura.",16,p.text,false);
         line(box,"Com o carro estacionado",20,p.text,true);
-        line(box,"Confira portas, PM2.5, carregador sem fio e áudio durante um comando de voz. Compare a recarga AC com a central.",16,p.text,false);
+        line(box,"Confira Aguardando na base vazia e Carregando com o celular em carga. Observe o equalizador durante um comando longo.",16,p.text,false);
         line(box,"Engenharia contém uma sonda opcional que pode alterar o A/C real em +1 °C. Com SYNC, as duas zonas podem mudar.",16,p.accent,true);
         line(box,"Reveja em Configurações › Sobre",14,p.muted,false);
         visible=new AlertDialog.Builder(activity).setView(scroll)
