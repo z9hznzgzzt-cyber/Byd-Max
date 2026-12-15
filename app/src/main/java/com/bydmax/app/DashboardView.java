@@ -231,7 +231,7 @@ final class DashboardView {
             return;
         }
         gauge.setSpeed(speed);
-        String nextMode = bydSpeed != null ? "BYD" : gps >= 0 ? "GPS" : "SEM VELOCIDADE";
+        String nextMode = bydSpeed != null ? "BYD · HAL" : gps >= 0 ? "GPS" : "SEM VELOCIDADE";
         if (!nextMode.contentEquals(mode.getText())) mode.setText(nextMode);
         gauge.setContentDescription(speed < 0 ? "Velocidade indisponível"
                 : units.speed(speed) + " , " + (bydSpeed != null ? "BYD" : "GPS"));
@@ -240,7 +240,9 @@ final class DashboardView {
             displaySignals(EMPTY_SIGNALS, false);
             return;
         }
-        telemetrySubtitle.setText(context.getString(R.string.telemetry_byd_reading, age / 1000));
+        String info=snapshot.summary(VehicleSignalCatalog.EPB,VehicleSignalCatalog.DRIVE,VehicleSignalCatalog.ENERGY,
+                VehicleSignalCatalog.REGEN,VehicleSignalCatalog.SAVE,VehicleSignalCatalog.TURN);
+        telemetrySubtitle.setText(info.isEmpty()?context.getString(R.string.telemetry_byd_reading, age / 1000):info);
         displaySignals(snapshot.signals != null ? snapshot.signals : EMPTY_SIGNALS, false);
     }
 

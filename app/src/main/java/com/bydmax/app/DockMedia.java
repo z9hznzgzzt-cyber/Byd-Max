@@ -216,6 +216,19 @@ final class DockMedia {
         render();
     }
 
+    private String vehicleLine="";
+    void vehicle(VehicleSnapshot v){
+        String line="";
+        if(VehicleCommandController.shared.demo)line="SIMULAÇÃO";
+        else if(v!=null){
+            line=v.summary(VehicleSignalCatalog.GEAR,VehicleSignalCatalog.EPB,VehicleSignalCatalog.VOLUME);
+            if(Double.valueOf(1).equals(v.value(VehicleSignalCatalog.MUTE)))line="Mudo  "+line;
+            if(Double.valueOf(1).equals(v.value(VehicleSignalCatalog.CHANNEL)))
+                line="FM "+v.label(VehicleSignalCatalog.FM)+"  "+line;
+            else if(Double.valueOf(1).equals(v.value(VehicleSignalCatalog.PLAY)))line="Tocando  "+line;
+        }
+        if(!line.equals(vehicleLine)){vehicleLine=line;render();}
+    }
     private void render() {
         MediaMetadata data = null;
         PlaybackState state = null;
@@ -240,6 +253,10 @@ final class DockMedia {
         CharSequence song = data == null ? null : data.getDescription().getTitle();
         CharSequence artist = data == null ? null : data.getText(MediaMetadata.METADATA_KEY_ARTIST);
         if (artist == null && data != null) artist = data.getDescription().getSubtitle();
+        if(views==barViews && !vehicleLine.isEmpty()){
+            if(song==null){song=vehicleLine;artist=null;}
+            else artist=vehicleLine+(artist==null?"":"  ·  "+artist);
+        }
         if (song == null) views.song.setText(R.string.media_no_media);
         else views.song.setText(song);
         views.artist.setText(artist);

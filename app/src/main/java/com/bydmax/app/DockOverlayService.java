@@ -74,8 +74,10 @@ public final class DockOverlayService extends Service {
         service.rebuild.run();
     }
 
+    private final java.util.function.Consumer<VehicleSnapshot> reading = v -> { if(this.media!=null)this.media.vehicle(v); };
     @Override public void onCreate() {
         super.onCreate();
+        VehicleFeed.from(this).subscribe(reading);
         running = new java.lang.ref.WeakReference<>(this);
         theme = new ThemeManager(this);
         theme.prefs.registerOnSharedPreferenceChangeListener(preferences);
@@ -244,6 +246,7 @@ public final class DockOverlayService extends Service {
         handler.removeCallbacksAndMessages(null);
         detach();
         recoverNavigationPolicy(this);
+        VehicleFeed.from(this).unsubscribe(reading);
         super.onDestroy();
     }
 

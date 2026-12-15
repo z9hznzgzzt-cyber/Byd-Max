@@ -33,7 +33,8 @@ final class BydVehicleRepository implements VehicleRepository {
         Object energy = resolve.apply("energy.BYDAutoEnergyDevice");
         Object ac = resolve.apply("ac.BYDAutoAcDevice");
         Object charging = resolve.apply("charging.BYDAutoChargingDevice");
-        Double battery = number(stats, "getElecPercentageValue");
+        Double battery = number(stats, "getSOCBatteryPercentage");
+        if(battery==null)battery=number(stats,"getElecPercentageValue");
         Double fuel = number(stats, "getFuelPercentageValue");
         VehicleSnapshot v = new VehicleSnapshot(SystemClock.elapsedRealtime(), number(speed, "getCurrentSpeed"),
                 percentage(battery), percentage(fuel), number(stats, "getElecDrivingRangeValue"),
@@ -66,6 +67,7 @@ final class BydVehicleRepository implements VehicleRepository {
         observe(v, ac, PASSENGER, "getTemprature", 2);
         alternatives(v, ac, COMPRESSOR, "getAcCompressorMode", "getAcStartState");
         observe(v, ac, SYNC, "getAcTemperatureControlMode");
+        if(v.controls.containsKey(SYNC))v.controls.put(SYNC,v.controls.get(SYNC)==0?1:0);
         alternatives(v, ac, MAX_AC, "getAcMaxCoolingState", "getMaxAcState");
         alternatives(v, ac, RECIRCULATE, "getAcCycleMode", "getInnerLoopState");
         Double wind = number(ac, "getAcWindMode");
@@ -191,6 +193,27 @@ final class BydVehicleRepository implements VehicleRepository {
         } catch(ReflectiveOperationException | RuntimeException | LinkageError e) {
             if(denied(e)) v.capabilities.record(op,VehicleCapabilities.State.RESTRICTED);
         }
+    }
+
+    Double scalar(Object device,VehicleSignalCatalog key) throws ReflectiveOperationException {
+        try {
+            Method m=device.getClass().getMethod(key.getter,key.area==0?new Class<?>[0]:new Class<?>[]{int.class});
+            Object raw=key.area==0?m.invoke(device):m.invoke(device,key.area);
+            if(raw instanceof Boolean)return (Boolean)raw?1d:0d;
+            if(raw instanceof Number && (key!=VehicleSignalCatalog.GEAR || key.valid(((Number)raw).doubleValue())))
+                return ((Number)raw).doubleValue();
+        }catch(NoSuchMethodException missing){
+            if(key!=VehicleSignalCatalog.GEAR)throw missing;
+        }
+        if(key==VehicleSignalCatalog.GEAR){
+            Double gear=number(device,"getCurrentGear");
+            if(gear!=null){
+                if(gear==3)return 1d;
+                if(gear==1)return 2d;
+                if(gear==2)return 4d;
+            }
+        }
+        return null;
     }
 
     Object device(String name) {

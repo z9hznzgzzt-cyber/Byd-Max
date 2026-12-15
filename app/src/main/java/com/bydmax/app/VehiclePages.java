@@ -159,6 +159,19 @@ final class VehiclePages extends LinearLayout {
         }
     }
 
+    private void readings(LinearLayout body,VehicleSignalCatalog... keys){
+        if(c.demo)return;
+        for(VehicleSignalCatalog k:keys){
+            TextView row=label(body,"",16);
+            bindings.add(()->{
+                VehicleSnapshot v=c.current;
+                SignalValue s=v==null?null:v.readings.get(k);
+                String value=v==null?"—":v.label(k);
+                if(s!=null && s.status==SignalValue.Status.STALE)value="— · desatualizado";
+                row.setText(k.label+"    "+value);
+            });
+        }
+    }
     private void controls() {
         boolean wide=getResources().getConfiguration().orientation==2;
         LinearLayout wrap=new LinearLayout(host);
@@ -197,6 +210,12 @@ final class VehiclePages extends LinearLayout {
         }
         switch(section) {
             case 1:
+                if(!c.demo){
+                    label(body,"Abertura dos vidros",18);
+                    readings(body,VehicleSignalCatalog.WINDOW1,VehicleSignalCatalog.WINDOW2,VehicleSignalCatalog.WINDOW3,
+                            VehicleSignalCatalog.WINDOW4,VehicleSignalCatalog.BOOT);
+                    break;
+                }
                 options(body,LOCK,"Travas","Destravar","Travar");
                 options(body,WINDOW,"Vidros","Fechar","Abrir");
                 reading(body, WINDOW_PERCENT, "Abertura do vidro · área 1", "%");
@@ -208,11 +227,22 @@ final class VehiclePages extends LinearLayout {
                 options(body,MEMORY,"Memória do banco","Padrão","1","2","3");
                 break;
             case 2:
+                if(!c.demo){
+                    readings(body,VehicleSignalCatalog.DRL_LEFT,VehicleSignalCatalog.DRL_RIGHT,
+                            VehicleSignalCatalog.HIGH,VehicleSignalCatalog.FOG,VehicleSignalCatalog.REVERSE,VehicleSignalCatalog.TURN);
+                    break;
+                }
                 options(body,DRL,"DRL · luz diurna","Desativar","Ativar");
                 options(body,ADB,"ADB · farol alto adaptativo","Desativar","Ativar");
                 reading(body, ADB_SECOND, "ADB · área 1 · código", "");
                 break;
             case 3:
+                if(!c.demo){
+                    readings(body,VehicleSignalCatalog.DRIVE,VehicleSignalCatalog.ENERGY,VehicleSignalCatalog.REGEN,
+                            VehicleSignalCatalog.SAVE,VehicleSignalCatalog.EQ,VehicleSignalCatalog.VOLUME,
+                            VehicleSignalCatalog.NAV,VehicleSignalCatalog.MUTE);
+                    break;
+                }
                 options(body,STEERING,"Assistência da direção","Conforto","Normal","Esporte");
                 options(body,CALL_REDUCTION,"Reduzir ventilação em chamadas Bluetooth","Não","Sim");
                 options(body,ENGINE_SOUND,"Simulador de motor","OFF","Suave","Esporte");
@@ -222,6 +252,7 @@ final class VehiclePages extends LinearLayout {
                 options(body,AVAS,"AVAS · perfil de som","Padrão","Perfil 1","Perfil 2");
                 break;
             case 4:
+                readings(body,VehicleSignalCatalog.CAP);
                 TextView status=label(body,"",16);
                 bindings.add(()->status.setText(c.demo?"Cabo conectado · Carregando":
                     "Cabo · "+code(CABLE)+"    Recarga · "+code(CHARGING)));

@@ -7,7 +7,8 @@ import static com.bydmax.app.CommandResult.*;
 
 /** Estado compartilhado na thread da interface. A simulação nunca chama o adaptador real. */
 final class VehicleCommandController {
-    static final VehicleCommandController shared = BydCommandPort.controller();
+    static final VehicleCommandController shared = new VehicleCommandController();
+    VehicleSnapshot current;
 
     void connect(android.content.Context context) {
         if (port instanceof BydCommandPort) ((BydCommandPort) port).connect(context);
@@ -45,6 +46,7 @@ final class VehicleCommandController {
 
     void simulation(boolean enabled, int kmh) {
         if (demo != enabled) {
+            current=null;
             values.clear();
             caps = new VehicleCapabilities();
             min=16; max=30;
@@ -66,6 +68,7 @@ final class VehicleCommandController {
 
     void update(VehicleSnapshot snapshot, SafetyGate.Gear verifiedGear) {
         if (demo || snapshot==null) return;
+        current=snapshot;
         speed=snapshot.speed;
         gear=verifiedGear;
         captured=snapshot.capturedAt;
@@ -86,6 +89,7 @@ final class VehicleCommandController {
 
     void clearReading() {
         if (demo) return;
+        current=null;
         speed=null;
         captured=0;
         gear=SafetyGate.Gear.UNKNOWN;

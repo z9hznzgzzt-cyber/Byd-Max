@@ -1,0 +1,209 @@
+package com.bydmax.app;
+
+import android.content.Context;
+import android.media.AudioManager;
+import android.os.*;
+import java.lang.reflect.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Consumer;
+import kotlinx.coroutines.flow.*;
+import static com.bydmax.app.VehicleSignalCatalog.*;
+import static com.bydmax.app.SignalValue.Source.*;
+
+/** One foreground subscription shared by the dashboard and overlay. No UI calls into Binder. */
+final class VehicleFeed {
+    private static VehicleFeed instance;
+    static VehicleFeed from(Context context){
+        if(instance==null)instance=new VehicleFeed(context.getApplicationContext());
+        return instance;
+    }
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private final Set<Consumer<VehicleSnapshot>> observers=new LinkedHashSet<>();
+    private final MutableStateFlow<VehicleSnapshot> state=StateFlowKt.MutableStateFlow(null);
+    private final VehicleReadings readings=new VehicleReadings();
+    private final ScheduledExecutorService io=Executors.newSingleThreadScheduledExecutor();
+    private final ThreadPoolExecutor events=new ThreadPoolExecutor(1,1,10,TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(512),new ThreadPoolExecutor.DiscardPolicy());
+    private final EngineeringDecoder decoder=new EngineeringDecoder();
+    private final BydVehicleRepository repo;
+    private final Context app;
+    private final Map<String,Object> devices=new HashMap<>();
+    private final List<Runnable> detach=new ArrayList<>();
+    private final Map<VehicleSignalCatalog,Long> due=new EnumMap<>(VehicleSignalCatalog.class);
+    private final Map<VehicleSignalCatalog,Integer> failures=new EnumMap<>(VehicleSignalCatalog.class);
+    private volatile long epoch;
+    private volatile boolean running;
+    private volatile boolean broken;
+    private long lastTick, workerEpoch;
+    private int cursor;
+    private static final VehicleSignalCatalog[] KEYS=values();
+
+    private VehicleFeed(Context app){
+        this.app=app;
+        repo=new BydVehicleRepository(app);
+        events.allowCoreThreadTimeOut(true);
+    }
+    StateFlow<VehicleSnapshot> snapshots(){return state;}
+    void subscribe(Consumer<VehicleSnapshot> observer){
+        if(observers.add(observer) && observers.size()==1){
+            lastTick=0;
+            tick.run();
+        }else if(state.getValue()!=null)observer.accept(state.getValue());
+    }
+    void unsubscribe(Consumer<VehicleSnapshot> observer){
+        observers.remove(observer);
+        if(observers.isEmpty()){
+            main.removeCallbacks(tick);
+            stop();
+            VehicleCommandController.shared.clearReading();
+        }
+    }
+    private void stop(){
+        running=false;
+        epoch=readings.reset();
+        events.getQueue().clear();
+        state.setValue(null);
+        io.execute(this::disconnect);
+    }
+    private final Runnable tick=new Runnable(){
+        @Override public void run(){
+            long now=SystemClock.elapsedRealtime();
+            boolean enabled=!EngineeringService.busy()&&!VehicleCommandController.shared.demo;
+            if(running && (!enabled || broken || now-lastTick>3000))stop();
+            lastTick=now;
+            if(enabled && !running){
+                broken=false;
+                running=true;
+                long token=epoch;
+                io.execute(()->cycle(token));
+            }
+            VehicleSnapshot next=readings.snapshot(SystemClock.elapsedRealtimeNanos());
+            VehicleSnapshot old=state.getValue();
+            if(old==null || !old.readings.equals(next.readings) || now-old.capturedAt>1500){
+                state.setValue(next);
+                VehicleCommandController.shared.update(next,SafetyGate.Gear.UNKNOWN);
+                for(Consumer<VehicleSnapshot> observer:new ArrayList<>(observers))observer.accept(next);
+            }
+            if(!observers.isEmpty())main.postDelayed(this,100);
+        }
+    };
+    private void disconnect(){
+        for(Runnable r:detach)r.run();
+        detach.clear();devices.clear();due.clear();failures.clear();
+    }
+    static long delay(int failures){
+        return failures<=1?30000:failures==2?300000:1800000;
+    }
+    private void cycle(long token){
+        if(!running || epoch!=token)return;
+        long until=SystemClock.elapsedRealtime()+250;
+        try{
+            for(int i=0;i<KEYS.length && SystemClock.elapsedRealtime()<until;i++){
+                if(!running || epoch!=token || EngineeringService.busy())return;
+                VehicleSignalCatalog k=KEYS[cursor++];
+                cursor%=KEYS.length;
+                if(SystemClock.elapsedRealtime()<due.getOrDefault(k,0L))continue;
+                synchronized(BydVehicleRepository.class){
+                    if(!EngineeringService.busy() && epoch==token)poll(k,token);
+                }
+            }
+        }finally{
+            if(running && epoch==token)io.schedule(()->cycle(token),100,TimeUnit.MILLISECONDS);
+        }
+    }
+    private void poll(VehicleSignalCatalog k,long token){
+        long start=SystemClock.elapsedRealtimeNanos();
+        Double value=null;
+        boolean restricted=false,missing=false;
+        try{
+            if(k.device.equals("android")){
+                AudioManager audio=app.getSystemService(AudioManager.class);
+                if(audio!=null)value=(k==MUTE?audio.isStreamMute(AudioManager.STREAM_MUSIC):audio.isMusicActive())?1d:0d;
+            }else{
+                Object d=devices.get(k.device);
+                if(d==null){
+                    String group=k.device;
+                    d=repo.device(group+".BYDAuto"+Character.toUpperCase(group.charAt(0))+group.substring(1)+"Device");
+                    if(d!=null){
+                        devices.put(group,d);
+                        attach(group,d,token);
+                    }
+                }
+                if(d==null)missing=true;
+                else if(k.getter.isEmpty()){due.put(k,Long.MAX_VALUE);return;}
+                else value=repo.scalar(d,k);
+            }
+        }catch(ReflectiveOperationException|RuntimeException|LinkageError error){
+            Throwable cause=error.getCause()==null?error:error.getCause();
+            restricted=cause instanceof SecurityException;
+            missing=error instanceof NoSuchMethodException;
+            if(cause instanceof RemoteException)broken=true;
+        }
+        long end=SystemClock.elapsedRealtimeNanos();
+        readings.accept(k,value,POLL,start,end,token,restricted);
+        long interval=k.period;
+        if(missing || restricted || end-start>250000000L || (value!=null && !k.valid(value) && k!=FM)){
+            interval=delay(failures.merge(k,1,Integer::sum));
+        }else failures.remove(k);
+        due.put(k,end/1000000+interval);
+    }
+    private void attach(String group,Object d,long token){
+        try{
+            Class<?> api=Class.forName("android.hardware.IBYDAutoListener",false,app.getClassLoader());
+            Method add=d.getClass().getMethod("registerListener",api);
+            Method remove=d.getClass().getMethod("unregisterListener",api);
+            Binder identity=new Binder();
+            Object listener=Proxy.newProxyInstance(api.getClassLoader(),new Class<?>[]{api},(proxy,m,args)->{
+                switch(m.getName()){
+                    case "asBinder":return identity;
+                    case "hashCode":return System.identityHashCode(proxy);
+                    case "equals":return args!=null && proxy==args[0];
+                    case "toString":return "BYD Max · Leitura";
+                    case "onError":if(token==epoch)broken=true;return null;
+                    default:break;
+                }
+                if(token!=epoch || args==null)return null;
+                long ns=SystemClock.elapsedRealtimeNanos();
+                if(m.getName().equals("onDataEventChanged") && args.length==2 && args[0] instanceof Integer){
+                    int id=(Integer)args[0];
+                    if(resolve(group,id,0)!=null)events.execute(()->decode(group,id,args[1],false,ns,token));
+                }else if(m.getName().equals("onDataChanged") && args.length==1){
+                    events.execute(()->decode(group,0,args[0],true,ns,token));
+                }
+                return null;
+            });
+            add.invoke(d,listener);
+            detach.add(()->{
+                try{remove.invoke(d,listener);}catch(ReflectiveOperationException|RuntimeException|LinkageError ignored){}
+            });
+        }catch(ReflectiveOperationException|RuntimeException|LinkageError ignored){ /* polling remains active */ }
+    }
+    private void decode(String group,int id,Object raw,boolean legacy,long ns,long token){
+        if(epoch!=token || raw==null)return;
+        try{
+            String text;
+            int area=0;
+            if(legacy){
+                Object event=decoder.read(raw,"getFeatureId","getFeatureID","getEventType");
+                if(!(event instanceof Integer))return;
+                id=(Integer)event;
+                if(resolve(group,id,0)==null)return;
+                text=decoder.legacyValue(raw,decoder.read(raw,"getData"));
+                Object zone=decoder.read(raw,"getAreaId","getArea");
+                if(zone instanceof Integer)area=(Integer)zone;
+            }else{
+                EngineeringDecoder.Payload payload=decoder.decode(raw,null);
+                text=payload.value;
+                if(!payload.area.isEmpty())area=Integer.parseInt(payload.area);
+            }
+            VehicleSignalCatalog k=resolve(group,id,area);
+            if(k==null || text==null)return;
+            double value="true".equals(text)?1:"false".equals(text)?0:Double.parseDouble(text);
+            if(legacy){
+                // Let the modern callback win when both forms describe the same sample.
+                main.postDelayed(()->readings.accept(k,value,LEGACY,ns,ns,token,false),50);
+            }else readings.accept(k,value,PUSH,ns,ns,token,false);
+        }catch(RuntimeException|LinkageError ignored){ /* unknown SDK shape stays in Engineering */ }
+    }
+}

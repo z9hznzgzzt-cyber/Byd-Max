@@ -68,12 +68,15 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     };
     private boolean demo;
     private SeekBar demoSpeed;
-    private VehicleRepository vehicleRepository;
+
     private final VehicleRepository mockRepository = new MockVehicleRepository(() -> shownSpeed);
-    private final java.util.concurrent.ExecutorService telemetryExecutor =
-            java.util.concurrent.Executors.newSingleThreadExecutor();
     private VehicleSnapshot latestVehicle;
-    private boolean telemetryInFlight;
+    private final java.util.function.Consumer<VehicleSnapshot> reading = snapshot -> {
+        if(!resumed || demo)return;
+        latestVehicle=snapshot;
+        if(this.detail==8 && this.customization!=null) this.customization.signalLabels();
+        refreshGauge();
+    };
     private final Runnable telemetryTick = new Runnable() {
         @Override public void run() {
             refreshGauge();
@@ -91,27 +94,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             if (!label.contentEquals(recordingButton.getText())) {
                 recordingButton.setText(label);
                 if (!recording) updateTrips();
-            }
-            if (!demo && !telemetryInFlight && !EngineeringService.busy()) {
-                telemetryInFlight = true;
-                telemetryExecutor.execute(() -> {
-                    VehicleSnapshot read;
-                    synchronized (BydVehicleRepository.class) {
-                        if (EngineeringService.busy()) {
-                            runOnUiThread(() -> telemetryInFlight = false);
-                            return;
-                        }
-                        read = vehicleRepository.read();
-                    }
-                    runOnUiThread(() -> {
-                        telemetryInFlight = false;
-                        latestVehicle = read;
-                        if (!demo && resumed && !isDestroyed())
-                            VehicleCommandController.shared.update(read,SafetyGate.Gear.UNKNOWN);
-                        if (detail==8 && customization!=null) customization.signalLabels();
-                        if (resumed) refreshGauge();
-                    });
-                });
             }
             handler.postDelayed(this, 1500);
         }
@@ -294,7 +276,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
-        vehicleRepository = new BydVehicleRepository(getApplicationContext());
+
         VehicleCommandController.shared.connect(getApplicationContext());
         theme = new ThemeManager(this);
         photos = new androidx.lifecycle.ViewModelProvider(this).get(WallpaperModel.class);
@@ -435,6 +417,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         refreshTheme();
         if (!DockOverlayService.active) DockOverlayService.recoverNavigationPolicy(this);
         resumed = true;
+        VehicleFeed.from(this).subscribe(reading);
         startTaskbar();
         dashboard.rail.start();
         dashboard.launcher.start();
@@ -447,7 +430,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     protected void onPause() {
         resumed = false;
-        VehicleCommandController.shared.clearReading();
+        VehicleFeed.from(this).unsubscribe(reading);
         dashboard.launcher.stop();
         dashboard.rail.stop();
         engineSound.stop();
@@ -578,6 +561,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             return;
         }
         engineSound.stop();
+        latestVehicle=null;
         demo = !demo;
         VehicleCommandController.shared.simulation(demo,demoSpeed.getProgress());
         if (demo) {
@@ -612,7 +596,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         if(isFinishing() && demo) VehicleCommandController.shared.simulation(false,0);
         dashboard.launcher.close();
         photos.changed = null;
-        telemetryExecutor.shutdownNow();
+
         super.onDestroy();
     }
 

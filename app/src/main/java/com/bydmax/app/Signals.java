@@ -5,7 +5,7 @@ import static com.bydmax.app.VehicleCapabilities.State;
 
 final class Signals {
     static final String[] LABELS={"Bateria","Combustível","Autonomia EV","Autonomia combustível","Odômetro",
-            "Rotação","Potência do motor","A/C · ajuste","Temperatura externa","Bateria auxiliar","Marcha · código","Recarga · código"};
+            "Rotação","Potência do motor","A/C · ajuste","Temperatura externa","Bateria auxiliar","Marcha","Recarga · código"};
     private static final double[] SAMPLE={68,54,86,416,17252,1800,36,22,28,12.6,3,0};
     final Double[] values=new Double[LABELS.length];
     final State[] states=new State[LABELS.length];
@@ -63,6 +63,7 @@ final class Signals {
             case 5: return prefix+Math.round(v)+" rpm";
             case 6: return prefix+UnitManager.decimal(v)+" kW";
             case 7: case 8: return prefix+u.temperature(v);
+            case 10: return VehicleSignalCatalog.GEAR.format(v);
             case 9: return prefix+UnitManager.decimal(v)+" V";
             default: return String.valueOf((int)v);
         }

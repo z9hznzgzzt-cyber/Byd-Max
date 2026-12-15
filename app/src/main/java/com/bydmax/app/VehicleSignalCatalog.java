@@ -40,6 +40,8 @@ enum VehicleSignalCatalog {
     BACK_GLASS("Traseiro","ac",0,2,"getAcDefrostState",2000,"","OFF","ON"),
     MAX("MAX A/C","ac",0,0,"getAcMaxCoolingState",2000,"","OFF","ON"),
     CLEAN("Purificação","ac",0,0,"getQuickCleanAirState",2000,"","","ON","","OFF"),
+    DRL_LEFT("DRL esquerdo","light",1340080142,0,"",3000,"","","Máximo","Reduzido"),
+    DRL_RIGHT("DRL direito","light",1340080148,0,"",3000,"","","Máximo","Reduzido"),
     LOW("Farol baixo","light",950009866,0,"",3000,"","OFF","ON"),
     HIGH("Farol alto","light",950009868,0,"",3000,"","OFF","ON"),
     SIDE("Lanterna","light",950009864,0,"",3000,"","OFF","ON"),
