@@ -1,6 +1,6 @@
 # BYD Max
 
-Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.12 · Testes individuais**, código 23.
+Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.12 · Testes individuais**, código 24.
 
 ## Engenharia · diagnóstico de garagem
 
@@ -17,6 +17,10 @@ Com o carro estacionado, entre em **Configurações → Diagnóstico → Engenha
 Em **Flutuante**, escolha a ação com ‹ e ›, toque em **Iniciar teste**, faça uma alteração na interface original e aguarde a leitura antes de **Finalizar**. Confira **Testes** ou o início de `observacoes.txt` no ZIP. O relatório agrupa os registros pelo intervalo de coleta, sem atribuir causa. Pausar interrompe o teste. **Congelar** mantém a tela estável sem pausar a coleta. Há até 100 testes por sessão, com resumo limitado a 48 mil caracteres por teste e linha do tempo separada.
 
 Toque em uma linha do monitor para conferir o método, a origem e os valores brutos. O monitor traduz sinais conhecidos. **[NOVO]** indica constante pública com nome oficial e interpretação pendente. **[DESCONHECIDO]** identifica sinais sem mapeamento. O sufixo @ separa áreas. Campos numéricos ambíguos aparecem juntos, sem adivinhar a unidade. Eventos ilegíveis ficam nos contadores e no inventário de classes em `capacidades.json`. Confira IDs, métodos e valores brutos em `eventos.json` e `sinais.csv`. As traduções de marcha, SYNC e iluminação são para diagnóstico e exigem confirmação no firmware.
+
+**Todos / Só novos** filtra a lista do monitor. Só novos inclui sinais sem tradução, com ou sem nome oficial. O relógio interno da central conta apenas em desempenho.json. Variações abaixo de 1° no volante, 10 unidades na velocidade do volante e 0,5 A na recarga ficam nas estatísticas, comparadas ao último valor publicado. Campos numéricos nativos são apresentados com até duas casas decimais.
+
+Aguarde a confirmação do ZIP antes de iniciar outra sessão. A exportação confere se sinais.csv contém leituras. Se não houve mudanças, eventos.json pode ser uma lista vazia. A recuperação usa a sessão mais recente com leituras.
 
 O monitor mede intervalos e latência por sinal. O agendamento usa prazos de 250 ms a 15 s conforme o sinal, reduz a frequência com latência e suspende chamadas restritas ou repetidamente lentas. As metas dependem do firmware. O limite de segurança da sessão é de aproximadamente 128 MiB, com reserva de espaço. Dados internos são privados do aplicativo. Exclua cópias externas quando terminar a análise.
 

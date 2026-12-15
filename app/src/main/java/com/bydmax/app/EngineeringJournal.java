@@ -16,8 +16,11 @@ final class EngineeringJournal {
     static final String[] META={"resumo.txt","capacidades.json","comparacoes.txt","observacoes.txt","desempenho.json"};
 
     EngineeringJournal(File parent,long start) throws IOException {
-        dir=new File(parent,"eng-"+start);
-        Files.createDirectories(dir.toPath());
+        Files.createDirectories(parent.toPath());
+        File fresh=new File(parent,"eng-"+start);
+        while(fresh.exists())fresh=new File(parent,"eng-"+(++start));
+        Files.createDirectory(fresh.toPath());
+        dir=fresh;
         if(dir.getUsableSpace()<32L*1024*1024)throw new IOException("Espaço insuficiente");
         line(STREAMS[0],HEADER);line(STREAMS[2],HEADER);
     }
@@ -49,16 +52,44 @@ final class EngineeringJournal {
         for(Writer w:writers.values())try{w.close();}catch(IOException e){failure=e;}
         if(failure!=null)throw failure;
     }
+    static final class EmptySession extends IOException {}
+    private static boolean hasReadings(BufferedReader in)throws IOException{
+        if(!HEADER.equals(in.readLine()))return false;
+        String row;
+        while((row=in.readLine())!=null){
+            String[] parts=row.split(";",5);
+            if(parts.length==5 && !parts[1].isEmpty() && !parts[2].isEmpty() && !parts[4].isEmpty())return true;
+        }
+        return false;
+    }
+    private static boolean recoverable(File dir){
+        try(BufferedReader in=Files.newBufferedReader(new File(dir,"sinais.csv").toPath())){
+            return hasReadings(in);
+        }catch(IOException ex){return false;}
+    }
+    private static void verify(File file)throws IOException{
+        try(ZipFile check=new ZipFile(file)){
+            if(check.size()!=8 || check.getEntry("sinais.csv")==null)throw new IOException("ZIP incompleto");
+            try(BufferedReader csv=new BufferedReader(new InputStreamReader(
+                    check.getInputStream(check.getEntry("sinais.csv")),StandardCharsets.UTF_8))){
+                if(!hasReadings(csv))throw new EmptySession();
+            }
+        }
+    }
     static File latest(File parent){
         File[] sessions=parent.listFiles(f->f.isDirectory() && f.getName().matches("eng-[0-9]+")
-                && new File(f,"sinais.csv").isFile());
+                && recoverable(f));
         return sessions==null || sessions.length==0?null:Collections.max(Arrays.asList(sessions));
     }
     static File export(File dir,File folder,String build) throws IOException {
         if(folder==null)throw new IOException("Sem pasta");
+        if(!recoverable(dir))throw new EmptySession();
         Files.createDirectories(folder.toPath());
         File tmp=File.createTempFile("engenharia-",".tmp",folder);
-        File dest=new File(folder,"BYDMax-Engenharia-"+dir.getName().substring(4)+"-"+System.currentTimeMillis()+".zip");
+        String prefix="BYDMax-Engenharia-"+dir.getName().substring(4)+"-";
+        long exported=System.currentTimeMillis();
+        File dest=new File(folder,prefix+exported+".zip");
+        while(dest.exists())dest=new File(folder,prefix+(++exported)+".zip");
         try{
             try(ZipOutputStream zip=new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(tmp)))){
                 for(String name:META){
@@ -89,8 +120,11 @@ final class EngineeringJournal {
                     zip.closeEntry();
                 }
             }
-            try(ZipFile check=new ZipFile(tmp)){if(check.size()!=8)throw new IOException("ZIP incompleto");}
+            verify(tmp);
+            long size=tmp.length();
             Files.move(tmp.toPath(),dest.toPath());
+            if(dest.length()!=size || size==0)throw new IOException("Tamanho de ZIP inválido");
+            verify(dest);
             return dest;
         }finally{Files.deleteIfExists(tmp.toPath());}
     }

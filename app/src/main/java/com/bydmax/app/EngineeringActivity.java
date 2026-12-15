@@ -15,7 +15,8 @@ public final class EngineeringActivity extends Activity {
     private Button start,pause,overlay,freeze;
     private EditText filter;
     private int tab;
-    private boolean exportWhenStopped,frozen;
+    private boolean exportWhenStopped,frozen,onlyNew;
+    private long requestedStart;
     private ThemeManager.Palette palette;
     private final Handler main=new Handler(Looper.getMainLooper());
     private static final AtomicBoolean exporting=new AtomicBoolean();
@@ -23,16 +24,18 @@ public final class EngineeringActivity extends Activity {
         public void run(){
             if(exportWhenStopped && !busy()){
                 exportWhenStopped=false;
-                export();
+                if(last!=null && last.start==requestedStart)export();
+                else toast("Sessão alterada. Confira a coleta antes de exportar.");
             }
             EngineeringSession s=last;
-            start.setText(live==null?"Iniciar":"Encerrar");
+            start.setEnabled(!exporting.get() && !exportWhenStopped && (s==null || !busy() || !s.stopping));
+            start.setText(exporting.get()?"Exportando…":live==null?"Iniciar":"Encerrar");
             pause.setText(s!=null && s.paused?"Retomar":"Pausar");
             overlay.setText(live!=null && live.floating?"Ocultar":"Flutuante");
 
             status.setText(s==null?"Engenharia · somente leitura":s.summary());
             if(frozen){main.postDelayed(this,500);return;}
-            String text=s==null?"Inicie uma sessão com o veículo estacionado. Exportar ZIP também recupera a última sessão em disco.":s.display(tab,filter.getText().toString(),100);
+            String text=s==null?"Inicie uma sessão com o veículo estacionado. Exportar ZIP também recupera a última sessão em disco.":s.display(tab,filter.getText().toString(),100,onlyNew);
             if(!text.contentEquals(body.getText()))body.setText(tab==0 && s!=null?links(s,text):text);
             main.postDelayed(this,500);
         }
@@ -81,9 +84,15 @@ public final class EngineeringActivity extends Activity {
         LinearLayout controls=row(root);
         button(controls,"Voltar",this::finish);
         start=button(controls,"Iniciar",()->{
+            if(exporting.get() || exportWhenStopped){toast("Aguarde o ZIP ser salvo");return;}
             if(live!=null){live.stopCapture();return;}
             if(busy()){toast("Aguardando a leitura anterior");return;}
-            Runnable begin=()->startForegroundService(new Intent(this,EngineeringService.class));
+            Runnable begin=()->{
+                if(busy() || exporting.get() || exportWhenStopped)return;
+                frozen=false;freeze.setText("Congelar");
+                body.setText("Iniciando nova sessão…");
+                startForegroundService(new Intent(this,EngineeringService.class));
+            };
             if(last==null)begin.run();
             else new AlertDialog.Builder(this).setMessage("Substituir a sessão anterior? Exporte o ZIP antes de continuar.")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Nova sessão",(d,i)->begin.run()).show();
@@ -103,6 +112,13 @@ public final class EngineeringActivity extends Activity {
         filter=new EditText(this);filter.setSingleLine();filter.setTextColor(palette.text);
         filter.setHintTextColor(palette.muted);filter.setHint("Filtrar sinais ou métodos");
         search.addView(filter,new LinearLayout.LayoutParams(0,dp(48),3));
+        onlyNew=saved!=null && saved.getBoolean("onlyNew");
+        Button mode=button(search,onlyNew?"Só novos":"Todos",()->{});
+        mode.setOnClickListener(v->{
+            onlyNew=!onlyNew;
+            mode.setText(onlyNew?"Só novos":"Todos");
+            tab=0;frozen=false;freeze.setText("Congelar");
+        });
         freeze=button(search,"Congelar",()->{});
         freeze.setOnClickListener(v->{frozen=!frozen;freeze.setText(frozen?"Atualizar":"Congelar");});
         ScrollView scroll=new ScrollView(this);body=new TextView(this);
@@ -110,11 +126,11 @@ public final class EngineeringActivity extends Activity {
         body.setTextColor(palette.text);body.setTypeface(Typeface.MONOSPACE);body.setTextSize(14);
         body.setPadding(dp(5),dp(8),dp(5),dp(80));body.setLineSpacing(dp(3),1);
         scroll.addView(body,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        if(saved!=null){tab=saved.getInt("tab");exportWhenStopped=saved.getBoolean("export");filter.setText(saved.getString("filter"));}
+        if(saved!=null){requestedStart=saved.getLong("requestedStart");tab=saved.getInt("tab");exportWhenStopped=saved.getBoolean("export");filter.setText(saved.getString("filter"));}
         root.setFocusableInTouchMode(true);root.requestFocus();
     }
     @Override protected void onSaveInstanceState(Bundle out){
-        super.onSaveInstanceState(out);out.putInt("tab",tab);out.putBoolean("export",exportWhenStopped);out.putString("filter",filter.getText().toString());
+        super.onSaveInstanceState(out);out.putBoolean("onlyNew",onlyNew);out.putInt("tab",tab);out.putBoolean("export",exportWhenStopped);out.putLong("requestedStart",requestedStart);out.putString("filter",filter.getText().toString());
     }
     @Override protected void onResume(){super.onResume();refresh.run();}
     @Override protected void onPause(){main.removeCallbacks(refresh);super.onPause();}
@@ -146,6 +162,8 @@ public final class EngineeringActivity extends Activity {
             if(live==null){toast("Aguardando a última leitura");return;}
             new AlertDialog.Builder(this).setMessage("Encerrar a sessão e exportar o ZIP após a captura final?")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Encerrar e exportar",(d,i)->{
+                        if(s==null || last!=s){toast("Sessão alterada");return;}
+                        requestedStart=s.start;
                         exportWhenStopped=true;
                         if(live!=null)live.stopCapture();
                     }).show();
@@ -162,8 +180,13 @@ public final class EngineeringActivity extends Activity {
                     File dir=EngineeringJournal.latest(getFilesDir());
                     if(dir==null){runOnUiThread(()->toast("Sem sessão recuperável"));return;}
                     file=EngineeringJournal.export(dir,folder,"Sessão recuperada · exportador "+build);
-                }else file=s.save(folder,build);
+                }else{
+                    if(s.journal==null)throw new EngineeringJournal.EmptySession();
+                    file=s.save(folder,build);
+                }
                 runOnUiThread(()->toast("ZIP salvo em "+file.getAbsolutePath()));
+            } catch(EngineeringJournal.EmptySession empty){
+                runOnUiThread(()->toast("Sessão sem leituras. Aguarde a captura inicial antes de encerrar. Nenhum ZIP foi exportado."));
             } catch(Exception error){runOnUiThread(()->toast("Falha ao salvar ZIP · "+error.getClass().getSimpleName()));}
             finally{exporting.set(false);}
         },"engineering-zip").start();

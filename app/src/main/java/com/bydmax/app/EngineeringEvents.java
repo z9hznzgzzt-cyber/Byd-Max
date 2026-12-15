@@ -8,7 +8,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 final class EngineeringEvents {
     private static final java.util.regex.Pattern PRIVATE_NAME=java.util.regex.Pattern.compile(
             "(?i)(^|[._])((AUTO_?)?VIN|MAC(_?ADDR(ESS)?)?|IMEI|IMSI|SERIAL_NUMBER|LOCATION|GPS|LATITUDE|LONGITUDE|PHONE_NUMBER|PASSWORD|TOKEN|ACCOUNT)([._ ]|$)");
-    private final ArrayBlockingQueue<String[]> queue=new ArrayBlockingQueue<>(128);
+    private final ArrayBlockingQueue<String[]> queue=new ArrayBlockingQueue<>(4096);
     private final List<Runnable> cleanup=new ArrayList<>();
     private volatile boolean active=true;
     private final java.util.concurrent.atomic.AtomicInteger lost=new java.util.concurrent.atomic.AtomicInteger();
@@ -82,6 +82,10 @@ final class EngineeringEvents {
         }
     }
     private void push(EngineeringSession data,String group,int id,Object raw){
+        if(id==-1728052840 && group.equals("setting")){
+            data.timestamps.incrementAndGet();
+            return;
+        }
         String key=group+".push."+id;
         String name=data.features.names.get(id);
         if(name!=null && PRIVATE_NAME.matcher(name).find())return;
@@ -92,7 +96,8 @@ final class EngineeringEvents {
             lost.incrementAndGet();
     }
     void drain(EngineeringSession data,long at){
-        for(int i=0;i<128;i++){
+        int pending=active?Math.min(512,queue.size()):queue.size();
+        for(int i=0;i<pending;i++){
             String[] event=queue.poll();
             if(event==null)break;
             if(event.length>2 && !event[2].isEmpty())data.info(event[0]+".tipo",event[2]);

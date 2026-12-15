@@ -62,13 +62,40 @@ final class EngineeringDecoder {
         data.info("Classe."+type.getName(),String.join(" | ",signature));
     }
 
-    private static String numeric(Object v){
-        if(v instanceof Integer || v instanceof Long || v instanceof Boolean || v instanceof Short ||
-                v instanceof Byte || v instanceof Float || v instanceof Double)return v.toString();
-        if(v instanceof int[])return Arrays.toString((int[])v);
-        if(v instanceof double[])return Arrays.toString((double[])v);
-        if(v instanceof float[])return Arrays.toString((float[])v);
-        if(v instanceof long[])return Arrays.toString((long[])v);
+    private final Map<Class<?>,Set<Double>> invalid=new ConcurrentHashMap<>();
+    private Set<Double> sentinels(Class<?> type){
+        Set<Double> values=new HashSet<>(Arrays.asList(-1.0E9,-2147482645d,-2147483648d));
+        for(String name:new String[]{"INVALID_FLOAT","INVALID_DOUBLE","INVAILD_INT","INVALID_INT"})try{
+            Field f=type.getField(name);
+            if(Modifier.isStatic(f.getModifiers()) && Modifier.isFinal(f.getModifiers()) && f.getType().isPrimitive()){
+                Object n=f.get(null);
+                if(n instanceof Number && ((Number)n).doubleValue()!=0)values.add(((Number)n).doubleValue());
+            }
+        }catch(ReflectiveOperationException | RuntimeException | LinkageError ignored){}
+        return values;
+    }
+
+    private String numeric(Object v,Class<?> owner){
+        if(v instanceof Boolean)return v.toString();
+        if(v instanceof Integer || v instanceof Long || v instanceof Short || v instanceof Byte ||
+                v instanceof Float || v instanceof Double){
+            double n=((Number)v).doubleValue();
+            if(!Double.isFinite(n) || invalid.computeIfAbsent(owner,this::sentinels).contains(n))return null;
+            if(v instanceof Float || v instanceof Double)return new java.math.BigDecimal(v.toString())
+                    .setScale(2,java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+            return v.toString();
+        }
+        if(v instanceof int[] || v instanceof long[] || v instanceof float[] || v instanceof double[]){
+            StringJoiner result=new StringJoiner(", ","[","]");
+            int size=Array.getLength(v);
+            boolean valid=false;
+            for(int i=0;i<size;i++){
+                String item=numeric(Array.get(v,i),owner);
+                if(item!=null)valid=true;
+                result.add(item==null?"—":item);
+            }
+            return valid?result.toString():null;
+        }
         return null;
     }
 
@@ -82,9 +109,9 @@ final class EngineeringDecoder {
     }
     private String decode(Object obj,EngineeringSession data,Payload out,int depth){
         if(obj==null || depth>3)return null;
-        String direct=numeric(obj);
+        String direct=numeric(obj,obj.getClass());
         if(direct!=null)return direct;
-        if(obj instanceof CharSequence)return null;
+        if(obj instanceof CharSequence || obj instanceof Number || obj.getClass().isArray())return null;
         Object area=read(obj,"getAreaId","getAreaID","getArea","areaId","area");
         if(area instanceof Integer && out.area.isEmpty())out.area=area.toString();
         Object type=read(obj,"getFeatureType","featureType","getValueType","valueType");
@@ -101,8 +128,12 @@ final class EngineeringDecoder {
         Map<String,String> slots=new LinkedHashMap<>();
         for(String kind:new String[]{"Int","Double","Float","Long","Boolean","IntArray","DoubleArray","FloatArray"}){
             String field=Character.toLowerCase(kind.charAt(0))+kind.substring(1)+"Value";
-            String v=numeric(read(obj,"get"+kind+"Value",field,"get"+kind));
+            String v=numeric(read(obj,"get"+kind+"Value",field,"get"+kind),obj.getClass());
             if(v!=null)slots.put(field,v);
+        }
+        if(slots.size()>1){
+            slots.values().removeIf(value->value.equals("0") || value.equals("false"));
+            if(slots.isEmpty())return "0";
         }
         if(slots.size()==1)return slots.values().iterator().next();
         describe(obj,data);

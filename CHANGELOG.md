@@ -1,5 +1,10 @@
 # Histórico do BYD Max
 
+## 0.5.12 • Correções de engenharia • código 24
+
+- Fila de 4.096 eventos, contagem separada de timestamps, filtros de variação, valores compactos e traduções do Song Pro.
+- Filtro Todos / Só novos. Exportações consecutivas usam diretórios separados e exigem leituras no CSV do ZIP final.
+
 ## 0.5.12 • Engenharia por ação • código 23
 
 - Janela com seleção de ação e delimitação do teste. Relatos por intervalo e linha do tempo em observacoes.txt.

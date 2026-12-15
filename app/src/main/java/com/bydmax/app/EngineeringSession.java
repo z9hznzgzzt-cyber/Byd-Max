@@ -12,7 +12,7 @@ final class EngineeringSession {
     static final class Signal {
         String value;
         Double min, max;
-        long last, changes, latency, calls, first, failures, maxLatency, totalLatency, snapshot;
+        long filtered,last, changes, latency, calls, first, failures, maxLatency, totalLatency, snapshot;
         void update(String raw, long at, long ms) {
             if(calls++==0)first=at;
             maxLatency=Math.max(maxLatency,ms);totalLatency+=ms;
@@ -33,7 +33,22 @@ final class EngineeringSession {
     private final List<String> reports=new ArrayList<>();
     private final ArrayDeque<String> readable=new ArrayDeque<>();
     private EngineeringTrial trial;
+    final java.util.concurrent.atomic.AtomicLong timestamps=new java.util.concurrent.atomic.AtomicLong();
     private long repeated;
+    private static boolean belowThreshold(String key,String previous,String current){
+        String step;
+        switch(EngineeringLabels.base(key)){
+            case "bodywork.push.300941320":step="1";break;
+            case "bodywork.push.300941336":step="10";break;
+            case "charging.push.1145045016":step="0.5";break;
+            default:return false;
+        }
+        if(failure(previous) || failure(current))return false;
+        try{
+            return new java.math.BigDecimal(current).subtract(new java.math.BigDecimal(previous))
+                    .abs().compareTo(new java.math.BigDecimal(step))<0;
+        }catch(NumberFormatException ignored){return false;}
+    }
     synchronized boolean beginTrial(long at,String name){
         if(ended || stopping || paused || trial!=null || reports.size()>=100)return false;
         trial=new EngineeringTrial(at,name);
@@ -171,7 +186,19 @@ final class EngineeringSession {
     }
     synchronized void push(long at,String key,String raw){
         if(ended)return;
+        if(EngineeringLabels.base(key).equals("setting.push.-1728052840")){
+            timestamps.incrementAndGet();
+            return;
+        }
         Signal old=signals.get(key);
+        if(old!=null && !raw.equals(old.value) && belowThreshold(key,old.value,raw)){
+            // Compare future samples against the last published value, not each small step.
+            old.filtered++;
+            old.calls++;
+            old.last=at;
+            count++;
+            return;
+        }
         int pos=key.indexOf(".push.");
         if(old==null && pos>=0)try{
             String name=features.names.get(Integer.parseInt(key.substring(pos+6).split("@")[0]));
@@ -181,7 +208,7 @@ final class EngineeringSession {
             unreadable.merge(key,1L,Long::sum);
             if(trial!=null)trial.count(EngineeringLabels.change(key,"","ilegível",features),true);
             if(old!=null && !raw.equals(old.value)){
-                count++;
+                count++;old.calls++;old.failures++;old.last=at;
                 String row=at+";"+key+";"+raw+";0;indisponível";
                 if(journal!=null && unreadable.get(key)==1L)try{journal.line("falhas.csv",row);}
                 catch(IOException ex){throw new UncheckedIOException(ex);}
@@ -219,19 +246,25 @@ final class EngineeringSession {
         }
         comparison=diff+(n==0?"Nenhuma diferença":n+" diferenças");
     }
-    synchronized String display(int tab,String filter,int limit) {
+    String display(int tab,String filter,int limit){return display(tab,filter,limit,false);}
+    synchronized String display(int tab,String filter,int limit,boolean onlyNew) {
         if(tab==4)return report();
         if(tab==2) return comparison+"\n"+automatic;
         StringBuilder out=new StringBuilder();
         if(tab==0) {
-            for(String line:changes) if(matches(line,filter) || matches(details.getOrDefault(line,""),filter)) {
+            for(String line:changes) {
+                if(onlyNew && !line.contains(" ms   [NOVO] ") && !line.contains(" ms   [DESCONHECIDO] "))continue;
+                if(!matches(line,filter) && !matches(details.getOrDefault(line,""),filter))continue;
                 out.append(line).append('\n'); if(--limit==0) break;
             }
             if(out.length()==0) return "Aguardando alterações…";
         } else if(tab==1) {
             for(Map.Entry<String,Signal> e:signals.entrySet()) if(matches(e.getKey(),filter)){
                 Signal s=e.getValue();
-                out.append(EngineeringLabels.label(e.getKey(),s.value)).append(e.getKey()).append("   ").append(s.value).append("   ·   ")
+                String label=EngineeringLabels.label(e.getKey(),s.value);
+                out.append(label).append(e.getKey());
+                if(!label.contains(": "))out.append("   ").append(s.value);
+                out.append("   ·   ")
                    .append(s.changes).append(" mudanças   ·   ").append(s.latency).append(" ms");
                 out.append(" · ").append(s.calls).append(" leituras · ").append(s.failures).append(" falhas");
                 if(inventory.getOrDefault(e.getKey(),"").startsWith("Suspenso"))out.append(" · suspenso");
@@ -264,6 +297,7 @@ final class EngineeringSession {
         for(Map.Entry<String,Signal> entry:signals.entrySet()){
             Signal s=entry.getValue();
             Map<String,Number> stats=new LinkedHashMap<>();
+            stats.put("filtradas",s.filtered);
             stats.put("repetições",repeats.getOrDefault(entry.getKey(),0L));
             stats.put("semDecodificação",unreadable.getOrDefault(entry.getKey(),0L));
             stats.put("leituras",s.calls);stats.put("mudanças",s.changes);stats.put("falhas",s.failures);
@@ -271,6 +305,8 @@ final class EngineeringSession {
             if(s.last>s.first)stats.put("hz",1000d*(s.calls-1)/(s.last-s.first));
             performance.put(entry.getKey(),stats);
         }
+        long ticks=timestamps.get();
+        if(ticks>0)performance.put("setting.push.-1728052840",Collections.singletonMap("leituras",ticks));
         result.put("desempenho.json",new JSONObject(performance).toString());
         result.put("falhas.csv",EngineeringJournal.HEADER+"\n");
         result.put("capacidades.json",new JSONObject(inventory).toString());
