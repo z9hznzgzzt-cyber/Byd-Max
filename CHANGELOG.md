@@ -1,5 +1,12 @@
 # Histórico do BYD Max
 
+## 0.6.1 • código 28
+
+- Portas, atuadores da tampa, conforto, seletor, limpador, PM2.5 e ajustes do A/C.
+- Recarga AC, tempo restante, potência estimada e indução. Volume Android e estabilização do equalizador durante voz.
+- Engenharia com sonda física opcional de +1 °C, registro de constantes, retorno e releitura. Monitoramento passivo de onAutoSystemStateChanged quando exposto pelo listener. Redução de ruído legacy.
+- SQLite v3 preservado. Validação no veículo pendente.
+
 ## 0.6.0-fix-1 • código 27
 
 - Farol baixo e lanterna em Controles. Sinais exclusivos de eventos permanecem válidos até a troca de conexão.

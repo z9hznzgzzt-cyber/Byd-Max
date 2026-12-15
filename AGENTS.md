@@ -1,12 +1,16 @@
 # BYD Max • Guia de desenvolvimento
 
-Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. 0.6.0-fix-1 (27) sobre feature/0.5.13 (base e2a9ea3). Verifique a versão em `app/build.gradle` antes de começar.
+Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. 0.6.1 (28) sobre feature/0.6.0 (base fe2d2ab). Verifique a versão em `app/build.gradle` antes de começar.
+
+## Contrato 0.6.1
+
+A única exceção manual de escrita é AcProbe dentro de Engenharia com confirmação explícita, uma tentativa por sessão e validação SafetyGate.acProbe. Nunca executar na abertura, na simulação ou no dock. Não usar GPS como substituto das pré-condições da HAL. Registrar retorno, constantes disponíveis e releitura. Não ampliar a lista de produção nem contornar permissões. PM2.5 segue a ordem interno e externo. Indução 3 carregando e 0 inativo. Limpador 3 rápido.
 
 ## Contrato 0.6.0
 
 Manter SafetyGate fechado, app offline sem permissão INTERNET, SQLite v3, repositório como fábrica de dispositivos e fluxo compartilhado VehicleFeed. Registrar sinais em VehicleSignalCatalog com dispositivo, ID, área e prazo. Rejeitar gerações antigas e consultas iniciadas antes de eventos mais recentes. Manter o diagnóstico de garagem exclusivo. Publicar somente leituras com tradução conhecida. Preservar os dois callbacks para auditoria.
 
-Reservar ao Laboratório o sinal 1267728400, inclinação do retrovisor, pedal, cinto/trava ambígua, radar, PM2.5, bateria bruta e modos de iluminação inconclusivos. Não inferir posição da chave a partir do DRL. Conferir ReleaseNotice e o roteiro de testes a cada mudança de versão. Esta seção prevalece sobre o roadmap histórico.
+Reservar ao Laboratório o sinal 1267728400, inclinação do retrovisor, pedal, cinto/trava ambígua, radar, bateria bruta e modos de iluminação inconclusivos. Não inferir posição da chave a partir do DRL. Conferir ReleaseNotice e o roteiro de testes a cada mudança de versão. Esta seção prevalece sobre o roadmap histórico.
 
 ## Como trabalhar
 

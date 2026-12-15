@@ -1,20 +1,30 @@
 # BYD Max
 
-Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.6.0-fix-1 · Leituras compartilhadas**, código 27. Em Controles, farol baixo e lanterna mostram os sinais recebidos durante a conexão. Eles podem variar juntos.
+Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.6.1 · Carroceria, climatização e energia**, código 28. Em Controles, farol baixo e lanterna mostram os sinais recebidos durante a conexão. Eles podem variar juntos.
 
 ## Primeira abertura e teste no DiLink
 
-Confira versão, código e data de instalação no aviso. Toque em **Entendi** para dispensar até a próxima instalação. Para rever, abra **Configurações → Sobre → Novidades e o que testar**. A instalação preserva o SQLite v3 e as preferências. A versão funciona offline e mantém os comandos físicos bloqueados. Simular usa dados separados.
+Confira versão, código e data de instalação no aviso. Toque em **Entendi** para dispensar até a próxima instalação. Para rever, abra **Configurações → Sobre → Novidades e o que testar**. A instalação preserva o SQLite v3 e as preferências. A versão funciona offline e mantém os comandos físicos da interface cotidiana bloqueados. Simular usa dados separados.
 
 Com o veículo estacionado, compare o painel original com os valores do app. Confira a origem BYD · HAL ou GPS, marcha, EPB, SOC inteiro e autonomia sem desconto adicional pelo ar. Ajuste o A/C no sistema nativo e observe Clima e Barra de Tarefas. Compare SYNC (0 sincronizado, 1 separado), os dois lados, ventilação e desembaçadores. Gire a tela e retorne após a suspensão da central.
 
-Em Controles confira abertura dos quatro vidros em percentual bruto, intensidade informada dos DRLs e equalizador. O ajuste dos faróis permanece em investigação. As mudanças conjuntas dos sinais de lanterna e farol baixo não identificam três posições distintas. Sem leitura válida, o app mostra um traço ou oculta o recurso. A integração física ainda precisa ser verificada na central.
+Em Controles confira abertura dos quatro vidros em percentual bruto, intensidade informada dos DRLs e equalizador. O seletor é lido separadamente das luzes efetivas. As mudanças conjuntas dos sinais de lanterna e farol baixo não identificam três posições distintas. Sem leitura válida, o app mostra um traço ou oculta o recurso. A integração física ainda precisa ser verificada na central.
 
 No monitor, escolha **Domínio** ou digite @ac, @light ou @gearbox. A prévia resume oscilações de ângulo e corrente. Marque mais de 32 eventos e verifique duas exportações sucessivas com sessões diferentes. Não digite informações pessoais nos marcadores.
 
+## Sonda opcional de A/C
+
+**Esta ação pode alterar a temperatura real.** O contrato dos quatro argumentos foi informado pelo proprietário e ainda exige validação no firmware. Na tela de Engenharia, com uma sessão ativa, A/C +1 °C pede confirmação. O app exige leitura direta e recente de P, velocidade zero, A/C ligado e ajuste inteiro entre 17 e 32 °C. O modo Simulação bloqueia o teste. Cada sessão admite uma solicitação, inclusive se for recusada.
+
+O ajuste é direcionado ao motorista. Com SYNC, o passageiro também pode mudar. Não há reversão automática. Aguarde a releitura de ambas as zonas antes de encerrar. Confira os campos sondaAC em capacidades.json e os marcadores no ZIP. Retorno bruto e mudança observada são evidências distintas. Uma exceção de permissão isolada não identifica necessariamente onde a chamada foi bloqueada.
+
+## Leituras da 0.6.1
+
+Em Controles, compare as portas, os vidros, o porta-malas e os três estados do limpador com a central. A página de carga mostra o estado AC e a indução separadamente. A potência estimada é V × A / 1000 com sinal negativo durante carga e exige amostras próximas. O tempo [255,255] fica indisponível. A temperatura, a qualidade do ar interno/externo e as configurações do A/C dependem das APIs disponíveis. O volume exibido é o da mídia Android.
+
 ## Engenharia · diagnóstico de garagem
 
-Com o carro estacionado, entre em **Configurações → Diagnóstico → Engenharia → Iniciar**. A coleta é manual, local e somente leitura. Não há seletor de perfil. A busca filtra apenas a exibição.
+Com o carro estacionado, entre em **Configurações → Diagnóstico → Engenharia → Iniciar**. A coleta é manual e local. Apenas a confirmação da sonda de A/C pode alterar o carro. Não há seletor de perfil. A busca filtra apenas a exibição.
 
 1. Aguarde a captura inicial. Abra **Flutuante**, use as funções originais e observe as mudanças. O título permite mover a janela. A identificação de telas prioritárias depende da Acessibilidade.
 2. Use **Marcar** para registrar o que fez. Se algo não apareceu, use **Não detectou** e acrescente uma observação sem dados pessoais. O histórico associa mudanças até 15 s antes e 10 s depois, conforme disponíveis.
@@ -54,7 +64,7 @@ O ventilador da Barra de Tarefas abre Climatização. Também é possível entra
 
 - Arraste nas escalas de temperatura e nas sete barras do ventilador. SYNC vincula as duas zonas. AUTO regula a ventilação simulada. Rosto, pés e para-brisa são combináveis.
 - Na cápsula de cada banco, toque acima para aquecer, abaixo para ventilar ou no centro para desligar. O modo real depende da detecção individual de cada função.
-- As leituras reais são experimentais. Ausência de leitura, permissão negada ou operação sem validação impedem atuação. Nenhuma escrita física está liberada nesta versão. A agenda e os perfis da simulação não são enviados ao veículo. O diagnóstico registra resultados locais sem parâmetros pessoais.
+- As leituras reais são experimentais. Ausência de leitura, permissão negada ou operação sem validação impedem atuação. A única exceção é a sonda manual de Engenharia. A agenda e os perfis da simulação não são enviados ao veículo. O diagnóstico registra resultados locais sem parâmetros pessoais.
 
 ### Diagnóstico do Song Pro
 
