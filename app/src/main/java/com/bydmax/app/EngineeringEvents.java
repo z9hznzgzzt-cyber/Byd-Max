@@ -8,10 +8,10 @@ import java.util.concurrent.ArrayBlockingQueue;
 final class EngineeringEvents {
     private static final java.util.regex.Pattern PRIVATE_NAME=java.util.regex.Pattern.compile(
             "(?i)(^|[._])((AUTO_?)?VIN|MAC(_?ADDR(ESS)?)?|IMEI|IMSI|SERIAL_NUMBER|LOCATION|GPS|LATITUDE|LONGITUDE|PHONE_NUMBER|PASSWORD|TOKEN|ACCOUNT)([._ ]|$)");
-    private final ArrayBlockingQueue<String[]> queue=new ArrayBlockingQueue<>(4096);
+    private final ArrayBlockingQueue<CallbackAudit.Sample> queue=new ArrayBlockingQueue<>(4096);
     private final List<Runnable> cleanup=new ArrayList<>();
     private volatile boolean active=true;
-    private final java.util.concurrent.atomic.AtomicInteger lost=new java.util.concurrent.atomic.AtomicInteger();
+
 
     private static boolean isBinderAccessor(Method method){
         return method.getName().equals("asBinder") && method.getParameterCount()==0 &&
@@ -52,21 +52,25 @@ final class EngineeringEvents {
                 if(nativeApi && isBinderAccessor(m))return binder;
                 if(args==null || args.length==0)return null;
                 if(active && !data.ended && !data.paused){
-                    if(nativeApi){
-                        try {
-                            if(m.getName().equals("onDataEventChanged") && args.length==2 && args[0] instanceof Integer)
-                                push(data,group,(Integer)args[0],args[1]);
-                            else if(m.getName().equals("onDataChanged") && args.length==1){
-                                Object id=data.features.read(args[0],"getFeatureId","getFeatureID","getId","featureId","mFeatureId");
-                                if(id instanceof Integer) push(data,group,(Integer)id,args[0]);
-                                else {data.features.describe(args[0],data);lost.incrementAndGet();}
-                            } else if(m.getName().equals("onError")) lost.incrementAndGet();
-                        } catch(RuntimeException | LinkageError ignored){lost.incrementAndGet();}
-                        return null;
-                    }
-                    String area=args.length==2?"("+args[0]+")":"";
-                    if(!queue.offer(new String[]{group+".push."+m.getName()+area,String.valueOf(args[args.length-1])}))
-                        lost.incrementAndGet();
+                    CallbackAudit audit=data.audit;
+                    long ns=audit.now(),seq=audit.sequence.incrementAndGet();
+                    try{
+                        if(nativeApi){
+                            if(m.getName().equals("onDataEventChanged")){
+                                audit.modern.incrementAndGet();
+                                if(args.length==2 && args[0] instanceof Integer)
+                                    push(data,group,(Integer)args[0],args[1],m.getName(),ns,seq);
+                                else audit.missing.incrementAndGet();
+                            }else if(m.getName().equals("onDataChanged")){
+                                audit.legacy.incrementAndGet();
+                                legacy(data,group,args[0],ns,seq);
+                            }else if(m.getName().equals("onError"))audit.sdk.incrementAndGet();
+                        }else{
+                            String area=args.length==2?"("+args[0]+")":"";
+                            enqueue(data,new CallbackAudit.Sample(group,group+".push."+m.getName()+area,
+                                    String.valueOf(args[args.length-1]),m.getName(),"",ns,seq));
+                        }
+                    }catch(RuntimeException | LinkageError ignored){audit.exceptions.incrementAndGet();}
                 }
                 return null;
             });
@@ -81,29 +85,55 @@ final class EngineeringEvents {
             data.info(group+".push",error.getClass().getSimpleName());return false;
         }
     }
-    private void push(EngineeringSession data,String group,int id,Object raw){
-        if(id==-1728052840 && group.equals("setting")){
-            data.timestamps.incrementAndGet();
-            return;
+    private void legacy(EngineeringSession data,String group,Object obj,long ns,long seq){
+        EngineeringDecoder d=data.features;
+        Object id=d.read(obj,"getFeatureId","getFeatureID","featureId","mFeatureId");
+        if(id instanceof Integer){push(data,group,(Integer)id,obj,"onDataChanged",ns,seq);return;}
+        Object device=d.read(obj,"getDeviceType"),event=d.read(obj,"getEventType");
+        if(!(device instanceof Integer) || !(event instanceof Integer)){
+            d.describe(obj,data);data.audit.missing.incrementAndGet();return;
         }
+        String key=group+".legacy."+device+"."+event;
+        String name=d.names.get(event);
+        if(name!=null && PRIVATE_NAME.matcher(name).find()){data.audit.privateEvents.incrementAndGet();return;}
+        Object buffer=d.read(obj,"getBufferData");
+        Object payload=d.read(obj,"getData");
+        String format="deviceType="+device+", eventType="+event+", bufferBytes="+
+                (buffer instanceof byte[]?((byte[])buffer).length:0)+", classe="+
+                (payload==null?"null":payload.getClass().getName());
+        String value=d.legacyValue(obj,payload);
+        CallbackAudit.Sample sample=new CallbackAudit.Sample(group,key,value,"onDataChanged",format,ns,seq);
+        data.audit.observe(sample);
+        enqueue(data,sample);
+    }
+    private void push(EngineeringSession data,String group,int id,Object raw,String callback,long ns,long seq){
         String key=group+".push."+id;
         String name=data.features.names.get(id);
-        if(name!=null && PRIVATE_NAME.matcher(name).find())return;
+        if(name!=null && PRIVATE_NAME.matcher(name).find()){data.audit.privateEvents.incrementAndGet();return;}
         EngineeringDecoder.Payload payload=data.features.decode(raw,data);
         if(!payload.area.isEmpty())key+="@"+payload.area;
         if(payload.value==null)data.features.describe(raw,data);
-        if(!queue.offer(new String[]{key,payload.value==null?"FORMATO_RESTRITO":payload.value,payload.type}))
-            lost.incrementAndGet();
+        CallbackAudit.Sample sample=new CallbackAudit.Sample(group,key,payload.value==null?"FORMATO_RESTRITO":payload.value,
+                callback,payload.type,ns,seq);
+        data.audit.observe(sample);
+        if(id==-1728052840 && group.equals("setting")){data.timestamps.incrementAndGet();return;}
+        enqueue(data,sample);
+    }
+    private void enqueue(EngineeringSession data,CallbackAudit.Sample sample){
+        if(!queue.offer(sample))data.audit.full.incrementAndGet();
+        else data.audit.occupancy(queue.size());
     }
     void drain(EngineeringSession data,long at){
         int pending=active?Math.min(512,queue.size()):queue.size();
         for(int i=0;i<pending;i++){
-            String[] event=queue.poll();
+            CallbackAudit.Sample event=queue.poll();
             if(event==null)break;
-            if(event.length>2 && !event[2].isEmpty())data.info(event[0]+".tipo",event[2]);
-            data.push(at,event[0],event[1]);
+            long process=data.audit.now();
+            data.audit.latency(Math.max(0,process-event.ns));
+            if(!event.type.isEmpty())data.info(event.key+".tipo",event.type);
+            data.nativeEvent(event,process);
         }
-        if(lost.get()>0)data.info("Eventos descartados",String.valueOf(lost.get()));
+        if(!active)data.audit.finish();
     }
     void close(){
         active=false;

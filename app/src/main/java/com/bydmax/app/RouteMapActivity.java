@@ -97,4 +97,13 @@ public final class RouteMapActivity extends Activity {
     @Override protected void onStop(){if(map!=null)map.onStop(); super.onStop();}
     @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null); if(map!=null)map.onDestroy(); super.onDestroy();}
     @Override public void onLowMemory(){super.onLowMemory(); if(map!=null)map.onLowMemory();}
+
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        EngineeringService.focus(this,focused);
+    }
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
+        EngineeringService.observeKey(this,event);
+        return super.dispatchKeyEvent(event);
+    }
 }

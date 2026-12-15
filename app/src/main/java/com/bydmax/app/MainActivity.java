@@ -393,6 +393,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        EngineeringService.focus(this,hasFocus);
         if (hasFocus && immersive) updateSystemBars();
     }
 
@@ -969,4 +970,9 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     }
 
 
+
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
+        EngineeringService.observeKey(this,event);
+        return super.dispatchKeyEvent(event);
+    }
 }

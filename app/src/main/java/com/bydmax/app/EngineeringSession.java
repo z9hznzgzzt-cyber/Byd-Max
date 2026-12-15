@@ -9,19 +9,34 @@ import org.json.JSONObject;
 
 /** Tempo relativo monotônico em ms. Nenhuma consulta à HAL dentro do lock. */
 final class EngineeringSession {
+    final CallbackAudit audit=new CallbackAudit();
+    private String nativeMeta="";
+    private long voiceStart=-1;
+    private String trunkState="Indeterminado";
     static final class Signal {
+        final Map<String,Long> faults=new TreeMap<>();
+        long lastChange,burstStart;
+        int burst;
+
         String value;
         Double min, max;
         long filtered,last, changes, latency, calls, first, failures, maxLatency, totalLatency, snapshot;
-        void update(String raw, long at, long ms) {
+        void update(String key,String raw, long at, long ms) {
             if(calls++==0)first=at;
             maxLatency=Math.max(maxLatency,ms);totalLatency+=ms;
-            if(failure(raw))failures++;
+            if(failure(key,raw)){
+                failures++;
+                String reason=raw.equals("SecurityException")?"Acesso restrito":raw.equals("NoSuchMethodException")?"Método ausente":
+                        raw.equals("-10011") || raw.equals("-10013")?"Erro SDK "+raw:
+                        raw.endsWith("Exception") || raw.endsWith("Error")?"Exceção":"Sentinela ou indisponível";
+                faults.merge(reason,1L,Long::sum);
+            }
+            if(!raw.equals(value))lastChange=at;
             if(value!=null && !value.equals(raw)) changes++;
             value=raw; last=at; latency=ms;
             try {
                 double n=Double.parseDouble(raw);
-                if(Double.isFinite(n) && !VehicleCapabilities.absent(n) && n!=-2147482645d && n!=8191) {
+                if(Double.isFinite(n) && !failure(key,raw)) {
                     min=min==null?n:Math.min(min,n);
                     max=max==null?n:Math.max(max,n);
                 }
@@ -43,7 +58,7 @@ final class EngineeringSession {
             case "charging.push.1145045016":step="0.5";break;
             default:return false;
         }
-        if(failure(previous) || failure(current))return false;
+        if(failure(key,previous) || failure(key,current))return false;
         try{
             return new java.math.BigDecimal(current).subtract(new java.math.BigDecimal(previous))
                     .abs().compareTo(new java.math.BigDecimal(step))<0;
@@ -86,10 +101,8 @@ final class EngineeringSession {
     final Queue<String> queuedEvents=new java.util.concurrent.ConcurrentLinkedQueue<>();
     private final Map<String,String> initial=new TreeMap<>();
     private String automatic="";
-    private static boolean failure(String raw){
-        return raw.endsWith("Exception") || raw.endsWith("Error") || raw.equals("NULL") ||
-                raw.equals("FORMATO_RESTRITO") || raw.equals("65535") || raw.equals("-10011") ||
-                raw.equals("-10013") || raw.equals("-2.147482645E9");
+    private static boolean failure(String key,String raw){
+        return SongProSignalCatalog.availability(key,raw,0,0)!=SongProSignalCatalog.Availability.DISPONIVEL;
     }
     void flush(long at,boolean checkpoint) throws IOException {
         if(journal==null)return;
@@ -133,19 +146,55 @@ final class EngineeringSession {
         marks.add(m);
         event(at,"Marcador","",label);
     }
+    synchronized void nativeEvent(CallbackAudit.Sample e,long processed){
+        nativeMeta=e.meta(processed);
+        try{
+            long at=e.ns/1000000;
+            Signal old=signals.get(e.key);
+            if(e.legacy && old!=null && e.key.contains(".legacy.")){
+                // Conservar transições curtas e limitar fluxos contínuos sem identidade de feature.
+                if(at-old.burstStart>=1000){old.burst=0;old.burstStart=at;}
+                if(++old.burst>8 && !old.value.equals(e.value)){
+                    old.filtered++;old.calls++;old.last=at;count++;return;
+                }
+            }
+            if(e.key.equals("audio.push.1249906718")){
+                if(e.value.equals("0") && voiceStart>=0){
+                    nativeMeta+=",\"duracaoMs\":"+Math.max(0,at-voiceStart);voiceStart=-1;
+                }else if(voiceStart<0 && (e.value.equals("1") || e.value.equals("2")))voiceStart=at;
+            }
+            push(at,e.key,e.value);
+            if(e.key.equals("bodywork.push.692060186") || e.key.equals("bodywork.push.1074790418") ||
+                    e.key.equals("bodywork.push.1074790454")){
+                String state=SongProSignalCatalog.trunk(value("bodywork.push.692060186"),
+                        value("bodywork.push.1074790418"),value("bodywork.push.1074790454"));
+                if(!state.equals("Indeterminado") && !state.equals(trunkState))
+                    event(at,"Porta-malas (derivado)",trunkState,state);
+                trunkState=state;
+            }
+        }finally{nativeMeta="";}
+    }
+    private String value(String key){Signal s=signals.get(key);return s==null?null:s.value;}
+    synchronized void key(long at,String key,String value){
+        if(ended || stopping || paused)return;
+        audit.key(key);
+        event(at,"Tecla "+key,"",value);
+    }
     private void event(long at,String key,String old,String raw) {
         if(events.size()>=5000){events.removeFirst();discarded++;}
         int pos=key.indexOf(".push.");
-        String source=pos<0?(key.equals("Marcador")?"manual":"consulta"):"push";
+        String source=key.startsWith("Tecla ")?"KeyEvent":key.contains(".legacy.")?"push":
+                key.endsWith("(derivado)")?"derivado":pos<0?(key.equals("Marcador")?"manual":"consulta"):"push";
         String id=pos<0?"":key.substring(pos+6).split("@")[0];
         String feature=id.matches("-?[0-9]+")?",\"featureId\":"+id:"";
-        events.add("{\"origem\":\""+source+"\""+feature+",\"ms\":"+at+",\"sinal\":"+JSONObject.quote(key)+",\"antes\":"+JSONObject.quote(old)
+        events.add("{\"origem\":\""+source+"\""+feature+nativeMeta+",\"ms\":"+at+",\"sinal\":"+JSONObject.quote(key)+",\"antes\":"+JSONObject.quote(old)
                 +",\"depois\":"+JSONObject.quote(raw)+"}");
         if(journal!=null)queuedEvents.offer(events.getLast());
 
-        String text=EngineeringLabels.change(key,old,raw,features);
+        String text=key.startsWith("Tecla ") || key.endsWith("(derivado)")?key+" · "+raw:
+                EngineeringLabels.change(key,failure(key,old)?"":old,raw,features);
         String line=at+" ms   "+text;
-        if(!key.equals("Marcador") && failure(raw)){
+        if(!key.equals("Marcador") && failure(key,raw)){
             line=at+" ms   "+key+" · indisponível ("+raw+")";
         }else{
             if(changes.size()>=300)details.remove(changes.removeLast());
@@ -171,14 +220,14 @@ final class EngineeringSession {
         boolean first=signal.value==null;
         boolean changed=!first && !raw.equals(signal.value);
         if(changed)event(at,key,signal.value.equals("FORMATO_RESTRITO")?"":signal.value,raw);
-        signal.update(raw,at,ms);
+        signal.update(key,raw,at,ms);
         String reason=first?"inicial":changed?"mudança":at-signal.snapshot>=30000?"periódico":null;
         if(reason!=null){
             if(first || reason.equals("periódico"))signal.snapshot=at;
             String line=at+";"+key+";"+raw+";"+ms+";"+reason;
             if(journal!=null)try {
                 journal.line("sinais.csv",line);
-                if(failure(raw))journal.line("falhas.csv",line);
+                if(failure(key,raw))journal.line("falhas.csv",line);
             }catch(IOException e){throw new UncheckedIOException(e);}
             else csv.add(line);
         }
@@ -208,18 +257,18 @@ final class EngineeringSession {
             unreadable.merge(key,1L,Long::sum);
             if(trial!=null)trial.count(EngineeringLabels.change(key,"","ilegível",features),true);
             if(old!=null && !raw.equals(old.value)){
-                count++;old.calls++;old.failures++;old.last=at;
+                count++;old.calls++;old.failures++;old.last=at;old.faults.merge("Formato restrito",1L,Long::sum);
                 String row=at+";"+key+";"+raw+";0;indisponível";
                 if(journal!=null && unreadable.get(key)==1L)try{journal.line("falhas.csv",row);}
                 catch(IOException ex){throw new UncheckedIOException(ex);}
                 return;
             }
         }
-        if(old==null && !failure(raw))event(at,key,"",raw);
+        if(old==null && !failure(key,raw))event(at,key,"",raw);
         else if(old!=null && raw.equals(old.value)){
             repeated++;
             repeats.merge(key,1L,Long::sum);
-            if(trial!=null && !failure(raw))trial.count(key,false);
+            if(trial!=null && !failure(key,raw))trial.count(key,false);
         }
         record(at,key,raw,0);
     }
@@ -263,7 +312,7 @@ final class EngineeringSession {
                 Signal s=e.getValue();
                 String label=EngineeringLabels.label(e.getKey(),s.value);
                 out.append(label).append(e.getKey());
-                if(!label.contains(": "))out.append("   ").append(s.value);
+                if(!label.contains(": "))out.append("   ").append(failure(e.getKey(),s.value)?"Indisponível":s.value);
                 out.append("   ·   ")
                    .append(s.changes).append(" mudanças   ·   ").append(s.latency).append(" ms");
                 out.append(" · ").append(s.calls).append(" leituras · ").append(s.failures).append(" falhas");
@@ -294,6 +343,8 @@ final class EngineeringSession {
         if(journal==null)result.put("eventos.json","["+String.join(",\n",events)+"]");
         result.put("comparacoes.txt",comparison+"\n"+automatic);
         Map<String,Object> performance=new TreeMap<>();
+        Map<String,Integer> confidence=new TreeMap<>(),availability=new TreeMap<>();
+        Map<String,Object> quality=new TreeMap<>();
         for(Map.Entry<String,Signal> entry:signals.entrySet()){
             Signal s=entry.getValue();
             Map<String,Number> stats=new LinkedHashMap<>();
@@ -304,12 +355,33 @@ final class EngineeringSession {
             stats.put("latenciaMaxMs",s.maxLatency);stats.put("latenciaMediaMs",(double)s.totalLatency/s.calls);
             if(s.last>s.first)stats.put("hz",1000d*(s.calls-1)/(s.last-s.first));
             performance.put(entry.getKey(),stats);
+            String key=entry.getKey();
+            SongProSignalCatalog.Definition definition=SongProSignalCatalog.lookup(key);
+            String status=SongProSignalCatalog.availability(key,s.value,Math.max(0,heartbeat-s.last),30000).name();
+            confidence.merge(definition.confidence.name(),1,Integer::sum);
+            availability.merge(status,1,Integer::sum);
+            Map<String,Object> row=new LinkedHashMap<>();
+            row.put("confiança",definition.confidence.name());row.put("disponibilidade",status);
+            row.put("natureza",definition.kind.name());row.put("nome",definition.title);
+            row.put("sucessoPct",Math.round(10000d*(s.calls-s.failures)/s.calls)/100d);
+            row.put("ultimoValorAlteradoMs",s.lastChange);
+            row.put("falhas",new TreeMap<>(s.faults));
+            row.put("comportamento",s.failures==s.calls?"Sem leitura válida":s.failures>0?"Intermitente":
+                    s.calls==1?"Amostra única":s.changes==0?"Sem mudança observada":"Variável");
+            quality.put(key,row);
         }
         long ticks=timestamps.get();
         if(ticks>0)performance.put("setting.push.-1728052840",Collections.singletonMap("leituras",ticks));
         result.put("desempenho.json",new JSONObject(performance).toString());
         result.put("falhas.csv",EngineeringJournal.HEADER+"\n");
-        result.put("capacidades.json",new JSONObject(inventory).toString());
+        Map<String,Object> capabilities=new TreeMap<>(inventory);
+        Map<String,Object> counters=audit.snapshot();
+        capabilities.put("callbacks",counters);capabilities.put("qualidade",quality);
+        capabilities.put("confiança",confidence);capabilities.put("disponibilidade",availability);
+        result.put("capacidades.json",new JSONObject(capabilities).toString());
+        result.put("resumo.txt",result.get("resumo.txt")+"\nConfiança "+confidence+"\nDisponibilidade "+availability+
+                "\nCorrelação estimada em 20 ms. Ambiguidades contam ocorrências. Exclusivos são candidatos.\n"+
+                new JSONObject(counters).toString());
         StringBuilder notes=new StringBuilder(report());
         if(!unreadable.isEmpty())notes.append("\nSem decodificação (total por sinal)\n").append(unreadable).append('\n');
         notes.append("\nMarcadores\n");

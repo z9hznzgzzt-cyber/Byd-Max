@@ -1,6 +1,6 @@
 # BYD Max
 
-Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.12 · Testes individuais**, código 24.
+Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.13 · Diagnóstico e consolidação**, código 25.
 
 ## Engenharia · diagnóstico de garagem
 
@@ -12,13 +12,23 @@ Com o carro estacionado, entre em **Configurações → Diagnóstico → Engenha
 4. Aguarde 10 segundos após o último marcador, encerre e aguarde o fim da coleta. **Exportar ZIP** usa a mesma pasta do TXT em Android/data/com.bydmax.app/files/Documents. Após interrupção do processo use **Exportar ZIP** antes de iniciar outra sessão para recuperar a última gravação em disco. O trecho mais recente ainda em buffer pode se perder.
 5. O ZIP contém resumo, sinais, eventos, comparações, capacidades, observações, falhas e desempenho. A sequência de sinais inclui o primeiro valor, mudanças e amostras periódicas em torno de 30 s. Os tempos são relativos ao início. O arquivo de eventos registra a primeira leitura nativa legível e mudanças. Repetições são contadas por sinal em desempenho.json. O SHA-256 identifica o APK exportador.
 
+### Conferir a qualidade da coleta
+
+No ZIP, abra `resumo.txt` e confira `callbacks` e `qualidade` em `capacidades.json`. Fila cheia, ausência de identificação, erro do SDK e exceção têm contadores separados. O pico indica a ocupação observada da fila de 4.096 posições. Eventos publicados incluem sequência, tempos monotônicos relativos em nanossegundos e latência até o processamento.
+
+O aplicativo compara os dois callbacks antes do filtro. Um par provável exige mesmo grupo, valor compatível, diferença de até 20 ms e correspondência única nos dois sentidos. A análise mantém até 512 ocorrências recentes. Ambiguidades e amostras tardias são contabilizadas à parte. Os exclusivos são candidatos para revisão. Um evento identificado por dispositivo e tipo mantém a chave `legacy`, sem equiparar o tipo ao ID de funcionalidade. Cada chave legacy tem limite de oito mudanças por segundo. Buffers binários fornecem somente tamanho.
+
+Para testar botões, mantenha uma tela do BYD Max em foco, fora de campos de texto. A janela flutuante não captura teclas de outros aplicativos. A coleta observa somente teclas de mídia, voz, telefone e navegação entregues pelo Android, sem consumi-las. Compare os horários com o histórico de foco do relatório.
+
+A confiança descreve a interpretação do sinal. A disponibilidade considera a última leitura, com referência de 30 segundos. Um sinal sem atualização recente pode apenas ter permanecido estável. A corrente, os canais de PM2.5, o estado do veículo e a autonomia experimental exigem confirmação. Normal e ECO compartilham um código observado. A posição física da tampa não é inferida pela altura configurada.
+
 ### Testar uma ação
 
 Em **Flutuante**, escolha a ação com ‹ e ›, toque em **Iniciar teste**, faça uma alteração na interface original e aguarde a leitura antes de **Finalizar**. Confira **Testes** ou o início de `observacoes.txt` no ZIP. O relatório agrupa os registros pelo intervalo de coleta, sem atribuir causa. Pausar interrompe o teste. **Congelar** mantém a tela estável sem pausar a coleta. Há até 100 testes por sessão, com resumo limitado a 48 mil caracteres por teste e linha do tempo separada.
 
 Toque em uma linha do monitor para conferir o método, a origem e os valores brutos. O monitor traduz sinais conhecidos. **[NOVO]** indica constante pública com nome oficial e interpretação pendente. **[DESCONHECIDO]** identifica sinais sem mapeamento. O sufixo @ separa áreas. Campos numéricos ambíguos aparecem juntos, sem adivinhar a unidade. Eventos ilegíveis ficam nos contadores e no inventário de classes em `capacidades.json`. Confira IDs, métodos e valores brutos em `eventos.json` e `sinais.csv`. As traduções de marcha, SYNC e iluminação são para diagnóstico e exigem confirmação no firmware.
 
-**Todos / Só novos** filtra a lista do monitor. Só novos inclui sinais sem tradução, com ou sem nome oficial. O relógio interno da central conta apenas em desempenho.json. Variações abaixo de 1° no volante, 10 unidades na velocidade do volante e 0,5 A na recarga ficam nas estatísticas, comparadas ao último valor publicado. Campos numéricos nativos são apresentados com até duas casas decimais.
+**Todos / Só novos** filtra a lista do monitor. Só novos inclui sinais sem tradução, com ou sem nome oficial. O relógio interno da central conta apenas em desempenho.json. Variações abaixo de 1° no volante, 10 unidades na velocidade do volante e 0,5 unidade bruta na corrente de recarga ficam nas estatísticas, comparadas ao último valor publicado. Campos numéricos nativos são apresentados com até duas casas decimais.
 
 Aguarde a confirmação do ZIP antes de iniciar outra sessão. A exportação confere se sinais.csv contém leituras. Se não houve mudanças, eventos.json pode ser uma lista vazia. A recuperação usa a sessão mais recente com leituras.
 

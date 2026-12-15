@@ -10,9 +10,9 @@ final class EngineeringCollector implements Runnable {
     private final BydVehicleRepository repo;
     private final List<Reader> readers=new ArrayList<>();
     final AtomicInteger request=new AtomicInteger();
-    final long origin=SystemClock.elapsedRealtime();
+    private final long origin;
     long now(){return SystemClock.elapsedRealtime()-origin;}
-    EngineeringCollector(EngineeringSession data,BydVehicleRepository repo){this.data=data;this.repo=repo;}
+    EngineeringCollector(EngineeringSession data,BydVehicleRepository repo){this.data=data;this.repo=repo;origin=data.audit.origin/1000000;}
 
     static final class Reader {
         final String key, group;

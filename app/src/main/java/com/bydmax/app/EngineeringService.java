@@ -84,6 +84,33 @@ public final class EngineeringService extends Service {
             main.postDelayed(this,300);
         }
     };
+    static void observeKey(Activity activity,KeyEvent event){
+        EngineeringService current=live;
+        if(current==null || !activity.hasWindowFocus() || activity.getCurrentFocus() instanceof EditText)return;
+        if(event.getAction()!=KeyEvent.ACTION_DOWN && event.getAction()!=KeyEvent.ACTION_UP)return;
+        if(!allowedKey(event.getKeyCode()))return;
+        current.data.key(current.collector.now(),KeyEvent.keyCodeToString(event.getKeyCode()),
+                "keyCode="+event.getKeyCode()+" action="+event.getAction()+" scanCode="+event.getScanCode()+
+                " repeatCount="+event.getRepeatCount()+" source="+event.getSource()+
+                " duraçãoMs="+Math.max(0,event.getEventTime()-event.getDownTime())+
+                " foco="+activity.getClass().getSimpleName());
+    }
+    static boolean allowedKey(int code){
+        switch(code){
+            case KeyEvent.KEYCODE_VOLUME_UP:case KeyEvent.KEYCODE_VOLUME_DOWN:case KeyEvent.KEYCODE_VOLUME_MUTE:
+            case KeyEvent.KEYCODE_MUTE:case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:case KeyEvent.KEYCODE_MEDIA_PLAY:
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:case KeyEvent.KEYCODE_MEDIA_NEXT:case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+            case KeyEvent.KEYCODE_MEDIA_STOP:case KeyEvent.KEYCODE_HEADSETHOOK:case KeyEvent.KEYCODE_VOICE_ASSIST:
+            case KeyEvent.KEYCODE_ASSIST:case KeyEvent.KEYCODE_CALL:case KeyEvent.KEYCODE_ENDCALL:
+            case KeyEvent.KEYCODE_DPAD_CENTER:case KeyEvent.KEYCODE_DPAD_LEFT:case KeyEvent.KEYCODE_DPAD_RIGHT:
+            case KeyEvent.KEYCODE_DPAD_UP:case KeyEvent.KEYCODE_DPAD_DOWN:return true;
+            default:return false;
+        }
+    }
+    static void focus(Activity activity,boolean focused){
+        EngineeringService current=live;
+        if(current!=null)current.data.audit.focus(current.collector.now(),focused,activity.getClass().getSimpleName());
+    }
     void stopCapture(){data.endTrial(collector.now(),"Encerrado com a sessão");data.stopping=true;data.state("Encerrando…");floating=false;}
     void missed(){data.missed(collector.now(),"Ação sem resposta");collector.request.compareAndSet(0,5);}
     void togglePause(){

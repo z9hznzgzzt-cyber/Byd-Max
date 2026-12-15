@@ -99,6 +99,16 @@ final class EngineeringDecoder {
         return null;
     }
 
+    String legacyValue(Object event,Object payload){
+        String value=numeric(read(event,"getValue"),event.getClass());
+        String decimal=numeric(read(event,"getDoubleValue"),event.getClass());
+        String scalar=payload instanceof Number || payload instanceof Boolean?numeric(payload,event.getClass()):null;
+        if(scalar!=null)return scalar;
+        if(decimal!=null && !decimal.equals("0") && (value==null || value.equals("0")))return decimal;
+        if(value!=null)return value;
+        return decimal==null?"FORMATO_RESTRITO":decimal;
+    }
+
     static final class Payload {
         String value,area="",type="";
     }

@@ -1,5 +1,12 @@
 # Histórico do BYD Max
 
+## 0.5.13 • Diagnóstico e consolidação • código 25
+
+- Contagem por callback e por causa de descarte, latência, correlação temporal e sinais exclusivos candidatos.
+- Catálogo do Song Pro reutilizável com confiança, natureza e disponibilidade separadas. O valor 8191 é tratado como sentinela apenas para RPM.
+- Eventos de teclas autorizadas em primeiro plano, sem capturar texto. O ZIP mantém os oito arquivos e inclui cobertura e taxas de sucesso.
+- Interface e SQLite v3 preservados. Sem comandos físicos. Validação em veículo pendente.
+
 ## 0.5.12 • Correções de engenharia • código 24
 
 - Fila de 4.096 eventos, contagem separada de timestamps, filtros de variação, valores compactos e traduções do Song Pro.

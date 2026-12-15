@@ -15,6 +15,7 @@ public final class EngineeringActivity extends Activity {
     private Button start,pause,overlay,freeze;
     private EditText filter;
     private int tab;
+    private EngineeringSession tracked;
     private boolean exportWhenStopped,frozen,onlyNew;
     private long requestedStart;
     private ThemeManager.Palette palette;
@@ -28,6 +29,9 @@ public final class EngineeringActivity extends Activity {
                 else toast("Sessão alterada. Confira a coleta antes de exportar.");
             }
             EngineeringSession s=last;
+            if(s!=null && s!=tracked && live!=null){
+                tracked=s; EngineeringService.focus(EngineeringActivity.this,hasWindowFocus());
+            }
             start.setEnabled(!exporting.get() && !exportWhenStopped && (s==null || !busy() || !s.stopping));
             start.setText(exporting.get()?"Exportando…":live==null?"Iniciar":"Encerrar");
             pause.setText(s!=null && s.paused?"Retomar":"Pausar");
@@ -198,5 +202,14 @@ public final class EngineeringActivity extends Activity {
             while((n=in.read(buf))!=-1)hash.update(buf,0,n);
         }
         return String.format(java.util.Locale.ROOT,"%064x",new java.math.BigInteger(1,hash.digest()));
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        EngineeringService.focus(this,focused);
+    }
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
+        EngineeringService.observeKey(this,event);
+        return super.dispatchKeyEvent(event);
     }
 }
