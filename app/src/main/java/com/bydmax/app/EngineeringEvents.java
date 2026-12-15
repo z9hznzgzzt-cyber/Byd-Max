@@ -56,7 +56,10 @@ final class EngineeringEvents {
                     long ns=audit.now(),seq=audit.sequence.incrementAndGet();
                     try{
                         if(nativeApi){
-                            if(m.getName().equals("onDataEventChanged")){
+                            if(m.getName().equals("onAutoSystemStateChanged") && args.length==1 && args[0] instanceof Integer){
+                                enqueue(data,new CallbackAudit.Sample(group,group+".push.onAutoSystemStateChanged",
+                                        args[0].toString(),m.getName(),"",ns,seq));
+                            }else if(m.getName().equals("onDataEventChanged")){
                                 audit.modern.incrementAndGet();
                                 if(args.length==2 && args[0] instanceof Integer)
                                     push(data,group,(Integer)args[0],args[1],m.getName(),ns,seq);

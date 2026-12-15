@@ -26,7 +26,7 @@ final class VehicleCommandController {
     private SafetyGate.Gear gear = SafetyGate.Gear.UNKNOWN;
     private Double speed;
     private long captured;
-    boolean demo;
+    volatile boolean demo;
     int min = 16, max = 30;
     private int measuredWind;
     int airflowLevel() {

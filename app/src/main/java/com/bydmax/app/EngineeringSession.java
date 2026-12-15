@@ -9,6 +9,7 @@ import org.json.JSONObject;
 
 /** Tempo relativo monotônico em ms. Nenhuma consulta à HAL dentro do lock. */
 final class EngineeringSession {
+    final AcProbe probe=new AcProbe();
     final CallbackAudit audit=new CallbackAudit();
     private String nativeMeta="";
     private long voiceStart=-1;
@@ -178,12 +179,14 @@ final class EngineeringSession {
         nativeMeta=e.meta(processed);
         try{
             long at=e.ns/1000000;
+            probe.feedback(this,e.key,e.value,at);
+            if(e.key.equals("setting.legacy.1023.-1728052840")){timestamps.incrementAndGet();return;}
             Signal old=signals.get(e.key);
             if(e.legacy && old!=null && noisy(e.key)){
                 aggregate(e.key,e.value);
                 // Conservar transições curtas e limitar fluxos contínuos sem identidade de feature.
                 if(at-old.burstStart>=1000){old.burst=0;old.burstStart=at;}
-                if(++old.burst>8 && !old.value.equals(e.value)){
+                if(++old.burst>(e.key.endsWith(".300941320")?2:8) && !old.value.equals(e.value)){
                     old.filtered++;old.calls++;old.last=at;count++;return;
                 }
             }

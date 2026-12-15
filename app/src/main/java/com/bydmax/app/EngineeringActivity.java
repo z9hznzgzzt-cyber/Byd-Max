@@ -37,7 +37,7 @@ public final class EngineeringActivity extends Activity {
             pause.setText(s!=null && s.paused?"Retomar":"Pausar");
             overlay.setText(live!=null && live.floating?"Ocultar":"Flutuante");
 
-            status.setText(s==null?"Engenharia · somente leitura":s.summary());
+            status.setText(s==null?"Engenharia · sonda de A/C manual":s.summary()+"  "+s.probe.status);
             if(frozen){main.postDelayed(this,500);return;}
             String text=s==null?"Inicie uma sessão com o veículo estacionado. Exportar ZIP também recupera a última sessão em disco.":s.display(tab,filter.getText().toString(),100,onlyNew);
             if(!text.contentEquals(body.getText()))body.setText(tab==0 && s!=null?links(s,text):text);
@@ -110,6 +110,16 @@ public final class EngineeringActivity extends Activity {
             int page=i;button(tabs,sections[i],()->{tab=page;frozen=false;freeze.setText("Congelar");body.setText("");});
         }
         LinearLayout actions=row(root);
+        button(actions,"A/C +1 °C",()->{
+            if(!active() || live.data.paused){toast("Inicie ou retome a coleta");return;}
+            EngineeringSession session=live.data;
+            new AlertDialog.Builder(this).setTitle("Alterar o A/C real em +1 °C?")
+                .setMessage("Uma tentativa no motorista. Com SYNC, o passageiro também pode mudar. Estacione em P e mantenha o A/C ligado. Não há reversão automática.")
+                .setNegativeButton("Cancelar",null).setPositiveButton("Aplicar uma vez",(d,i)->{
+                    if(!active() || live.data!=session || session.paused || session.stopping)return;
+                    if(!session.probe.request(android.os.SystemClock.elapsedRealtime()))toast("Sonda já solicitada nesta sessão");
+                }).show();
+        });
         button(actions,"Capturar A",()->capture(1));button(actions,"Capturar B",()->capture(2));
         button(actions,"Marcar",this::marker);button(actions,"Exportar ZIP",this::export);
         LinearLayout search=row(root);

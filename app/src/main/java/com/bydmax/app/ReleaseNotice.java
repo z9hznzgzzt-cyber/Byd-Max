@@ -36,10 +36,11 @@ final class ReleaseNotice {
         line(box,"BYD Max "+BuildConfig.VERSION_NAME+"  ·  build "+BuildConfig.VERSION_CODE,28,p.text,true);
         if(updated>0)line(box,DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(new Date(updated)),15,p.muted,false);
         line(box,"O que mudou",20,p.text,true);
-        line(box,"Farol baixo e lanterna aparecem em Controles. Leituras por evento permanecem visíveis até a desconexão. A exportação de ZIP ganhou uma alternativa para o Android 10.",16,p.text,false);
-        line(box,"O que testar com o carro estacionado",20,p.text,true);
-        line(box,"1. Alterne os faróis na central. Compare farol baixo, lanterna e intensidade dos DRLs.\n2. Mantenha a iluminação por mais de 30 segundos e confira se os valores continuam visíveis.\n3. Exporte duas sessões de Engenharia e abra os dois ZIPs.",16,p.text,false);
-        line(box,"Somente leitura do veículo  ·  Reveja em Configurações › Sobre",14,p.muted,false);
+        line(box,"Portas, iluminação, limpador, qualidade do ar e recarga AC. O volume de mídia agora vem do Android.",16,p.text,false);
+        line(box,"Com o carro estacionado",20,p.text,true);
+        line(box,"Confira portas, PM2.5, carregador sem fio e áudio durante um comando de voz. Compare a recarga AC com a central.",16,p.text,false);
+        line(box,"Engenharia contém uma sonda opcional que pode alterar o A/C real em +1 °C. Com SYNC, as duas zonas podem mudar.",16,p.accent,true);
+        line(box,"Reveja em Configurações › Sobre",14,p.muted,false);
         visible=new AlertDialog.Builder(activity).setView(scroll)
             .setPositiveButton("Entendi",(dialog,which)->prefs.edit().putString("seen",id).apply()).create();
         visible.setOnDismissListener(d->visible=null);

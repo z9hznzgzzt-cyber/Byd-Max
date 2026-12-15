@@ -92,6 +92,7 @@ final class EngineeringCollector implements Runnable {
                 Object target=repo.device(id);
                 if(target==null){data.info(id,"Indisponível ou restrito");continue;}
                 data.info(id,"Conectado");
+                if(group.equals("ac"))AcProbe.constants(target,data);
                 for(Method m:target.getClass().getMethods()){
                     String n=m.getName();
                     if(n.toLowerCase(Locale.ROOT).contains("listener")){
@@ -179,6 +180,7 @@ final class EngineeringCollector implements Runnable {
         while(!data.ended && !data.stopping){
             data.heartbeat=now();
             events.drain(data,now());
+            data.probe.step(data,repo::device,now(),VehicleCommandController.shared.demo);
             int shot=request.getAndSet(0);
             if(shot!=0){
                 data.state("Capturando "+(shot==1?"A":shot==2?"B":"estado"));

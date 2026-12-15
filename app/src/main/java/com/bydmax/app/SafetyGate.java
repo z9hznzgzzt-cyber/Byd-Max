@@ -5,6 +5,12 @@ import com.bydmax.app.VehicleCapabilities.Operation;
 
 /** Apenas decisão. Não interpreta números da HAL nem executa comandos. */
 final class SafetyGate {
+    // Dedicated laboratory exception. Never adds DRIVER to the production allowlist.
+    static boolean acProbe(boolean demo,double gear,double speed,double power,double temp,long elapsedMs){
+        return !demo && gear==1 && speed==0 && power==1 && temp>=17 && temp<=32
+                && temp==Math.rint(temp) && elapsedMs>=0 && elapsedMs<=1000;
+    }
+
     enum Gear { UNKNOWN, P, R, N, D }
     enum Decision {
         DENIED("Operação não autorizada"), SIMULATION("Sem atuação física"),
