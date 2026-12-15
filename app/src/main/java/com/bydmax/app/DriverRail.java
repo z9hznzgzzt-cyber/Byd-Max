@@ -5,7 +5,7 @@ import android.bluetooth.BluetoothManager;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.StateListDrawable;
-import android.location.Location;
+
 import android.location.LocationManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -45,12 +45,12 @@ final class DriverRail {
     private String lastClock;
     private ThemeManager.Clock lastClockMode;
     boolean demo;
-    private boolean active, online;
+    private boolean active;
     private final Runnable pulse = new Runnable() {
         @Override public void run() {
             if (!active) return;
             refreshStatus();
-            if (online) onFix(Weather.latest(locations));
+
             handler.postDelayed(this, Math.min(10000L, 60000L - System.currentTimeMillis() % 60000L));
         }
     };
@@ -127,12 +127,6 @@ final class DriverRail {
         handler.removeCallbacks(pulse);
     }
 
-    void onFix(Location location) {
-        if (active && online) weather.update(location, () -> handler.post(() -> {
-            if (active) display();
-        }));
-    }
-
     static CharSequence clockLabel(Date now, ThemeManager.Clock mode) {
         String time = clock(now, mode);
         if (mode == ThemeManager.Clock.H24) return time;
@@ -151,7 +145,9 @@ final class DriverRail {
             lastClockMode = mode;
             railTime.setText(clockLabel(now, mode));
         }
-        String degrees = weather.degrees();
+        VehicleSnapshot snapshot=VehicleCommandController.shared.current;
+        Double external=snapshot==null || demo?null:snapshot.value(VehicleSignalCatalog.OUTSIDE);
+        String degrees = external==null?"—":new UnitManager(app).temperature(external);
         if (!degrees.contentEquals(railTemp.getText())) railTemp.setText(degrees);
         railSky.setImageResource(weather.icon());
     }
@@ -169,7 +165,7 @@ final class DriverRail {
     void refreshStatus() {
         display();
         Boolean gps = null, wifi = null, cell = null, bluetooth = null;
-        online = false;
+
         try {
             if (locations != null) gps = locations.isProviderEnabled(LocationManager.GPS_PROVIDER);
         } catch (RuntimeException restricted) { gps = null; }
@@ -185,10 +181,9 @@ final class DriverRail {
                 }
                 wifi = w;
                 cell = c;
-                NetworkCapabilities net = cm.getNetworkCapabilities(cm.getActiveNetwork());
-                online = net != null && net.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+
             }
-        } catch (RuntimeException restricted) { online = false; }
+        } catch (RuntimeException restricted) { /* unavailable */ }
         try {
             BluetoothManager manager = app.getSystemService(BluetoothManager.class);
             BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();

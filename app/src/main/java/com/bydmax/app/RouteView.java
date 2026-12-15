@@ -73,12 +73,7 @@ final class RouteView extends View {
     }
 
     static boolean online(Context c) {
-        if (!Travel.prefs(c).getBoolean("online",false)) return false;
-        try {
-            ConnectivityManager cm=c.getSystemService(ConnectivityManager.class);
-            NetworkCapabilities caps=cm.getNetworkCapabilities(cm.getActiveNetwork());
-            return caps!=null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
-        } catch(RuntimeException blocked) { return false; }
+        return false;
     }
 
     static void open(MainActivity owner,Journal journal,long id,String title,String summary) {

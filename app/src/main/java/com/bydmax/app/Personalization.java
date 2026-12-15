@@ -84,7 +84,7 @@ final class Personalization {
         } else if (page == 6) {
             fullButton("Novidades e o que testar",owner::releaseNotes);
             note("BYD Max · " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")\nAplicativo independente para DiLink.");
-            note("Clima por https://open-meteo.com/ · Com localização autorizada, o app consulta o clima usando coordenadas aproximadas.");
+            note("Modo offline · Temperatura externa informada pelo veículo.");
         } else if(page==8) {
             toggle("hideMissing","Ocultar indisponíveis automaticamente");
             note("Leituras experimentais dependem da versão da central. Um sinal sem leitura recente aparece como indisponível.");
@@ -127,8 +127,7 @@ final class Personalization {
                     });
                 }
             });
-            note("Ao abrir um mapa online, o OpenFreeMap recebe pedidos de mapas da região exibida. O traçado é desenhado no dispositivo.");
-            toggle("online","Permitir mapas online");
+            note("Mapa offline · O trajeto é desenhado localmente.");
             select("days","Guardar coordenadas",new int[]{0,30,90,180,365},"Até apagar","30 dias","90 dias","180 dias","365 dias");
             fullButton("Apagar trajetos",()->owner.journal.erase(-1));
         }

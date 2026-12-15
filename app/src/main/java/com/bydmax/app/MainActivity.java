@@ -528,7 +528,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     public void onLocationChanged(@androidx.annotation.NonNull Location location) {
         if (!listening) return;
-        dashboard.rail.onFix(location);
+
         if (!location.hasSpeed()) return;
         long ageMs = (SystemClock.elapsedRealtimeNanos() - location.getElapsedRealtimeNanos())
                 / 1_000_000L;
