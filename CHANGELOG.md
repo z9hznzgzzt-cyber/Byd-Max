@@ -1,5 +1,13 @@
 # Histórico do BYD Max
 
+## 0.6.0 • Telemetria compartilhada • código 26
+
+- Aviso de instalação com versão, mudanças e testes, acessível em Sobre.
+- Leituras compartilhadas entre Painel, Clima, Controles e Barra de Tarefas. Reconciliação temporal, expiração e geração por conexão. Simulação isolada e nenhuma atuação física.
+- SOC inteiro, origem da velocidade, marcha e EPB separados, zonas de temperatura, quatro vidros, DRL, equalizador e rádio. SYNC e iluminação requerem conferência no DiLink.
+- Monitor por domínio, resumo de variações analógicas, persistência de marcadores acima de 32 e publicação atômica de ZIP.
+- Operação offline com temperatura externa do veículo e trajetos em Canvas. Sem migração do SQLite v3. Testes de replay sintéticos baseados nos registros da 0.5.13.
+
 ## 0.5.13 • Diagnóstico e consolidação • código 25
 
 - Contagem por callback e por causa de descarte, latência, correlação temporal e sinais exclusivos candidatos.

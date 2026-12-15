@@ -1,6 +1,12 @@
 # BYD Max • Guia de desenvolvimento
 
-Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. 0.5.13 sobre feature/0.5.13 (base 5a3b376). Verifique a versão em `app/build.gradle` antes de começar.
+Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. 0.6.0 (26) sobre feature/0.5.13 (base e2a9ea3). Verifique a versão em `app/build.gradle` antes de começar.
+
+## Contrato 0.6.0
+
+Manter SafetyGate fechado, app offline sem permissão INTERNET, SQLite v3, repositório como fábrica de dispositivos e fluxo compartilhado VehicleFeed. Registrar sinais em VehicleSignalCatalog com dispositivo, ID, área e prazo. Rejeitar gerações antigas e consultas iniciadas antes de eventos mais recentes. Manter o diagnóstico de garagem exclusivo. Publicar somente leituras com tradução conhecida. Preservar os dois callbacks para auditoria.
+
+Reservar ao Laboratório o sinal 1267728400, inclinação do retrovisor, pedal, cinto/trava ambígua, radar, PM2.5, bateria bruta e modos de iluminação inconclusivos. Não inferir posição da chave a partir do DRL. Conferir ReleaseNotice e o roteiro de testes a cada mudança de versão. Esta seção prevalece sobre o roadmap histórico.
 
 ## Como trabalhar
 
@@ -70,4 +76,4 @@ Manter sessões manuais de garagem em leitura. Compartilhar o ponto de criação
 
 ## Antes de liberar
 
-Execute `gradlew.bat :app:testDebugUnitTest :app:assembleDebug`. Teste ausência de hardware, falhas de permissão, simulação, migração e recuperação após interrupção. Verifique no DiLink parado as funções dependentes da central. Registre separadamente testes automatizados, evidências no carro e pendências. Não publique se houver regressão de segurança ou perda de dados.
+Execute `gradlew.bat testDebugUnitTest lintDebug assembleDebug`. Teste ausência de hardware, falhas de permissão, simulação, migração e recuperação após interrupção. Verifique no DiLink parado as funções dependentes da central. Registre separadamente testes automatizados, evidências no carro e pendências. Não publique se houver regressão de segurança ou perda de dados.

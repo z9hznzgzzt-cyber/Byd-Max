@@ -1,6 +1,16 @@
 # BYD Max
 
-Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.13 · Diagnóstico e consolidação**, código 25.
+Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.6.0 · Leituras compartilhadas**, código 26.
+
+## Primeira abertura e teste no DiLink
+
+Confira versão, código e data de instalação no aviso. Toque em **Entendi** para dispensar até a próxima instalação. Para rever, abra **Configurações → Sobre → Novidades e o que testar**. A instalação preserva o SQLite v3 e as preferências. A versão funciona offline e mantém os comandos físicos bloqueados. Simular usa dados separados.
+
+Com o veículo estacionado, compare o painel original com os valores do app. Confira a origem BYD · HAL ou GPS, marcha, EPB, SOC inteiro e autonomia sem desconto adicional pelo ar. Ajuste o A/C no sistema nativo e observe Clima e Barra de Tarefas. Compare SYNC (0 sincronizado, 1 separado), os dois lados, ventilação e desembaçadores. Gire a tela e retorne após a suspensão da central.
+
+Em Controles confira abertura dos quatro vidros em percentual bruto, intensidade informada dos DRLs e equalizador. O ajuste dos faróis permanece em investigação. As mudanças conjuntas dos sinais de lanterna e farol baixo não identificam três posições distintas. Sem leitura válida, o app mostra um traço ou oculta o recurso. A integração física ainda precisa ser verificada na central.
+
+No monitor, escolha **Domínio** ou digite @ac, @light ou @gearbox. A prévia resume oscilações de ângulo e corrente. Marque mais de 32 eventos e verifique duas exportações sucessivas com sessões diferentes. Não digite informações pessoais nos marcadores.
 
 ## Engenharia · diagnóstico de garagem
 
@@ -68,9 +78,9 @@ O relógio acompanha o fuso configurado no sistema. Para gravar viagens, permita
 
 Em **Configurações → Veículo → Viagens e Consumo**, escolha o modo manual ou automático. No manual, permita GPS e toque em Gravar viagem. O automático precisa que o app seja aberto com localização autorizada. O serviço aguarda movimento por 10 s a partir de 5 km/h ou deslocamento confirmado de pelo menos 30 m. Encerra após 3, 5 ou 10 minutos de parada observada, ou ao encerrar a central. A opção de desligamento depende do ciclo de vida do Android. Se o processo for interrompido, o app recupera o último checkpoint válido na próxima abertura.
 
-Em **Privacidade**, gravar trajetos e permitir mapas online são opções independentes, inicialmente desligadas. O resumo funciona sem gravar coordenadas. Com consentimento, o GPS salva pontos no banco privado a cada 5 s ou 20 m, evitando duplicatas e separando perdas de sinal. Escolha retenção de 30, 90, 180 ou 365 dias ou guarde até apagar. A limpeza ocorre ao acessar o histórico ou iniciar o serviço. Apague um trajeto nos detalhes ou todos em Privacidade. Os resumos permanecem.
+Em **Privacidade**, a gravação de trajetos começa desligada. O resumo funciona sem gravar coordenadas. Com consentimento, o GPS salva pontos no banco privado a cada 5 s ou 20 m, evitando duplicatas e separando perdas de sinal. Escolha retenção de 30, 90, 180 ou 365 dias ou guarde até apagar. A limpeza ocorre ao acessar o histórico ou iniciar o serviço. Apague um trajeto nos detalhes ou todos em Privacidade. Os resumos permanecem.
 
-Abra uma viagem para ver o traçado local em Canvas. O mapa online é opcional e usa MapLibre com OpenFreeMap, OpenMapTiles e dados © OpenStreetMap contributors. O provedor recebe pedidos da região visível. A linha é desenhada localmente. O mapa abre em processo separado e permite voltar ao desenho sem rede.
+Abra uma viagem para ver o traçado local em Canvas. A opção de mapa externo permanece inativa na versão offline.
 
 ## Energy Center
 
@@ -100,10 +110,8 @@ Em paisagem, a pílula fica à esquerda. Em retrato, fica no topo. Entrar e sair
 - Toque em Wi-Fi para abrir o painel ou as configurações do sistema. Bluetooth mostra dispositivos pareados quando autorizado. O estado dos perfis de áudio e viva-voz é geral. Para conectar um dispositivo ou desligar o Bluetooth, use **Gerenciar no sistema**. Alguns firmwares restringem essas telas.
 
 - No primeiro grupo, o relógio usa a hora da central. Selecione **Configurações → Barra de Status → Relógio** para alternar entre 24h e 12h AM/PM.
-- Com localização autorizada e internet, o app envia ao [Open-Meteo](https://open-meteo.com/en/docs) a latitude e a longitude arredondadas a duas casas decimais. Usa a última posição válida de até uma hora e consulta temperatura em °C e código meteorológico WMO. Não exige conta, chave ou GMS.
-- O app conserva localmente o último resultado, a hora e a posição da última tentativa para limitar as consultas a uma por 20 minutos, salvo deslocamento superior a 5 km. Sem conexão, os dados podem estar desatualizados. Sem cache, aparece um ícone neutro e --°.
+- A temperatura externa vem da leitura do carro. A versão offline não envia a localização a um serviço de clima.
 - No último grupo, os ícones indicam provedor GPS habilitado, rede Wi-Fi, Bluetooth ligado e rede celular. Somente indicadores ativos aparecem. No modo avião, o avião substitui a rede celular. Em demonstração, o Bluetooth aparece simulado fora do modo avião. A presença de rede não garante internet. O GPS habilitado não garante posição válida.
-- Dados meteorológicos de [Open-Meteo](https://open-meteo.com/) sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Personalizar o painel
 
