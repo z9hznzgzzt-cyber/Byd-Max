@@ -42,6 +42,15 @@ final class ClimateScreen extends LinearLayout {
         mode.setTextColor(p.accent);
         header.addView(mode,dp(104),-1);
 
+        if(!c.demo){
+            TextView air=text("",14);
+            addView(air,-1,-2);
+            bindings.add(()->{
+                VehicleSnapshot v=c.current;
+                if(v!=null)air.setText(v.summary(VehicleSignalCatalog.PM_IN,VehicleSignalCatalog.PM_OUT,
+                        VehicleSignalCatalog.ECO,VehicleSignalCatalog.AUTO_CLEAN,VehicleSignalCatalog.PAUSE,VehicleSignalCatalog.REMOTE));
+            });
+        }
         FrameLayout scene=new FrameLayout(context);
         addView(scene,new LayoutParams(-1,0,1));
         cabin=new CabinView(context,p.light,c);

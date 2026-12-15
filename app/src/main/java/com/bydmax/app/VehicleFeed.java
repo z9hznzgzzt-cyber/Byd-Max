@@ -121,6 +121,14 @@ final class VehicleFeed {
             if(running && epoch==token)io.schedule(()->cycle(token),100,TimeUnit.MILLISECONDS);
         }
     }
+    static Double pairValue(VehicleSignalCatalog k,Object pair){
+        if(pair==null || !pair.getClass().isArray() || Array.getLength(pair)!=2)return null;
+        Object a=Array.get(pair,0),b=Array.get(pair,1);
+        if(!(a instanceof Number) || !(b instanceof Number))return null;
+        double x=((Number)a).doubleValue(),y=((Number)b).doubleValue();
+        if(k==REST)return x>=0 && x<255 && y>=0 && y<60 && x==Math.rint(x) && y==Math.rint(y)?x*60+y:null;
+        return k==PM_IN?x:y;
+    }
     private void poll(VehicleSignalCatalog k,long token){
         long start=SystemClock.elapsedRealtimeNanos();
         Double value=null;
@@ -128,12 +136,14 @@ final class VehicleFeed {
         try{
             if(k.device.equals("android")){
                 AudioManager audio=app.getSystemService(AudioManager.class);
-                if(audio!=null)value=(k==MUTE?audio.isStreamMute(AudioManager.STREAM_MUSIC):audio.isMusicActive())?1d:0d;
+                if(audio!=null)value=k==MEDIA?audio.getStreamVolume(AudioManager.STREAM_MUSIC):(k==MUTE?audio.isStreamMute(AudioManager.STREAM_MUSIC):audio.isMusicActive())?1d:0d;
             }else{
                 Object d=devices.get(k.device);
                 if(d==null){
                     String group=k.device;
-                    d=repo.device(group+".BYDAuto"+Character.toUpperCase(group.charAt(0))+group.substring(1)+"Device");
+                    String type=group.equals("pm2p5")?"PM2p5":group.equals("doorlock")?"DoorLock":
+                            Character.toUpperCase(group.charAt(0))+group.substring(1);
+                    d=repo.device(group+".BYDAuto"+type+"Device");
                     if(d!=null){
                         devices.put(group,d);
 
@@ -146,7 +156,16 @@ final class VehicleFeed {
                 }
                 if(d==null)missing=true;
                 else if(k.pushOnly()){due.put(k,SystemClock.elapsedRealtime()+30000);return;}
-                else value=repo.scalar(d,k);
+                else if(k==PM_OUT)return;
+                else if(k==PM_IN || k==REST){
+                    Object pair=d.getClass().getMethod(k.getter).invoke(d);
+                    value=pairValue(k,pair);
+                    if(k==PM_IN){
+                        long end=SystemClock.elapsedRealtimeNanos();
+                        readings.accept(PM_OUT,pairValue(PM_OUT,pair),POLL,start,end,token,false);
+                        due.put(PM_OUT,Long.MAX_VALUE);
+                    }
+                }else value=repo.scalar(d,k);
             }
         }catch(ReflectiveOperationException|RuntimeException|LinkageError error){
             Throwable cause=error.getCause()==null?error:error.getCause();

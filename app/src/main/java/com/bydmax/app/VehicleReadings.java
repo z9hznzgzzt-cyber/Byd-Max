@@ -10,12 +10,14 @@ import com.bydmax.app.VehicleCapabilities.Operation;
 final class VehicleReadings {
     private final EnumMap<VehicleSignalCatalog,SignalValue> data=new EnumMap<>(VehicleSignalCatalog.class);
     private final EnumMap<VehicleSignalCatalog,Long> modern=new EnumMap<>(VehicleSignalCatalog.class);
+    private long voiceUntil;
     private long generation;
     private VehicleSnapshot cached;
     private long nextExpiry=Long.MAX_VALUE;
     synchronized long reset(){
         data.replaceAll((key,s)->s.stale());
         cached=null;
+        voiceUntil=0;
         modern.clear();
         return ++generation;
     }
@@ -29,6 +31,8 @@ final class VehicleReadings {
         boolean valid=value!=null && key.valid(value);
         if(!valid && source!=POLL)return false;
         if(!valid && !restricted && previous!=null && previous.status==VALID && end-previous.endNanos<key.ttl)return false;
+        if(valid && key==VOICE)voiceUntil=end+(value==0?1500000000L:15000000000L);
+        if(key==EQ && valid && value==1 && end<voiceUntil && previous!=null && previous.status==VALID)return false;
         if(source==PUSH)modern.put(key,end);
         cached=null;
         data.put(key,new SignalValue(valid?value:null,source,valid?VALID:restricted?RESTRICTED:UNAVAILABLE,start,end,epoch));

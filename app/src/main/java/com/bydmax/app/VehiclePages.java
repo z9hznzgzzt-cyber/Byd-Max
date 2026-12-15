@@ -167,6 +167,7 @@ final class VehiclePages extends LinearLayout {
                 VehicleSnapshot v=c.current;
                 SignalValue s=v==null?null:v.readings.get(k);
                 String value=v==null?"—":v.label(k);
+                if(s==null && k.pushOnly())value="Aguardando evento";
                 if(s!=null && s.status==SignalValue.Status.STALE)value="— · desatualizado";
                 row.setText(k.label+"    "+value);
             });
@@ -211,9 +212,15 @@ final class VehiclePages extends LinearLayout {
         switch(section) {
             case 1:
                 if(!c.demo){
+                    label(body,"Portas",18);
+                    readings(body,VehicleSignalCatalog.DOOR1,VehicleSignalCatalog.DOOR2,VehicleSignalCatalog.DOOR3,VehicleSignalCatalog.DOOR4);
                     label(body,"Abertura dos vidros",18);
                     readings(body,VehicleSignalCatalog.WINDOW1,VehicleSignalCatalog.WINDOW2,VehicleSignalCatalog.WINDOW3,
                             VehicleSignalCatalog.WINDOW4,VehicleSignalCatalog.BOOT);
+                    label(body,"Conforto",18);
+                    readings(body,VehicleSignalCatalog.AUTO_LOCK,VehicleSignalCatalog.RISE,VehicleSignalCatalog.KEY_UP,
+                            VehicleSignalCatalog.KEY_DOWN,VehicleSignalCatalog.HANDLE_UP,VehicleSignalCatalog.HANDLE_DOWN,
+                            VehicleSignalCatalog.FOLD,VehicleSignalCatalog.INSIDE);
                     break;
                 }
                 options(body,LOCK,"Travas","Destravar","Travar");
@@ -228,7 +235,8 @@ final class VehiclePages extends LinearLayout {
                 break;
             case 2:
                 if(!c.demo){
-                    readings(body,VehicleSignalCatalog.LOW,VehicleSignalCatalog.SIDE,
+                    readings(body,VehicleSignalCatalog.SELECTOR,VehicleSignalCatalog.HEIGHT,VehicleSignalCatalog.WIPER,
+                            VehicleSignalCatalog.LOW,VehicleSignalCatalog.SIDE,
                             VehicleSignalCatalog.DRL_LEFT,VehicleSignalCatalog.DRL_RIGHT,
                             VehicleSignalCatalog.HIGH,VehicleSignalCatalog.FOG,VehicleSignalCatalog.REVERSE,VehicleSignalCatalog.TURN);
                     break;
@@ -240,7 +248,7 @@ final class VehiclePages extends LinearLayout {
             case 3:
                 if(!c.demo){
                     readings(body,VehicleSignalCatalog.DRIVE,VehicleSignalCatalog.ENERGY,VehicleSignalCatalog.REGEN,
-                            VehicleSignalCatalog.SAVE,VehicleSignalCatalog.EQ,VehicleSignalCatalog.VOLUME,
+                            VehicleSignalCatalog.SAVE,VehicleSignalCatalog.STEER,VehicleSignalCatalog.EV_MODE,VehicleSignalCatalog.EQ,VehicleSignalCatalog.MEDIA,
                             VehicleSignalCatalog.NAV,VehicleSignalCatalog.MUTE);
                     break;
                 }
@@ -253,7 +261,16 @@ final class VehiclePages extends LinearLayout {
                 options(body,AVAS,"AVAS · perfil de som","Padrão","Perfil 1","Perfil 2");
                 break;
             case 4:
-                readings(body,VehicleSignalCatalog.CAP);
+                if(!c.demo){
+                    label(body,"Recarga AC",18);
+                    readings(body,VehicleSignalCatalog.CAP,VehicleSignalCatalog.GUN,VehicleSignalCatalog.PLUG,
+                            VehicleSignalCatalog.BMS,VehicleSignalCatalog.REST,VehicleSignalCatalog.HV,VehicleSignalCatalog.AMPS);
+                    TextView power=label(body,"",16);
+                    bindings.add(()->power.setText("Potência estimada · "+(c.current==null?"—":c.current.chargePower())));
+                    label(body,"Carregador sem fio",18);
+                    readings(body,VehicleSignalCatalog.WIRELESS,VehicleSignalCatalog.PHONE);
+                    break;
+                }
                 TextView status=label(body,"",16);
                 bindings.add(()->status.setText(c.demo?"Cabo conectado · Carregando":
                     "Cabo · "+code(CABLE)+"    Recarga · "+code(CHARGING)));

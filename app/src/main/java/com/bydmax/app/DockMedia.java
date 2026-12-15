@@ -221,7 +221,7 @@ final class DockMedia {
         String line="";
         if(VehicleCommandController.shared.demo)line="SIMULAÇÃO";
         else if(v!=null){
-            line=v.summary(VehicleSignalCatalog.GEAR,VehicleSignalCatalog.EPB,VehicleSignalCatalog.VOLUME);
+            line=v.summary(VehicleSignalCatalog.GEAR,VehicleSignalCatalog.EPB,VehicleSignalCatalog.MEDIA);
             if(Double.valueOf(1).equals(v.value(VehicleSignalCatalog.MUTE)))line="Mudo  "+line;
             if(Double.valueOf(1).equals(v.value(VehicleSignalCatalog.CHANNEL)))
                 line="FM "+v.label(VehicleSignalCatalog.FM)+"  "+line;

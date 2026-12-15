@@ -8,7 +8,27 @@ final class VehicleSnapshot {
         SignalValue s=readings.get(key);
         return s!=null && s.status==SignalValue.Status.VALID?s.value:null;
     }
-    String label(VehicleSignalCatalog key){return key.format(value(key));}
+    String label(VehicleSignalCatalog key){
+        if(key==VehicleSignalCatalog.BOOT){
+            Double left=value(VehicleSignalCatalog.STRUT_L),right=value(VehicleSignalCatalog.STRUT_R);
+            if(left!=null && left.equals(right)){
+                if(left==1)return "Abrindo";
+                if(left==2)return "Fechando";
+            }
+        }
+        if(key==VehicleSignalCatalog.REST && value(key)!=null){
+            int minutes=value(key).intValue();
+            return minutes/60+" h "+minutes%60+" min";
+        }
+        return key.format(value(key));
+    }
+    String chargePower(){
+        Double volts=value(VehicleSignalCatalog.HV),amps=value(VehicleSignalCatalog.AMPS);
+        if(!Double.valueOf(1).equals(value(VehicleSignalCatalog.BMS)) || volts==null || amps==null || amps>=0)return "—";
+        SignalValue v=readings.get(VehicleSignalCatalog.HV),a=readings.get(VehicleSignalCatalog.AMPS);
+        if(Math.abs(v.endNanos-a.endNanos)>2000000000L)return "—";
+        return String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.2f kW",volts*amps/1000);
+    }
     String summary(VehicleSignalCatalog... keys){
         StringBuilder text=new StringBuilder();
         for(VehicleSignalCatalog k:keys){
