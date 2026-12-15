@@ -53,6 +53,12 @@ final class BydCommandPort implements VehicleCommandController.Port {
             this.count = count;
         }
         Method resolve(Object target) throws ReflectiveOperationException, Blocked {
+            if (AC.equals(device) && ("start".equals(name) || "stop".equals(name))) {
+                new Signature(AC, "start".equals(name) ? "stop" : "start", 1).resolveSingle(target);
+            }
+            return resolveSingle(target);
+        }
+        private Method resolveSingle(Object target) throws ReflectiveOperationException, Blocked {
             Class<?>[] parameters = new Class<?>[count];
             Arrays.fill(parameters, int.class);
             Method method = target.getClass().getMethod(name, parameters);
@@ -68,7 +74,9 @@ final class BydCommandPort implements VehicleCommandController.Port {
 
     static Signature signature(Operation op, int value) throws Blocked {
         switch (op) {
-            case AC_POWER: return new Signature(AC, "setAcStartState", 2);
+            case AC_POWER:
+                if (value != 0 && value != 1) throw new Blocked("Estado de A/C inválido");
+                return new Signature(AC, value == 1 ? "start" : "stop", 1);
             case DRIVER: case PASSENGER: return new Signature(AC, "setAcTemperature", 4);
             case FAN: return new Signature(AC, value == 8 ? "setAcControlMode" : "setAcWindLevel", 2);
             case COMPRESSOR: return new Signature(AC, "setAcCompressorMode", 2);

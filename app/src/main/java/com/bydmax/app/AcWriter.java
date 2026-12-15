@@ -37,27 +37,21 @@ final class AcWriter {
                 args=new Object[]{zone,value,source,1};
                 break;
             case FACE:case FEET:case GLASS:
-                args=new Object[]{WindModes.change(BydCommandPort.integer(ac,"getAcWindMode"),op,value),source};
+                args=new Object[]{source,WindModes.change(BydCommandPort.integer(ac,"getAcWindMode"),op,value)};
                 break;
             case FAN:
                 if(value<1 || value>7)throw new IllegalArgumentException();
-                args=new Object[]{value,source};
+                args=new Object[]{source,value};
                 break;
             default:
                 if(value!=0 && value!=1)throw new IllegalArgumentException();
                 if(op==SYNC)value=expected(ac,value==1?"AC_TEMPCTRL_SEPARATE_OFF":"AC_TEMPCTRL_SEPARATE_ON",1-value);
-                if(op==FRONT || op==REAR)args=new Object[]{op==FRONT?1:2,value,source};
+                if(op==FRONT || op==REAR)args=new Object[]{source,op==FRONT?1:2,value};
+                else if(op==AC_POWER)args=new Object[]{source};
                 else if(op==MAX_AC)args=new Object[]{value};
-                else args=new Object[]{value,source};
+                else args=new Object[]{source,value};
         }
-        Method setter;
-        try{setter=spec.resolve(ac);}
-        catch(NoSuchMethodException missing){
-            if(op!=AC_POWER && op!=MAX_AC)throw missing;
-            int count=spec.count==1?2:1;
-            setter=new BydCommandPort.Signature(spec.device,spec.name,count).resolve(ac);
-            args=count==1?new Object[]{value}:new Object[]{value,source};
-        }
+        Method setter=spec.resolve(ac);
         if(!allowed.getAsBoolean())throw new BydCommandPort.Blocked("Telemetria vencida ou sessão alterada");
         return (Integer)setter.invoke(ac,args);
     }

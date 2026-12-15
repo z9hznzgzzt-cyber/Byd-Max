@@ -32,31 +32,50 @@ public class Climate062Test {
         boolean restricted;
         public int getAcTemperatureControlMode(){return mode;}
         public int setAcTemperature(int area,int value,int source,int unit){
-            calls++;zone=area;
+            calls++;zone=area;args=new int[]{area,value,source,unit};
             assertEquals(0,source);assertEquals(1,unit);
             if(restricted)throw new SecurityException();
             return 0;
         }
-        int first,second;
+        int[] args;
         public int getAcWindMode(){return 1;}
-        public int setAcWindMode(int mode,int source){first=mode;second=source;return 0;}
-        public int setAcTemperatureControlMode(int mode,int source){first=mode;second=source;return 0;}
-        public int setAcDefrostState(int zone,int value,int source){first=zone;second=value;return 0;}
-        public int setAcStartState(int value){calls++;return -10013;}
+        public int setAcWindMode(int source,int mode){args=new int[]{source,mode};return 0;}
+        public int setAcWindLevel(int source,int level){args=new int[]{source,level};return 0;}
+        public int setAcTemperatureControlMode(int source,int mode){args=new int[]{source,mode};return 0;}
+        public int setAcDefrostState(int source,int area,int value){args=new int[]{source,area,value};return 0;}
+        public int setAcCycleMode(int source,int value){args=new int[]{source,value};return 0;}
+        public int setAcCompressorMode(int source,int value){args=new int[]{source,value};return 0;}
+        public int setAcMaxCoolingState(int value){args=new int[]{value};return 0;}
+        public int start(int source){calls++;args=new int[]{source};return -10013;}
+        public int stop(int source){calls++;args=new int[]{source};return 0;}
+    }
+    private void check(VehicleCapabilities.Operation op,int value,int... expected)throws Exception{
+        Device ac=new Device();
+        assertEquals(0,AcWriter.send(ac,op,value,()->true));
+        assertArrayEquals(op.name(),expected,ac.args);
     }
     @Test public void controlsTranslateToHalValues() throws Exception {
-        Device ac=new Device();
-        AcWriter.send(ac,SYNC,1,()->true);
-        assertEquals(0,ac.first);
-        AcWriter.send(ac,SYNC,0,()->true);
-        assertEquals(1,ac.first);
-        AcWriter.send(ac,REAR,1,()->true);
-        assertEquals(2,ac.first);
-        assertEquals(1,ac.second);
-        AcWriter.send(ac,FEET,1,()->true);
-        assertEquals(2,ac.first);
-        assertEquals(0,ac.second);
-        assertThrows(IllegalArgumentException.class,()->AcWriter.send(ac,FACE,0,()->true));
+        check(DRIVER,24,1,24,0,1);
+        check(PASSENGER,22,2,22,0,1);
+        check(FAN,6,0,6);
+        check(FACE,1,0,1);
+        check(FEET,1,0,2);
+        check(GLASS,1,0,7);
+        check(COMPRESSOR,1,0,1);
+        check(RECIRCULATE,1,0,1);
+        check(MAX_AC,1,1);
+        check(SYNC,1,0,0);
+        check(SYNC,0,0,1);
+        check(FRONT,0,0,1,0);
+        check(REAR,1,0,2,1);
+        assertThrows(IllegalArgumentException.class,()->AcWriter.send(new Device(),FACE,0,()->true));
+    }
+    @Test public void powerNeedsBothMethods() throws Exception {
+        check(AC_POWER,0,0);
+        Object onOnly=new Object(){public int start(int source){throw new AssertionError();}};
+        Object offOnly=new Object(){public int stop(int source){throw new AssertionError();}};
+        assertThrows(NoSuchMethodException.class,()->AcWriter.send(onOnly,AC_POWER,1,()->true));
+        assertThrows(NoSuchMethodException.class,()->AcWriter.send(offOnly,AC_POWER,0,()->true));
     }
     @Test public void oneDispatchAndNoFallbackAfterDenial() throws Exception {
         Device ac=new Device();
@@ -67,7 +86,7 @@ public class Climate062Test {
         assertEquals(0,ac.zone);
         assertThrows(IllegalArgumentException.class,()->AcWriter.send(ac,DRIVER,31,()->true));
         assertThrows(BydCommandPort.Blocked.class,()->AcWriter.send(ac,DRIVER,23,()->false));
-        assertThrows(NoSuchMethodException.class,()->AcWriter.send(ac,COMPRESSOR,1,()->true));
+        assertThrows(NoSuchMethodException.class,()->AcWriter.send(new Object(),COMPRESSOR,1,()->true));
         ac.restricted=true;
         Exception e=assertThrows(java.lang.reflect.InvocationTargetException.class,
                 ()->AcWriter.send(ac,DRIVER,22,()->true));
@@ -75,5 +94,6 @@ public class Climate062Test {
         assertEquals(3,ac.calls);
         assertEquals(-10013,AcWriter.send(ac,AC_POWER,1,()->true));
         assertEquals(4,ac.calls);
+        assertArrayEquals(new int[]{0},ac.args);
     }
 }
