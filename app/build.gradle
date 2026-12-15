@@ -11,8 +11,8 @@ android {
         applicationId 'com.bydmax.app'
         minSdk 26
         targetSdk 33
-        versionCode 22
-        versionName '0.5.11'
+        versionCode 23
+        versionName '0.5.12'
     }
 
     buildFeatures {

@@ -1,5 +1,12 @@
 # Histórico do BYD Max
 
+## 0.5.12 • Engenharia por ação • código 23
+
+- Janela com seleção de ação e delimitação do teste. Relatos por intervalo e linha do tempo em observacoes.txt.
+- Índice reverso de IDs públicos, leitura de campos e getters de eventos e inventário de formatos desconhecidos.
+- Tradução diagnóstica, nomes oficiais, IDs desconhecidos e contagem de repetições. O monitor pode ser congelado sem parar a coleta.
+- Somente leitura. Validação de eventos reais e da sobreposição no DiLink pendente.
+
 ## 0.5.11 • Engenharia avançada • código 22
 
 - Coleta automática sem perfis, prioridade por prazo e sinais Android de mídia. Registro e remoção do listener nativo público quando compatível.

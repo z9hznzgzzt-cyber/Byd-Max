@@ -28,9 +28,38 @@ final class EngineeringSession {
             } catch(NumberFormatException ignored) {}
         }
     }
+    final EngineeringDecoder features=new EngineeringDecoder();
+    private final Map<String,Long> repeats=new TreeMap<>(), unreadable=new TreeMap<>();
+    private final List<String> reports=new ArrayList<>();
+    private final ArrayDeque<String> readable=new ArrayDeque<>();
+    private EngineeringTrial trial;
+    private long repeated;
+    synchronized boolean beginTrial(long at,String name){
+        if(ended || stopping || paused || trial!=null || reports.size()>=100)return false;
+        trial=new EngineeringTrial(at,name);
+        event(at,"Marcador","","Início · "+name);
+        return true;
+    }
+    synchronized String trialStatus(){
+        return trial==null?"":trial.name+" · "+trial.changed+" registros";
+    }
+    synchronized void endTrial(long at,String status){
+        if(trial==null)return;
+        reports.add(trial.report(at,status));
+        trial=null;
+        event(at,"Marcador","",status);
+    }
+    synchronized String report(){
+        StringBuilder out=new StringBuilder("Intervalos de observação · coincidência não confirma causalidade\n");
+        for(String r:reports)out.append(r);
+        if(trial!=null)out.append(trial.report(Math.max(heartbeat,trial.start),"Em andamento"));
+        return out.toString();
+    }
     final long start=System.currentTimeMillis();
     final Map<String,Signal> signals=new TreeMap<>();
     final ArrayDeque<String> events=new ArrayDeque<>(), csv=new ArrayDeque<>(), changes=new ArrayDeque<>();
+    private final Map<String,String> details=new LinkedHashMap<>();
+    synchronized String detail(String line){return details.get(line);}
     final ArrayDeque<Mark> marks=new ArrayDeque<>();
     final ArrayDeque<Sample> ring=new ArrayDeque<>();
     final Map<String,String> inventory=new TreeMap<>();
@@ -51,10 +80,13 @@ final class EngineeringSession {
         if(journal==null)return;
         String line;
         while((line=queuedEvents.poll())!=null)journal.line("eventos.json",line);
+        while((line=queuedLines.poll())!=null)journal.line("historico.txt",line);
         journal.flush(at);
         if(checkpoint)journal.checkpoint(files(""));
     }
+    private final Queue<String> queuedLines=new java.util.concurrent.ConcurrentLinkedQueue<>();
     void finish(){
+        endTrial(heartbeat,"Interrompido");
         try{flush(Long.MAX_VALUE,true);}catch(IOException ex){state("Falha de armazenamento · exportação parcial");}
         finally{if(journal!=null)try{journal.close();}catch(IOException ex){state("Erro ao fechar sessão");}}
     }
@@ -90,21 +122,29 @@ final class EngineeringSession {
         if(events.size()>=5000){events.removeFirst();discarded++;}
         int pos=key.indexOf(".push.");
         String source=pos<0?(key.equals("Marcador")?"manual":"consulta"):"push";
-        String id=pos<0?"":key.substring(pos+6);
+        String id=pos<0?"":key.substring(pos+6).split("@")[0];
         String feature=id.matches("-?[0-9]+")?",\"featureId\":"+id:"";
         events.add("{\"origem\":\""+source+"\""+feature+",\"ms\":"+at+",\"sinal\":"+JSONObject.quote(key)+",\"antes\":"+JSONObject.quote(old)
                 +",\"depois\":"+JSONObject.quote(raw)+"}");
         if(journal!=null)queuedEvents.offer(events.getLast());
-        if(changes.size()>=300) changes.removeFirst();
-        String line=at+" ms   "+key+"   "+old+" → "+raw;
-        if(key.contains("getWindowOpenPercent(")){
-            try {
-                int previous=Integer.parseInt(old), current=Integer.parseInt(raw);
-                if(previous>=0 && previous<=100 && current>=0 && current<=100)
-                    line+="% · "+(current>previous?"abrindo":"fechando");
-            } catch(NumberFormatException ignored){}
+
+        String text=EngineeringLabels.change(key,old,raw,features);
+        String line=at+" ms   "+text;
+        if(!key.equals("Marcador") && failure(raw)){
+            line=at+" ms   "+key+" · indisponível ("+raw+")";
+        }else{
+            if(changes.size()>=300)details.remove(changes.removeLast());
+            String interpretation=text.startsWith("[NOVO]")?"Nome oficial · significado pendente":
+                    text.startsWith("[DESCONHECIDO]")?"Sem interpretação":"Tradução diagnóstica";
+            details.put(line,source+" · "+key+"\n"+(old.isEmpty()?"":old+" → ")+raw+"\n"+interpretation);
+            changes.addFirst(line);
+            if(trial!=null && !key.equals("Marcador"))trial.add(at,text);
+            if(journal!=null)queuedLines.offer(line);
+            else {
+                if(readable.size()>=5000)readable.removeFirst();
+                readable.add(line);
+            }
         }
-        changes.addFirst(EngineeringLabels.label(key,raw)+line);
         Sample sample=new Sample(at,line);
         while(!ring.isEmpty() && (ring.peek().at<at-15000 || ring.size()>=3000)) ring.remove();
         ring.add(sample);
@@ -115,7 +155,7 @@ final class EngineeringSession {
         Signal signal=signals.computeIfAbsent(key,k->new Signal());
         boolean first=signal.value==null;
         boolean changed=!first && !raw.equals(signal.value);
-        if(changed)event(at,key,signal.value,raw);
+        if(changed)event(at,key,signal.value.equals("FORMATO_RESTRITO")?"":signal.value,raw);
         signal.update(raw,at,ms);
         String reason=first?"inicial":changed?"mudança":at-signal.snapshot>=30000?"periódico":null;
         if(reason!=null){
@@ -132,7 +172,28 @@ final class EngineeringSession {
     synchronized void push(long at,String key,String raw){
         if(ended)return;
         Signal old=signals.get(key);
-        if(old==null || raw.equals(old.value))event(at,key,old==null?"":old.value,raw);
+        int pos=key.indexOf(".push.");
+        if(old==null && pos>=0)try{
+            String name=features.names.get(Integer.parseInt(key.substring(pos+6).split("@")[0]));
+            if(name!=null)info(key+".nome",name);
+        }catch(NumberFormatException ignored){}
+        if(raw.equals("FORMATO_RESTRITO")){
+            unreadable.merge(key,1L,Long::sum);
+            if(trial!=null)trial.count(EngineeringLabels.change(key,"","ilegível",features),true);
+            if(old!=null && !raw.equals(old.value)){
+                count++;
+                String row=at+";"+key+";"+raw+";0;indisponível";
+                if(journal!=null && unreadable.get(key)==1L)try{journal.line("falhas.csv",row);}
+                catch(IOException ex){throw new UncheckedIOException(ex);}
+                return;
+            }
+        }
+        if(old==null && !failure(raw))event(at,key,"",raw);
+        else if(old!=null && raw.equals(old.value)){
+            repeated++;
+            repeats.merge(key,1L,Long::sum);
+            if(trial!=null && !failure(raw))trial.count(key,false);
+        }
         record(at,key,raw,0);
     }
     synchronized void automatic(boolean first,Map<String,String> values,long at){
@@ -144,11 +205,7 @@ final class EngineeringSession {
     }
     synchronized void missed(long at,String label){
         mark(at,"Não detectou · "+label);
-        Mark mark=marks.getLast();
-        for(Map.Entry<String,Signal> e:signals.entrySet()){
-            Signal s=e.getValue();
-            mark.text.append(e.getKey()+" = "+s.value+" · idade "+(at-s.last)+" ms · "+s.calls+" consultas\n");
-        }
+        marks.getLast().text.append("Estado completo em sinais.csv · consulte o instante da marca\n");
     }
     synchronized void capture(boolean first,Map<String,String> fresh,long at) {
         Map<String,String> dest=first?a:b;
@@ -163,10 +220,11 @@ final class EngineeringSession {
         comparison=diff+(n==0?"Nenhuma diferença":n+" diferenças");
     }
     synchronized String display(int tab,String filter,int limit) {
+        if(tab==4)return report();
         if(tab==2) return comparison+"\n"+automatic;
         StringBuilder out=new StringBuilder();
         if(tab==0) {
-            for(String line:changes) if(matches(line,filter)) {
+            for(String line:changes) if(matches(line,filter) || matches(details.getOrDefault(line,""),filter)) {
                 out.append(line).append('\n'); if(--limit==0) break;
             }
             if(out.length()==0) return "Aguardando alterações…";
@@ -177,6 +235,7 @@ final class EngineeringSession {
                    .append(s.changes).append(" mudanças   ·   ").append(s.latency).append(" ms");
                 out.append(" · ").append(s.calls).append(" leituras · ").append(s.failures).append(" falhas");
                 if(inventory.getOrDefault(e.getKey(),"").startsWith("Suspenso"))out.append(" · suspenso");
+                if(repeats.containsKey(e.getKey()))out.append(" · repetições ").append(repeats.get(e.getKey()));
                 if(s.calls>1)out.append(" · intervalo médio ").append((s.last-s.first)/(s.calls-1)).append(" ms");
                 out.append(" · idade ").append(Math.max(0,heartbeat-s.last)).append(" ms");
                 if(s.min!=null) out.append("   ·   mín ").append(s.min).append("   máx ").append(s.max);
@@ -190,7 +249,7 @@ final class EngineeringSession {
         return value.toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT));
     }
     synchronized String summary(){
-        return status+"  ·  "+signals.size()+" sinais  ·  "+count+" leituras  ·  "+marks.size()+" marcas";
+        return status+"  ·  "+signals.size()+" sinais  ·  "+count+" leituras  ·  "+marks.size()+" marcas · "+repeated+" repetições agrupadas";
     }
     synchronized void info(String name,String value){inventory.put(name,value);}
     synchronized void state(String message){status=message;}
@@ -205,6 +264,8 @@ final class EngineeringSession {
         for(Map.Entry<String,Signal> entry:signals.entrySet()){
             Signal s=entry.getValue();
             Map<String,Number> stats=new LinkedHashMap<>();
+            stats.put("repetições",repeats.getOrDefault(entry.getKey(),0L));
+            stats.put("semDecodificação",unreadable.getOrDefault(entry.getKey(),0L));
             stats.put("leituras",s.calls);stats.put("mudanças",s.changes);stats.put("falhas",s.failures);
             stats.put("latenciaMaxMs",s.maxLatency);stats.put("latenciaMediaMs",(double)s.totalLatency/s.calls);
             if(s.last>s.first)stats.put("hz",1000d*(s.calls-1)/(s.last-s.first));
@@ -213,8 +274,12 @@ final class EngineeringSession {
         result.put("desempenho.json",new JSONObject(performance).toString());
         result.put("falhas.csv",EngineeringJournal.HEADER+"\n");
         result.put("capacidades.json",new JSONObject(inventory).toString());
-        StringBuilder notes=new StringBuilder();
+        StringBuilder notes=new StringBuilder(report());
+        if(!unreadable.isEmpty())notes.append("\nSem decodificação (total por sinal)\n").append(unreadable).append('\n');
+        notes.append("\nMarcadores\n");
         for(Mark m:marks) notes.append(m.text);
+        notes.append("\nLinha do tempo\n");
+        if(journal==null)notes.append(String.join("\n",readable));
         result.put("observacoes.txt",notes.toString());
         return result;
     }

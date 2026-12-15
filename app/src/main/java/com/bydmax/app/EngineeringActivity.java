@@ -12,10 +12,10 @@ import static com.bydmax.app.EngineeringService.*;
 
 public final class EngineeringActivity extends Activity {
     private TextView status,body;
-    private Button start,pause,overlay;
+    private Button start,pause,overlay,freeze;
     private EditText filter;
     private int tab;
-    private boolean exportWhenStopped;
+    private boolean exportWhenStopped,frozen;
     private ThemeManager.Palette palette;
     private final Handler main=new Handler(Looper.getMainLooper());
     private static final AtomicBoolean exporting=new AtomicBoolean();
@@ -31,11 +31,31 @@ public final class EngineeringActivity extends Activity {
             overlay.setText(live!=null && live.floating?"Ocultar":"Flutuante");
 
             status.setText(s==null?"Engenharia · somente leitura":s.summary());
+            if(frozen){main.postDelayed(this,500);return;}
             String text=s==null?"Inicie uma sessão com o veículo estacionado. Exportar ZIP também recupera a última sessão em disco.":s.display(tab,filter.getText().toString(),100);
-            if(!text.contentEquals(body.getText()))body.setText(text);
+            if(!text.contentEquals(body.getText()))body.setText(tab==0 && s!=null?links(s,text):text);
             main.postDelayed(this,500);
         }
     };
+    private CharSequence links(EngineeringSession session,String text){
+        android.text.SpannableString result=new android.text.SpannableString(text);
+        int start=0;
+        for(String line:text.split("\n")){
+            String detail=session.detail(line);
+            if(detail!=null)result.setSpan(new android.text.style.ClickableSpan(){
+                @Override public void updateDrawState(android.text.TextPaint paint){
+                    paint.setColor(palette.text);
+                    paint.setUnderlineText(false);
+                }
+                @Override public void onClick(View view){
+                    new AlertDialog.Builder(EngineeringActivity.this).setTitle("Detalhes da leitura")
+                            .setMessage(line+"\n\n"+detail).setPositiveButton("Fechar",null).show();
+                }
+            },start,start+line.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            start+=line.length()+1;
+        }
+        return result;
+    }
     private void toast(String msg){Toast.makeText(getApplicationContext(),msg,Toast.LENGTH_LONG).show();}
     private int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private LinearLayout row(LinearLayout root){
@@ -72,17 +92,21 @@ public final class EngineeringActivity extends Activity {
         button(controls,"Não detectou",()->{if(active()){live.missed();toast("Registrado · nova captura solicitada");}});
         overlay=button(controls,"Flutuante",()->{if(active())live.floating=!live.floating;});
         LinearLayout tabs=row(root);
-        String[] sections={"Monitor","Sinais","Comparador","Dispositivos"};
+        String[] sections={"Monitor","Sinais","Comparador","Dispositivos","Testes"};
         for(int i=0;i<sections.length;i++){
-            int page=i;button(tabs,sections[i],()->tab=page);
+            int page=i;button(tabs,sections[i],()->{tab=page;frozen=false;freeze.setText("Congelar");body.setText("");});
         }
         LinearLayout actions=row(root);
         button(actions,"Capturar A",()->capture(1));button(actions,"Capturar B",()->capture(2));
         button(actions,"Marcar",this::marker);button(actions,"Exportar ZIP",this::export);
+        LinearLayout search=row(root);
         filter=new EditText(this);filter.setSingleLine();filter.setTextColor(palette.text);
         filter.setHintTextColor(palette.muted);filter.setHint("Filtrar sinais ou métodos");
-        root.addView(filter,-1,dp(44));
+        search.addView(filter,new LinearLayout.LayoutParams(0,dp(48),3));
+        freeze=button(search,"Congelar",()->{});
+        freeze.setOnClickListener(v->{frozen=!frozen;freeze.setText(frozen?"Atualizar":"Congelar");});
         ScrollView scroll=new ScrollView(this);body=new TextView(this);
+        body.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         body.setTextColor(palette.text);body.setTypeface(Typeface.MONOSPACE);body.setTextSize(14);
         body.setPadding(dp(5),dp(8),dp(5),dp(80));body.setLineSpacing(dp(3),1);
         scroll.addView(body,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));

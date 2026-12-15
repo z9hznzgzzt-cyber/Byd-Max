@@ -1,6 +1,6 @@
 # BYD Max • Guia de desenvolvimento
 
-Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. 0.5.11 sobre feature/0.5.11 (base c41056e). Verifique a versão em `app/build.gradle` antes de começar.
+Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. 0.5.12 sobre feature/0.5.12 (base 68b2279). Verifique a versão em `app/build.gradle` antes de começar.
 
 ## Como trabalhar
 
@@ -58,7 +58,9 @@ Depois, em 0.6.x, celular primeiro em leitura, depois automação, Valet com PIN
 - Voz e IA propõem intenções tipadas de uma lista permitida. Valide parâmetros e confirmação fora do modelo. Sem acesso direto à HAL, terminal ou credenciais. Rejeite ambiguidades. Priorize voz básica offline.
 - Minimize registros, oculte VIN, tokens e localização. Exija consentimento para guardar trajetos e imagens. Defina retenção e exclusão. Audite recusas e resultados sem incluir segredos.
 
-## Engenharia 0.5.11 · código 22
+## Engenharia 0.5.12 · código 23
+
+Indexar apenas constantes inteiras públicas estáticas finais de BYDAutoFeatureIds. Não chamar APIs com IDs descobertos. Decodificar apenas valores numéricos e booleanos por membros públicos previstos. Para formatos desconhecidos registrar assinaturas, nunca o texto do objeto. Separar por dispositivo, ID e área. Testar repetições, encerramento e isolamento dos testes individuais. Preservar o ZIP de oito arquivos e o SQLite v3.
 
 Sem perfis manuais. Preservar o bruto, a origem push ou consulta e os motivos de indisponibilidade. Exigir remoção simétrica de listeners, recuperação em disco e proteção dos identificadores.
 

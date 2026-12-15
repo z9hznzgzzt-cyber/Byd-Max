@@ -24,6 +24,16 @@ public final class EngineeringService extends Service {
     private TextView rows;
     boolean floating;
     private boolean collapsed;
+    private int selected;
+    private Button trialButton,previous,next;
+    private TextView selection;
+    private void refreshTrial(){
+        String progress=data.trialStatus();
+        boolean running=!progress.isEmpty();
+        selection.setText(running?"● "+progress:EngineeringTrial.OPTIONS[selected]);
+        previous.setEnabled(!running);next.setEnabled(!running);
+        trialButton.setText(running?"Finalizar":"Iniciar teste");
+    }
 
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int id){
@@ -66,18 +76,25 @@ public final class EngineeringService extends Service {
             DockAccessibilityService access=DockAccessibilityService.current();
             if(!floating || (access!=null && access.priorityWindow())) hide();
             else if(box==null) show();
-            if(rows!=null && !collapsed) rows.setText(data.display(0,"",4));
+            if(rows!=null && !collapsed){
+                String preview=data.display(0,"",4);
+                if(!preview.contentEquals(rows.getText()))rows.setText(preview);
+                refreshTrial();
+            }
             main.postDelayed(this,300);
         }
     };
-    void stopCapture(){data.stopping=true;data.state("Encerrando…");floating=false;}
+    void stopCapture(){data.endTrial(collector.now(),"Encerrado com a sessão");data.stopping=true;data.state("Encerrando…");floating=false;}
     void missed(){data.missed(collector.now(),"Ação sem resposta");collector.request.compareAndSet(0,5);}
-    void togglePause(){data.paused=!data.paused;}
+    void togglePause(){
+        if(!data.paused)data.endTrial(collector.now(),"Interrompido por pausa");
+        data.paused=!data.paused;
+    }
     void mark(String label){data.mark(collector.now(),label);}
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private Button action(LinearLayout row,String label,Runnable click){
         Button b=new Button(this);
-        b.setText(label);b.setAllCaps(false);b.setTextSize(13);b.setPadding(2,0,2,0);
+        b.setText(label);b.setAllCaps(false);b.setTextSize(13);b.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);b.setPadding(2,0,2,0);
         b.setOnClickListener(v->click.run());
         row.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));return b;
     }
@@ -86,7 +103,7 @@ public final class EngineeringService extends Service {
         boolean overlay=Settings.canDrawOverlays(this);
         if(!overlay && access==null){floating=false;Toast.makeText(this,"Autorize a sobreposição para usar a janela",1).show();return;}
         windows=(overlay?this:access).getSystemService(WindowManager.class);
-        WindowManager.LayoutParams p=new WindowManager.LayoutParams(Math.min(dp(350),getResources().getDisplayMetrics().widthPixels),
+        WindowManager.LayoutParams p=new WindowManager.LayoutParams(Math.min(dp(390),getResources().getDisplayMetrics().widthPixels),
                 -2,overlay?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT);
         p.gravity=Gravity.TOP|Gravity.START;p.x=dp(12);p.y=dp(48);
         box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
@@ -106,6 +123,25 @@ public final class EngineeringService extends Service {
                 return true;
             }
         });
+        LinearLayout test=new LinearLayout(this);
+        test.setVisibility(collapsed?View.GONE:View.VISIBLE);
+        box.addView(test,-1,-2);
+        int total=EngineeringTrial.OPTIONS.length;
+        previous=action(test,"‹",()->{selected=(selected+total-1)%total;refreshTrial();});
+        previous.setContentDescription("Teste anterior");
+        selection=new TextView(this);selection.setGravity(Gravity.CENTER);
+        selection.setTextColor(0xff86ecdf);selection.setTextSize(14);
+        test.addView(selection,new LinearLayout.LayoutParams(0,dp(48),3));
+        next=action(test,"›",()->{selected=(selected+1)%total;refreshTrial();});
+        next.setContentDescription("Próximo teste");
+        trialButton=action(test,"Iniciar teste",()->{
+            if(!data.trialStatus().isEmpty())data.endTrial(collector.now(),"Finalizado");
+            else if(!data.beginTrial(collector.now(),EngineeringTrial.OPTIONS[selected]))
+                Toast.makeText(this,data.paused?"Retome a coleta":"Teste indisponível · limite de 100 por sessão",0).show();
+            refreshTrial();
+        });
+        trialButton.setLayoutParams(new LinearLayout.LayoutParams(0,dp(48),2));
+        refreshTrial();
         rows=new TextView(this);rows.setTextSize(13);rows.setTextColor(Color.WHITE);
         rows.setVisibility(collapsed?View.GONE:View.VISIBLE);box.addView(rows,-1,dp(132));
         LinearLayout buttons=new LinearLayout(this);box.addView(buttons,-1,-2);

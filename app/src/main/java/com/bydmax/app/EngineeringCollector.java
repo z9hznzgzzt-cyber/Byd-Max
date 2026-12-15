@@ -75,6 +75,13 @@ final class EngineeringCollector implements Runnable {
         } catch(ReflectiveOperationException | RuntimeException | LinkageError error){ data.info(group+"."+name,error.getClass().getSimpleName()); }
     }
     private void discover(){
+        try {
+            Class<?> ids=Class.forName("android.hardware.bydauto.BYDAutoFeatureIds",false,getClass().getClassLoader());
+            data.features.index(ids,()->data.heartbeat=now());
+            data.info("FeatureIds",data.features.names.size()+" IDs públicos");
+        } catch(ReflectiveOperationException | RuntimeException | LinkageError error){
+            data.info("FeatureIds",error.getClass().getSimpleName());
+        }
         List<String> paths=new ArrayList<>(Arrays.asList(BydTelemetryProbe.CLASSES));
         paths.add("android.hardware.bydauto.radio.BYDAutoRadioDevice");
         for(String path:paths){
@@ -109,17 +116,6 @@ final class EngineeringCollector implements Runnable {
                 }
             } catch(RuntimeException | LinkageError ex){data.info(id,ex.getClass().getSimpleName());}
         }
-        try {
-            Class<?> ids=Class.forName("android.hardware.bydauto.BYDAutoFeatureIds",false,getClass().getClassLoader());
-            for(Class<?> type:ids.getDeclaredClasses()){
-                String group=type.getSimpleName();
-                data.info("FeatureIds."+group,"Grupo");
-                if(!group.matches("Ac|Bodywork|Door|Setting|Light|Safety|Sensor|Tyre|Energy|Charging|Audio|Radio|Multimedia")) continue;
-                StringJoiner names=new StringJoiner(", ");
-                for(Field f:type.getDeclaredFields()) if(Modifier.isPublic(f.getModifiers()) && Modifier.isStatic(f.getModifiers())) names.add(f.getName());
-                data.info("FeatureIds."+group,names.toString());
-            }
-        } catch(ReflectiveOperationException | RuntimeException | LinkageError error){data.info("FeatureIds",error.getClass().getSimpleName());}
         for(Reader r:readers) data.info(r.key,r.method.getReturnType().getSimpleName());
     }
     private final EngineeringEvents events=new EngineeringEvents();

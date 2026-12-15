@@ -1,6 +1,6 @@
 # BYD Max
 
-Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.11 · Engenharia avançada**, código 22.
+Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.5.12 · Testes individuais**, código 23.
 
 ## Engenharia · diagnóstico de garagem
 
@@ -10,7 +10,13 @@ Com o carro estacionado, entre em **Configurações → Diagnóstico → Engenha
 2. Use **Marcar** para registrar o que fez. Se algo não apareceu, use **Não detectou** e acrescente uma observação sem dados pessoais. O histórico associa mudanças até 15 s antes e 10 s depois, conforme disponíveis.
 3. Para investigar uma ação isolada, capture A, aguarde a confirmação, altere uma função original e capture B. O comparador manual é separado da comparação automática inicial e final. As leituras são sequenciais.
 4. Aguarde 10 segundos após o último marcador, encerre e aguarde o fim da coleta. **Exportar ZIP** usa a mesma pasta do TXT em Android/data/com.bydmax.app/files/Documents. Após interrupção do processo use **Exportar ZIP** antes de iniciar outra sessão para recuperar a última gravação em disco. O trecho mais recente ainda em buffer pode se perder.
-5. O ZIP contém resumo, sinais, eventos, comparações, capacidades, observações, falhas e desempenho. A sequência de sinais inclui o primeiro valor, mudanças e amostras periódicas em torno de 30 s. Os tempos são relativos ao início. O arquivo de eventos preserva callbacks repetidos. O SHA-256 identifica o APK exportador.
+5. O ZIP contém resumo, sinais, eventos, comparações, capacidades, observações, falhas e desempenho. A sequência de sinais inclui o primeiro valor, mudanças e amostras periódicas em torno de 30 s. Os tempos são relativos ao início. O arquivo de eventos registra a primeira leitura nativa legível e mudanças. Repetições são contadas por sinal em desempenho.json. O SHA-256 identifica o APK exportador.
+
+### Testar uma ação
+
+Em **Flutuante**, escolha a ação com ‹ e ›, toque em **Iniciar teste**, faça uma alteração na interface original e aguarde a leitura antes de **Finalizar**. Confira **Testes** ou o início de `observacoes.txt` no ZIP. O relatório agrupa os registros pelo intervalo de coleta, sem atribuir causa. Pausar interrompe o teste. **Congelar** mantém a tela estável sem pausar a coleta. Há até 100 testes por sessão, com resumo limitado a 48 mil caracteres por teste e linha do tempo separada.
+
+Toque em uma linha do monitor para conferir o método, a origem e os valores brutos. O monitor traduz sinais conhecidos. **[NOVO]** indica constante pública com nome oficial e interpretação pendente. **[DESCONHECIDO]** identifica sinais sem mapeamento. O sufixo @ separa áreas. Campos numéricos ambíguos aparecem juntos, sem adivinhar a unidade. Eventos ilegíveis ficam nos contadores e no inventário de classes em `capacidades.json`. Confira IDs, métodos e valores brutos em `eventos.json` e `sinais.csv`. As traduções de marcha, SYNC e iluminação são para diagnóstico e exigem confirmação no firmware.
 
 O monitor mede intervalos e latência por sinal. O agendamento usa prazos de 250 ms a 15 s conforme o sinal, reduz a frequência com latência e suspende chamadas restritas ou repetidamente lentas. As metas dependem do firmware. O limite de segurança da sessão é de aproximadamente 128 MiB, com reserva de espaço. Dados internos são privados do aplicativo. Exclua cópias externas quando terminar a análise.
 

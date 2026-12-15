@@ -6,6 +6,8 @@ import java.util.concurrent.ArrayBlockingQueue;
 
 /** Somente callbacks públicos de estado com contrato simétrico e sem comandos. */
 final class EngineeringEvents {
+    private static final java.util.regex.Pattern PRIVATE_NAME=java.util.regex.Pattern.compile(
+            "(?i)(^|[._])((AUTO_?)?VIN|MAC(_?ADDR(ESS)?)?|IMEI|IMSI|SERIAL_NUMBER|LOCATION|GPS|LATITUDE|LONGITUDE|PHONE_NUMBER|PASSWORD|TOKEN|ACCOUNT)([._ ]|$)");
     private final ArrayBlockingQueue<String[]> queue=new ArrayBlockingQueue<>(128);
     private final List<Runnable> cleanup=new ArrayList<>();
     private volatile boolean active=true;
@@ -43,11 +45,11 @@ final class EngineeringEvents {
                     if(nativeApi){
                         try {
                             if(m.getName().equals("onDataEventChanged") && args.length==2 && args[0] instanceof Integer)
-                                push(group,(Integer)args[0],args[1]);
+                                push(data,group,(Integer)args[0],args[1]);
                             else if(m.getName().equals("onDataChanged") && args.length==1){
-                                Object id=field(args[0],"getFeatureId","getFeatureID","getId","featureId","mFeatureId");
-                                if(id instanceof Integer) push(group,(Integer)id,args[0]);
-                                else lost.incrementAndGet();
+                                Object id=data.features.read(args[0],"getFeatureId","getFeatureID","getId","featureId","mFeatureId");
+                                if(id instanceof Integer) push(data,group,(Integer)id,args[0]);
+                                else {data.features.describe(args[0],data);lost.incrementAndGet();}
                             } else if(m.getName().equals("onError")) lost.incrementAndGet();
                         } catch(RuntimeException | LinkageError ignored){lost.incrementAndGet();}
                         return null;
@@ -69,31 +71,21 @@ final class EngineeringEvents {
             data.info(group+".push",error.getClass().getSimpleName());return false;
         }
     }
-    private static Object field(Object source,String... names){
-        if(source==null)return null;
-        for(String name:names) try{
-            Object value=name.startsWith("get")?source.getClass().getMethod(name).invoke(source):
-                    source.getClass().getField(name).get(source);
-            if(value!=null)return value;
-        }catch(ReflectiveOperationException | RuntimeException | LinkageError ignored){}
-        return null;
-    }
-    private void push(String group,int id,Object raw){
-        // Preservar inclusive IDs nativos com o bit alto ativo.
+    private void push(EngineeringSession data,String group,int id,Object raw){
         String key=group+".push."+id;
-        String value=null;
-        for(int depth=0;depth<3 && raw!=null;depth++){
-            if(raw instanceof Integer || raw instanceof Short || raw instanceof Boolean ||
-                    raw instanceof Float || raw instanceof Double){value=raw.toString();break;}
-            if(raw instanceof int[] && ((int[])raw).length<=16){value=Arrays.toString((int[])raw);break;}
-            raw=field(raw,"getValue","getEventValue","getData","value","mValue","getIntValue","getFloatValue","getInt","getDouble");
-        }
-        if(!queue.offer(new String[]{key,value==null?"FORMATO_RESTRITO":value}))lost.incrementAndGet();
+        String name=data.features.names.get(id);
+        if(name!=null && PRIVATE_NAME.matcher(name).find())return;
+        EngineeringDecoder.Payload payload=data.features.decode(raw,data);
+        if(!payload.area.isEmpty())key+="@"+payload.area;
+        if(payload.value==null)data.features.describe(raw,data);
+        if(!queue.offer(new String[]{key,payload.value==null?"FORMATO_RESTRITO":payload.value,payload.type}))
+            lost.incrementAndGet();
     }
     void drain(EngineeringSession data,long at){
         for(int i=0;i<128;i++){
             String[] event=queue.poll();
             if(event==null)break;
+            if(event.length>2 && !event[2].isEmpty())data.info(event[0]+".tipo",event[2]);
             data.push(at,event[0],event[1]);
         }
         if(lost.get()>0)data.info("Eventos descartados",String.valueOf(lost.get()));

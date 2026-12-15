@@ -67,6 +67,8 @@ final class EngineeringJournal {
                     Path path=new File(dir,name).toPath();
                     if(Files.exists(path))Files.copy(path,zip);
                     else if(name.endsWith(".json"))zip.write("{}".getBytes(StandardCharsets.UTF_8));
+                    Path history=new File(dir,"historico.txt").toPath();
+                    if(name.equals("observacoes.txt") && Files.exists(history))Files.copy(history,zip);
                     zip.closeEntry();
                 }
                 for(String name:STREAMS){
