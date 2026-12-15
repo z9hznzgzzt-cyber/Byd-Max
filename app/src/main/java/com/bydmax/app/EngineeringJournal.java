@@ -124,7 +124,12 @@ final class EngineeringJournal {
             }
             verify(tmp);
             long size=tmp.length();
-            Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE);
+            try{
+                Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE);
+            }catch(AtomicMoveNotSupportedException unsupported){
+                // Some Android 10 FUSE volumes support regular moves only.
+                Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.REPLACE_EXISTING);
+            }
             if(dest.length()!=size || size==0)throw new IOException("Tamanho de ZIP inválido");
             verify(dest);
             return dest;

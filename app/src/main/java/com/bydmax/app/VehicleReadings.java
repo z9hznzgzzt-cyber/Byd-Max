@@ -11,14 +11,17 @@ final class VehicleReadings {
     private final EnumMap<VehicleSignalCatalog,SignalValue> data=new EnumMap<>(VehicleSignalCatalog.class);
     private final EnumMap<VehicleSignalCatalog,Long> modern=new EnumMap<>(VehicleSignalCatalog.class);
     private long generation;
+    private VehicleSnapshot cached;
+    private long nextExpiry=Long.MAX_VALUE;
     synchronized long reset(){
         data.replaceAll((key,s)->s.stale());
+        cached=null;
         modern.clear();
         return ++generation;
     }
     synchronized boolean accept(VehicleSignalCatalog key,Double value,SignalValue.Source source,
                                 long start,long end,long epoch,boolean restricted){
-        if(key==null || source==DEMO || generation!=epoch || end<start)return false;
+        if(key==null || (key.pushOnly() && source==POLL) || source==DEMO || generation!=epoch || end<start)return false;
         SignalValue previous=data.get(key);
         if(previous!=null && previous.connectionGenerationId==epoch &&
                 (start<previous.startNanos || (source==POLL && previous.source!=POLL && start<=previous.endNanos)))return false;
@@ -27,6 +30,7 @@ final class VehicleReadings {
         if(!valid && source!=POLL)return false;
         if(!valid && !restricted && previous!=null && previous.status==VALID && end-previous.endNanos<key.ttl)return false;
         if(source==PUSH)modern.put(key,end);
+        cached=null;
         data.put(key,new SignalValue(valid?value:null,source,valid?VALID:restricted?RESTRICTED:UNAVAILABLE,start,end,epoch));
         return true;
     }
@@ -40,7 +44,15 @@ final class VehicleReadings {
         v.capabilities.observe(op,n);
     }
     synchronized VehicleSnapshot snapshot(long now){
-        data.replaceAll((k,s)->s.status==VALID && now-s.endNanos>k.ttl?s.stale():s);
+        if(cached!=null && now<=nextExpiry)return cached;
+        nextExpiry=Long.MAX_VALUE;
+        data.replaceAll((k,s)->{
+            if(s.status!=VALID || k.pushOnly())return s;
+            long deadline=s.endNanos+k.ttl;
+            if(now>deadline)return s.stale();
+            nextExpiry=Math.min(nextExpiry,deadline);
+            return s;
+        });
         VehicleSnapshot v=new VehicleSnapshot(now/1000000,get(SPEED),get(SOC),get(FUEL),get(EV),get(RANGE),
                 get(ODO),get(CHARGE),get(GEAR),get(AC),get(ENERGY),null);
         v.readings=Collections.unmodifiableMap(new EnumMap<>(data));
@@ -71,6 +83,7 @@ final class VehicleReadings {
             bind(v,Operation.FACE,(double)(mask&1));bind(v,Operation.FEET,(double)((mask>>1)&1));
             bind(v,Operation.GLASS,(double)((mask>>2)&1));
         }
+        cached=v;
         return v;
     }
 }

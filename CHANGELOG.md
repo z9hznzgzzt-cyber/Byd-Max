@@ -1,5 +1,11 @@
 # Histórico do BYD Max
 
+## 0.6.0-fix-1 • código 27
+
+- Farol baixo e lanterna em Controles. Sinais exclusivos de eventos permanecem válidos até a troca de conexão.
+- Reutilização do snapshot até nova leitura, expiração ou reinício. Áreas extras do firmware aceitas apenas para sinais sem zona.
+- Exportação com movimentação convencional e verificação do ZIP quando o volume não aceita movimentação atômica.
+
 ## 0.6.0 • Telemetria compartilhada • código 26
 
 - Aviso de instalação com versão, mudanças e testes, acessível em Sobre.

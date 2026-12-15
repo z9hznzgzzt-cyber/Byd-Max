@@ -1,6 +1,6 @@
 # BYD Max • Guia de desenvolvimento
 
-Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. 0.6.0 (26) sobre feature/0.5.13 (base e2a9ea3). Verifique a versão em `app/build.gradle` antes de começar.
+Alvo principal: Song Pro 2025, DiLink 3.0, Android 10 (API 29), tela rotativa 1920 × 1080. 0.6.0-fix-1 (27) sobre feature/0.5.13 (base e2a9ea3). Verifique a versão em `app/build.gradle` antes de começar.
 
 ## Contrato 0.6.0
 

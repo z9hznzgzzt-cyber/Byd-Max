@@ -228,7 +228,8 @@ final class VehiclePages extends LinearLayout {
                 break;
             case 2:
                 if(!c.demo){
-                    readings(body,VehicleSignalCatalog.DRL_LEFT,VehicleSignalCatalog.DRL_RIGHT,
+                    readings(body,VehicleSignalCatalog.LOW,VehicleSignalCatalog.SIDE,
+                            VehicleSignalCatalog.DRL_LEFT,VehicleSignalCatalog.DRL_RIGHT,
                             VehicleSignalCatalog.HIGH,VehicleSignalCatalog.FOG,VehicleSignalCatalog.REVERSE,VehicleSignalCatalog.TURN);
                     break;
                 }

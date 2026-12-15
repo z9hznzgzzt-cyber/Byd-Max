@@ -36,9 +36,9 @@ final class ReleaseNotice {
         line(box,"BYD Max "+BuildConfig.VERSION_NAME+"  ·  build "+BuildConfig.VERSION_CODE,28,p.text,true);
         if(updated>0)line(box,DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(new Date(updated)),15,p.muted,false);
         line(box,"O que mudou",20,p.text,true);
-        line(box,"Painel, Clima e Barra de Tarefas compartilham as leituras do carro. Controles mostra os quatro vidros e o equalizador. O diagnóstico preserva os marcadores de sessões longas.",16,p.text,false);
+        line(box,"Farol baixo e lanterna aparecem em Controles. Leituras por evento permanecem visíveis até a desconexão. A exportação de ZIP ganhou uma alternativa para o Android 10.",16,p.text,false);
         line(box,"O que testar com o carro estacionado",20,p.text,true);
-        line(box,"1. Na tela original, ajuste o A/C e o SYNC. Compare com Clima e a barra.\n2. Confira vidros, DRL, volume e rádio. Gire a tela e confira a atualização dos dados.\n3. Em Engenharia, exporte duas sessões e confira os dois ZIPs.",16,p.text,false);
+        line(box,"1. Alterne os faróis na central. Compare farol baixo, lanterna e intensidade dos DRLs.\n2. Mantenha a iluminação por mais de 30 segundos e confira se os valores continuam visíveis.\n3. Exporte duas sessões de Engenharia e abra os dois ZIPs.",16,p.text,false);
         line(box,"Somente leitura do veículo  ·  Reveja em Configurações › Sobre",14,p.muted,false);
         visible=new AlertDialog.Builder(activity).setView(scroll)
             .setPositiveButton("Entendi",(dialog,which)->prefs.edit().putString("seen",id).apply()).create();

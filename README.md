@@ -1,6 +1,6 @@
 # BYD Max
 
-Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.6.0 · Leituras compartilhadas**, código 26.
+Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.6.0-fix-1 · Leituras compartilhadas**, código 27. Em Controles, farol baixo e lanterna mostram os sinais recebidos durante a conexão. Eles podem variar juntos.
 
 ## Primeira abertura e teste no DiLink
 

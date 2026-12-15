@@ -61,12 +61,14 @@ enum VehicleSignalCatalog {
     final String label,device,getter,unit;
     final int id,area,period;
     final long ttl;
+    boolean pushOnly(){return getter.isEmpty();}
     final String[] states;
     final String confidence;
     VehicleSignalCatalog(String label,String device,int id,int area,String getter,int period,String unit,String... states){
         this.label=label; this.device=device; this.id=id; this.area=area; this.getter=getter;
         this.period=period; this.unit=unit; this.states=states;
-        ttl=(id!=0 && getter.isEmpty()?30000:Math.max(1500,3*period))*1000000L;
+        // Push-only values live until reset. This interval still bounds legacy duplicate suppression.
+        ttl=(pushOnly()?30000:Math.max(1500,3*period))*1000000L;
         confidence=getter.isEmpty()?"Evento observado":"Leitura";
     }
     String type(){return states.length>0?"enum":unit.isEmpty()?"int":"number";}
@@ -84,7 +86,8 @@ enum VehicleSignalCatalog {
     static VehicleSignalCatalog resolve(String device,int id,int area){
         if(id==0 || id==1267728400)return null;
         if(area==0)return byId.getOrDefault(device,Collections.emptyMap()).get(id);
-        return index.get(key(device,id,area));
+        VehicleSignalCatalog exact=index.get(key(device,id,area));
+        return exact!=null?exact:index.get(key(device,id,0));
     }
     boolean valid(double n){
         if(!Double.isFinite(n)||VehicleCapabilities.absent(n)||n==-1e9||n==-2147482648d||n==-2147482645d)return false;

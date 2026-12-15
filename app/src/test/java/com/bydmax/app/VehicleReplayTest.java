@@ -40,6 +40,43 @@ public class VehicleReplayTest {
         assertEquals("R",store.snapshot(ms(60013)).label(GEAR));
         assertFalse(store.accept(GEAR,3d,DEMO,ms(60015),ms(60015),epoch,false));
     }
+    @Test public void pushOnlySurvivesTimeButNotReset(){
+        for(VehicleSignalCatalog k:VehicleSignalCatalog.values())if(k.pushOnly())emit(k,100,1);
+        VehicleSnapshot live=store.snapshot(ms(100));
+        assertSame(live,store.snapshot(ms(600000)));
+        for(VehicleSignalCatalog k:VehicleSignalCatalog.values())if(k.pushOnly())
+            assertEquals(k.name(),SignalValue.Status.VALID,live.readings.get(k).status);
+        assertFalse(store.accept(LOW,null,POLL,ms(600001),ms(600002),0,false));
+        long session=store.reset();
+        VehicleSnapshot reset=store.snapshot(ms(600003));
+        assertNotSame(live,reset);
+        for(VehicleSignalCatalog k:VehicleSignalCatalog.values())if(k.pushOnly())
+            assertEquals(k.name(),SignalValue.Status.STALE,reset.readings.get(k).status);
+        assertTrue(store.accept(LOW,0d,PUSH,ms(600004),ms(600004),session,false));
+        assertEquals("OFF",store.snapshot(ms(600005)).label(LOW));
+    }
+    @Test public void cacheRefreshesOnSampleAndExpiryOnly(){
+        emit(LOW,0,1);
+        VehicleSnapshot first=store.snapshot(0);
+        emit(GEAR,10,1);
+        VehicleSnapshot second=store.snapshot(ms(10));
+        assertNotSame(first,second);
+        assertSame(second,store.snapshot(ms(10)+GEAR.ttl));
+        VehicleSnapshot stale=store.snapshot(ms(10)+GEAR.ttl+1);
+        assertNotSame(second,stale);
+        assertNull(stale.value(GEAR));
+        assertEquals("ON",stale.label(LOW));
+        assertSame(stale,store.snapshot(ms(50000)));
+    }
+    @Test public void vendorAreaFallsBackOnlyForUnzonedFeatures(){
+        assertSame(LOW,resolve("light",950009866,42));
+        assertSame(GEAR,resolve("gearbox",555745336,1));
+        assertNull(resolve("bodywork",950009866,42));
+        for(VehicleSignalCatalog k:new VehicleSignalCatalog[]{WINDOW1,WINDOW2,WINDOW3,WINDOW4,LEFT,RIGHT}){
+            assertSame(k,resolve(k.device,k.id,k.area));
+            assertNull(resolve(k.device,k.id,k.area+1));
+        }
+    }
     @Test public void collisionAndArea(){
         for(String device:new String[]{"setting","bodywork"})assertNull(resolve(device,1267728400,0));
         assertNull(resolve("bodywork",947912744,3));

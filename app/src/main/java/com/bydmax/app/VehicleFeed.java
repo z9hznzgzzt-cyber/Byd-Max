@@ -88,7 +88,7 @@ final class VehicleFeed {
             }
             VehicleSnapshot next=readings.snapshot(SystemClock.elapsedRealtimeNanos());
             VehicleSnapshot old=state.getValue();
-            if(old==null || !old.readings.equals(next.readings) || now-old.capturedAt>1500){
+            if(old!=next){
                 state.setValue(next);
                 VehicleCommandController.shared.update(next,SafetyGate.Gear.UNKNOWN);
                 for(Consumer<VehicleSnapshot> observer:new ArrayList<>(observers))observer.accept(next);
@@ -145,7 +145,7 @@ final class VehicleFeed {
                     attach(k.device,d,token);
                 }
                 if(d==null)missing=true;
-                else if(k.getter.isEmpty()){due.put(k,SystemClock.elapsedRealtime()+30000);return;}
+                else if(k.pushOnly()){due.put(k,SystemClock.elapsedRealtime()+30000);return;}
                 else value=repo.scalar(d,k);
             }
         }catch(ReflectiveOperationException|RuntimeException|LinkageError error){
