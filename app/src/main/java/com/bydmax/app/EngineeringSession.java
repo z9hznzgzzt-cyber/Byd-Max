@@ -54,9 +54,9 @@ final class EngineeringSession {
     private static boolean belowThreshold(String key,String previous,String current){
         String step;
         switch(EngineeringLabels.base(key)){
-            case "bodywork.push.300941320":step="1";break;
-            case "bodywork.push.300941336":step="10";break;
-            case "charging.push.1145045016":step="0.5";break;
+            case "bodywork.legacy.1001.300941320":case "bodywork.push.300941320":step="1";break;
+            case "bodywork.legacy.1001.300941336":case "bodywork.push.300941336":step="10";break;
+            case "charging.legacy.1009.1145045016":case "charging.push.1145045016":step="0.5";break;
             default:return false;
         }
         if(failure(key,previous) || failure(key,current))return false;
@@ -332,8 +332,32 @@ final class EngineeringSession {
         }
         comparison=diff+(n==0?"Nenhuma diferença":n+" diferenças");
     }
+    private Map<String,String> baseline;
+    synchronized void liveComparison(boolean start){
+        baseline=start?new TreeMap<>():null;
+        if(start)signals.forEach((key,s)->baseline.put(key,s.value));
+    }
+    private static boolean unknown(String key){
+        return SongProSignalCatalog.lookup(key).confidence==SongProSignalCatalog.Confidence.DESCONHECIDO;
+    }
+    private String differences(String filter){
+        StringBuilder out=new StringBuilder("Antes → Ação → Depois · ao vivo\n");
+        int count=0;
+        for(Map.Entry<String,Signal> e:signals.entrySet()){
+            String key=e.getKey(), old=baseline.get(key), value=e.getValue().value;
+            if(!matches(key,filter) || Objects.equals(old,value))continue;
+            if(unknown(key))out.append("[DESCONHECIDO] ");
+            out.append(key).append("   ").append(old==null?"—":old).append(" → ").append(value).append('\n');
+            count++;
+        }
+        return out.append(count).append(" diferenças").toString();
+    }
     String display(int tab,String filter,int limit){return display(tab,filter,limit,false);}
     synchronized String display(int tab,String filter,int limit,boolean onlyNew) {
+        return display(tab,filter,limit,onlyNew,0);
+    }
+    synchronized String display(int tab,String filter,int limit,boolean onlyNew,int quick) {
+        if(tab==2 && baseline!=null)return differences(filter);
         if(tab==4)return report();
         if(tab==2) return comparison+"\n"+automatic;
         StringBuilder out=new StringBuilder();
@@ -352,6 +376,9 @@ final class EngineeringSession {
         } else if(tab==1) {
             for(Map.Entry<String,Signal> e:signals.entrySet()) if(matches(e.getKey(),filter)){
                 Signal s=e.getValue();
+                boolean failed=failure(e.getKey(),s.value);
+                if((quick==1 && s.changes==0) || (quick==2 && (failed || !unknown(e.getKey())))
+                        || (quick==3 && !failed))continue;
                 String label=EngineeringLabels.label(e.getKey(),s.value);
                 out.append(label).append(e.getKey());
                 if(!label.contains(": "))out.append("   ").append(failure(e.getKey(),s.value)?"Indisponível":s.value);

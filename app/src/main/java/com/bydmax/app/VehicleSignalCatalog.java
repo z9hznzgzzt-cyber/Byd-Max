@@ -54,8 +54,12 @@ enum VehicleSignalCatalog {
     BAND3("Banda 3", "audio", 1108344884, 0, "", 5000, ""),
     BAND4("Banda 4", "audio", 1108344889, 0, "", 5000, ""),
     BAND5("Banda 5", "audio", 1108344894, 0, "", 5000, ""),
-    TYRE1("Pressão bruta 1", "tyre", -1728052956, 1, "getTyrePressureValue", 5000, ""),
-    TYRE2("Pressão bruta 2", "tyre", -1728052952, 2, "getTyrePressureValue", 5000, ""),
+    TYRE1("Pressão 1", "tyre", -1728052956, 1, "getTyrePressureValue", 5000, " kPa"),
+    TYRE2("Pressão 2", "tyre", -1728052952, 2, "getTyrePressureValue", 5000, " kPa"),
+    TYRE3("Pressão 3","tyre",0,3,"getTyrePressureValue",5000," kPa"),
+    TYRE4("Pressão 4","tyre",0,4,"getTyrePressureValue",5000," kPa"),
+    ODO_EV("Odômetro EV","statistic",0,0,"getEVMileageValue",10000," km"),
+    ODO_HEV("Odômetro HEV","statistic",0,0,"getHEVMileageValue",10000," km"),
     SPEED("Velocidade", "speed",0,0,"getCurrentSpeed",250,"km/h"),
     SOC("Bateria","statistic",0,0,"getSOCBatteryPercentage",5000,"%"),
     FUEL("Combustível","statistic",0,0,"getFuelPercentageValue",5000,"%"),
@@ -65,7 +69,7 @@ enum VehicleSignalCatalog {
     RPM("Rotação","engine",0,0,"getEngineSpeed",1000,"rpm"),
     POWER("Potência","engine",0,0,"getEnginePower",1000,"kW"),
     AUX("Bateria auxiliar","bodywork",0,0,"getBatteryVoltageLevel",5000,"V"),
-    GEAR("Marcha","gearbox",555745336,0,"getGearboxAutoModeType",1000,"","","P","R","N","D"),
+    GEAR("Marcha","gearbox",555745336,0,"getGearboxAutoModeType",500,"","","P","R","N","D"),
     EPB("EPB","gearbox",562036753,0,"getEPBState",2000,"","","Liberado","","Ativo"),
     DRIVE("Condução","energy",555745294,0,"getOperationMode",5000,"","","ECO/Normal","Sport"),
     ENERGY("Energia","energy",874512420,0,"getEnergyMode",5000,"","Inicial","EV","Só EV","HEV"),
@@ -122,7 +126,9 @@ enum VehicleSignalCatalog {
         this.period=period; this.unit=unit; this.states=states;
         // Push-only values live until reset. This interval still bounds legacy duplicate suppression.
         ttl=(pushOnly()?30000:Math.max(1500,3*period))*1000000L;
-        confidence=id==321912867 || id==1196425250 || device.equals("pm2p5") ||
+        confidence=getter.equals("getTyrePressureValue") || getter.endsWith("MileageValue") ||
+                getter.equals("getFuelDrivingRangeValue") || getter.equals("getFuelPercentageValue") ||
+                id==321912867 || id==1196425250 || device.equals("pm2p5") ||
                 getter.startsWith("getWirelessCharging") ? "CONFIRMADO_NO_VEICULO":
                 getter.isEmpty()?"Evento observado":"Leitura";
     }

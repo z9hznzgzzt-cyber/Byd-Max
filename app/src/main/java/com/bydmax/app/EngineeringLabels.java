@@ -10,7 +10,7 @@ final class EngineeringLabels {
             int i=Character.digit(key.charAt(key.length()-2),10);
             if(i>0 && i<=4)return "Vidro "+WINDOWS[i]+" · ";
         }
-        if(key.contains("getTyrePressureValue"))return provisional("Pressão em kPa");
+
         if(key.contains("getDoorLockStatus"))return "Trava não confirmada · ";
         if(key.contains("getEngineSpeed") && raw.equals("8191"))return "RPM suspeita · indisponível · ";
         String value=change(key,"",raw,null);

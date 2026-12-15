@@ -14,6 +14,7 @@ public final class EngineeringActivity extends Activity {
     private TextView status,body;
     private Button start,pause,overlay,freeze;
     private EditText filter;
+    private int quick;
     private int tab;
     private EngineeringSession tracked;
     private boolean exportWhenStopped,frozen,onlyNew;
@@ -39,7 +40,7 @@ public final class EngineeringActivity extends Activity {
 
             status.setText(s==null?"Engenharia · sonda de A/C manual":s.summary()+"  "+s.probe.status);
             if(frozen){main.postDelayed(this,500);return;}
-            String text=s==null?"Inicie uma sessão com o veículo estacionado. Exportar ZIP também recupera a última sessão em disco.":s.display(tab,filter.getText().toString(),100,onlyNew);
+            String text=s==null?"Inicie uma sessão com o veículo estacionado. Exportar ZIP também recupera a última sessão em disco.":s.display(tab,filter.getText().toString(),100,onlyNew,quick);
             if(!text.contentEquals(body.getText()))body.setText(tab==0 && s!=null?links(s,text):text);
             main.postDelayed(this,500);
         }
@@ -122,7 +123,23 @@ public final class EngineeringActivity extends Activity {
         });
         button(actions,"Capturar A",()->capture(1));button(actions,"Capturar B",()->capture(2));
         button(actions,"Marcar",this::marker);button(actions,"Exportar ZIP",this::export);
+        button(actions,"Ao vivo",()->{
+            if(!active())return;
+            last.liveComparison(true);
+            tab=2;frozen=false;freeze.setText("Congelar");
+        });
+        button(actions,"Limpar",()->{
+            if(last!=null)last.liveComparison(false);
+            frozen=false;freeze.setText("Congelar");
+        });
         LinearLayout search=row(root);
+        quick=saved==null?0:saved.getInt("quick");
+        String[] options={"Todos","Só mudaram","Desconhecidos disponíveis","Indisponíveis/Restritos"};
+        Button quickFilter=button(search,"Sinais · "+options[quick],()->{});
+        quickFilter.setOnClickListener(v->new AlertDialog.Builder(this).setItems(options,(dialog,i)->{
+            quick=i;quickFilter.setText("Sinais · "+options[i]);
+            tab=1;frozen=false;freeze.setText("Congelar");
+        }).show());
         filter=new EditText(this);filter.setSingleLine();filter.setTextColor(palette.text);
         filter.setHintTextColor(palette.muted);filter.setHint("Sinal, método ou @domínio");
         search.addView(filter,new LinearLayout.LayoutParams(0,dp(48),3));
@@ -148,7 +165,7 @@ public final class EngineeringActivity extends Activity {
         root.setFocusableInTouchMode(true);root.requestFocus();
     }
     @Override protected void onSaveInstanceState(Bundle out){
-        super.onSaveInstanceState(out);out.putBoolean("onlyNew",onlyNew);out.putInt("tab",tab);out.putBoolean("export",exportWhenStopped);out.putLong("requestedStart",requestedStart);out.putString("filter",filter.getText().toString());
+        super.onSaveInstanceState(out);out.putInt("quick",quick);out.putBoolean("onlyNew",onlyNew);out.putInt("tab",tab);out.putBoolean("export",exportWhenStopped);out.putLong("requestedStart",requestedStart);out.putString("filter",filter.getText().toString());
     }
     @Override protected void onResume(){super.onResume();refresh.run();}
     @Override protected void onPause(){main.removeCallbacks(refresh);super.onPause();}
@@ -158,7 +175,7 @@ public final class EngineeringActivity extends Activity {
         synchronized(last){
             if(which==2 && last.a.isEmpty()){toast("Capture A primeiro");return;}
         }
-        if(live.collector.request.compareAndSet(0,which)){tab=2;toast("Captura solicitada");}
+        if(live.collector.request.compareAndSet(0,which)){last.liveComparison(false);tab=2;toast("Captura solicitada");}
         else toast("Aguarde a captura atual");
     }
     private void marker(){

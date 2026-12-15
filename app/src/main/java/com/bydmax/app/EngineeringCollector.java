@@ -176,7 +176,7 @@ final class EngineeringCollector implements Runnable {
         discover();media();capture(3);
         PriorityQueue<Reader> due=new PriorityQueue<>(Comparator.comparingLong(r->r.next));
         for(Reader r:readers)if(r.quarantine==null){r.next=now()+r.period();due.add(r);}
-        long checkpoint=now()+30000, mediaAt=now()+500;
+        long nextGear=0, checkpoint=now()+30000, mediaAt=now()+500;
         while(!data.ended && !data.stopping){
             data.heartbeat=now();
             events.drain(data,now());
@@ -194,7 +194,10 @@ final class EngineeringCollector implements Runnable {
                     if(due.peek().next>now() || now()-begin>=45)break;
                     Reader r=due.remove();
                     if(r.quarantine!=null)continue;
-                    collect(r);
+                    if(!r.key.equals("gearbox.getCurrentGear()") || now()>=healthyGearUntil || now()>=nextGear){
+                        collect(r);
+                        if(r.key.equals("gearbox.getCurrentGear()"))nextGear=now()+5000;
+                    }
                     r.next=now()+r.period()*(1+r.slow);
                     if(r.quarantine==null)due.add(r);
                 }
@@ -206,9 +209,12 @@ final class EngineeringCollector implements Runnable {
         }
         if(!data.ended){data.state("Captura final");media();capture(4);data.state("Encerrado");}
     }
+    private long healthyGearUntil;
     private String collect(Reader r){
         long start=data.heartbeat=now();
         String value=r.read();
+        if(r.key.equals("gearbox.getGearboxAutoModeType()"))
+            healthyGearUntil=value.matches("[1-4]")?now()+1000:0;
         long elapsed=now()-start;
         r.timing(elapsed);
         if(r.quarantine!=null) data.info(r.key,"Suspenso · "+r.quarantine);

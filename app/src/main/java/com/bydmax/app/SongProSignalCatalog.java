@@ -34,6 +34,9 @@ final class SongProSignalCatalog {
     static Availability availability(String key,String raw,long ageMs,long maxAgeMs){
         if("SecurityException".equals(raw))return Availability.RESTRITO;
         if("NoSuchMethodException".equals(raw))return Availability.NAO_SUPORTADO;
+        if(("-1.0".equals(raw)||"-1".equals(raw)) &&
+                (key.equals("sensor.getTemperatureSensorValue()") || key.equals("sensor.getHumiditySensorValue()")))
+            return Availability.INDISPONIVEL;
         if(raw==null || raw.equals("NULL") || raw.endsWith("Exception") || raw.endsWith("Error") ||
                 raw.equals("FORMATO_RESTRITO") || raw.equals("ARRAY_EXTENSO") ||
                 (key.equals("engine.getEngineSpeed()") && raw.equals("8191")) ||
@@ -50,10 +53,23 @@ final class SongProSignalCatalog {
         if(!left.equals("0"))return "Indeterminado";
         return "0".equals(lid)?"Fechado":"1".equals(lid)?"Aberto":"Indeterminado";
     }
+    private static Definition confirmed(String title){
+        return new Definition(title,null,Confidence.CONFIRMADO,Kind.ESTADO);
+    }
     private static Definition define(String key){
         String title;
         String[] states=null;
         switch(key){
+            case "tyre.getTyrePressureValue(1)":case "tyre.getTyrePressureValue(2)":
+            case "tyre.getTyrePressureValue(3)":case "tyre.getTyrePressureValue(4)":
+                return confirmed("Pressão "+key.charAt(key.length()-2)+" (kPa)");
+            case "statistic.getTotalMileageValue()":return confirmed("Odômetro total (km)");
+            case "statistic.getEVMileageValue()":return confirmed("Odômetro EV (km)");
+            case "statistic.getHEVMileageValue()":return confirmed("Odômetro HEV (km)");
+            case "statistic.getFuelDrivingRangeValue()":return confirmed("Autonomia a combustível (km)");
+            case "statistic.getFuelPercentageValue()":return confirmed("Combustível (%)");
+            case "statistic.getRemainingBatteryPower()":case "charging.push.1105199115":
+                return new Definition("Bateria experimental (bruto)",null,Confidence.EXPERIMENTAL,Kind.INDETERMINADO);
             case "light.push.321912867":title="Seletor de farol";states=new String[]{null,"Desligado","AUTO","Lanternas","Farol baixo"};break;
             case "light.push.950009864":title="Lanterna dianteira";states=new String[]{"Desligada","Ligada"};break;
             case "light.push.950009866":title="Farol baixo";states=new String[]{"Desligado","Ligado"};break;
