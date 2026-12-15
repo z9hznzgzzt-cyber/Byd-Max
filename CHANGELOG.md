@@ -1,5 +1,10 @@
 # Histórico do BYD Max
 
+## Ferramentas de desenvolvimento • antes da 0.6.2
+
+- Fluxo por versão e validação offline pelo android-dev.ps1. Testes focados, Lint, conferência de entrega e APK opcional com verificação de assinatura.
+- Sem mudanças no aplicativo. Mantidos 0.6.1-fix-1 e código 29.
+
 ## 0.6.1-fix-1 • código 29
 
 - Indução 0 carregando e 3 aguardando. Perfil musical preservado por até 10 segundos após soltar a tecla de voz.

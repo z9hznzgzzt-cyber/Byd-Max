@@ -12,6 +12,14 @@ Manter SafetyGate fechado, app offline sem permissão INTERNET, SQLite v3, repos
 
 Reservar ao Laboratório o sinal 1267728400, inclinação do retrovisor, pedal, cinto/trava ambígua, radar, bateria bruta e modos de iluminação inconclusivos. Não inferir posição da chave a partir do DRL. Conferir ReleaseNotice e o roteiro de testes a cada mudança de versão. Esta seção prevalece sobre o roadmap histórico.
 
+## Fluxo por versão
+
+- Trabalhe em C:\BYD-Max\Projeto. Confira git status -sb, a base aprovada e app/build.gradle. Preserve alterações locais e branches car/*. Nunca leve BydPermissionContext para feature/*.
+- Ao iniciar uma conversa leia este guia, o topo do CHANGELOG e apenas as seções relevantes do README. Registre aqui decisões permanentes. Guarde no histórico apenas mudanças e pendências da entrega. Analise logs originais sem copiar dados pessoais.
+- Quando Pedro pedir explicitamente uma nova conversa, use o projeto local e informe versão, base, escopo aprovado, pendências e critérios de aceite. Uma aprovação simples não cria conversa nem autoriza push.
+- Durante a edição use .\android-dev.ps1 -Check -Test '*NomeTest'. Para entrega de código rode uma vez .\android-dev.ps1 -Release (testes completos e Lint). Para documentação e scripts isolados valide o diff e os comandos afetados com -DryRun. Evite clean e compilações redundantes.
+- Por padrão não gere APK. Pedro compila na branch do carro. Só acrescente -Apk quando solicitado. Não altere versão para manutenção de ferramentas. Informe branch, commit, verificações reais, ressalvas e comando de push quando aplicável.
+
 ## Como trabalhar
 
 - Use uma branch por atualização. Preserve a assinatura e o APK estável. Nunca apague o histórico para corrigir uma atualização.
@@ -22,7 +30,7 @@ Reservar ao Laboratório o sinal 1267728400, inclinação do retrovisor, pedal, 
 
 ## Revisão da 0.5.8
 
-- Execute `testDebugUnitTest`, `lintDebug` e `assembleDebug` após alterar recursos compartilhados. Confira a orientação e o tamanho da tela antes de remover IDs de layouts alternativos.
+- Confira a orientação e o tamanho da tela antes de remover IDs de layouts alternativos.
 - Preserve as regras de privacidade do manifesto e de `data_extraction_rules.xml`. Não publique `local.properties`, arquivos de assinatura nem dados reais do histórico.
 - Ao otimizar leituras, preserve a detecção de permissões restritas, a expiração dos dados e a troca de fuso sem reiniciar. Nunca armazene uma leitura anterior como valor atual.
 
@@ -80,4 +88,4 @@ Manter sessões manuais de garagem em leitura. Compartilhar o ponto de criação
 
 ## Antes de liberar
 
-Execute `gradlew.bat testDebugUnitTest lintDebug assembleDebug`. Teste ausência de hardware, falhas de permissão, simulação, migração e recuperação após interrupção. Verifique no DiLink parado as funções dependentes da central. Registre separadamente testes automatizados, evidências no carro e pendências. Não publique se houver regressão de segurança ou perda de dados.
+Siga o fluxo por versão. Teste ausência de hardware, falhas de permissão, simulação, migração e recuperação após interrupção. Verifique no DiLink parado as funções dependentes da central. Registre separadamente testes automatizados, evidências no carro e pendências. Não publique se houver regressão de segurança ou perda de dados.

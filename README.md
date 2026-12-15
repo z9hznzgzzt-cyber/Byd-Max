@@ -151,15 +151,21 @@ A detecção de câmera e AVM é experimental. Usa somente pacote e classe dos e
 - Leituras de velocidade, energia, carga, marcha e climatização dependem do firmware e das permissões. A sondagem de pneus, motor, áudio e luzes identifica interfaces disponíveis. A consulta de metadados das câmeras não captura imagens.
 - A versão 0.5.9 não habilita novos comandos físicos. Os campos adicionais de viagens ficam vazios até haver coleta confiável. A migração é para frente. Não reinstale uma versão antiga sobre o banco v3 sem um plano de restauração.
 
-## Compilar e testar no Windows
+## Desenvolvimento no Windows
 
-Abra o projeto no Android Studio com SDK 35 e execute na raiz do repositório:
+Abra C:\BYD-Max\Projeto no Codex ou Android Studio. O script usa o Gradle Wrapper, cache local e modo offline. A instalação padrão fica em C:\BYD-Max\Android com JDK, SDK 35, dependências e ferramentas já instalados.
 
-```powershell
-.\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
-```
+| PowerShell na raiz do projeto | Resultado |
+|---|---|
+| `.\android-dev.ps1 -Check -Test '*Version61Test'` | Executa uma classe de testes |
+| `.\android-dev.ps1 -Check` | Todos os testes unitários, também padrão sem argumentos |
+| `.\android-dev.ps1 -Validate` | Testes unitários e Android Lint |
+| `.\android-dev.ps1 -Release` | Confere branch, versão e diff, verifica ausência de BydPermissionContext em feature/*, executa Validate e resume alterações |
+| `.\android-dev.ps1 -Release -DryRun` | Faz as conferências Git e mostra os comandos sem executar o Gradle |
 
-O APK de teste fica em `app/build/outputs/apk/debug/app-debug.apk`. Confira a assinatura antes de atualizar uma instalação existente. Use o emulador para a interface e testes simulados. Valide a compatibilidade física no carro estacionado.
+Testes e Lint podem compilar código intermediário. A geração de APK é opcional. Para gerar na branch car/* já selecionada, use `.\android-dev.ps1 -Release -Apk`. O script verifica a assinatura do APK debug, mostra SHA-256 e copia o pacote para `app/build/entregas`. O nome inclui família da branch, versão e código. Uma nova execução para a mesma versão substitui essa cópia. Guarde versões estáveis fora de build.
+
+O modo Release prepara a revisão local sem trocar de branch, adicionar arquivos ao índice, criar commits ou publicar. Também é possível usar -Validate -Apk. Os comandos posicionais build (gera APK debug), devices, studio e emulator continuam disponíveis. O atalho externo Compilar e testar.cmd continua gerando APK. Confira a assinatura antes de atualizar e valide a integração física separadamente no veículo estacionado.
 
 ## Editar no Layout Editor
 
