@@ -36,7 +36,7 @@ final class ClimateScreen extends LinearLayout {
         if(!c.demo)bindings.add(()->{
             VehicleSnapshot current=c.current;
             Double external=current==null?null:current.value(VehicleSignalCatalog.OUTSIDE);
-            title.setText(external==null?"Climatização":"Clima · "+new UnitManager(context).temperature(external));
+            title.setText(external==null?"Climatização":"Clima · "+units.temperature(external));
         });
         TextView mode=text(c.demo?"Simulação":"Somente leitura",12);
         mode.setTextColor(p.accent);

@@ -35,6 +35,10 @@ final class VehicleFeed {
     private volatile long epoch;
     private volatile boolean running;
     private volatile boolean broken;
+    private long retryAt;
+    private int reconnects;
+    private final Set<String> observedGroups=new HashSet<>();
+    private final Map<String,Long> attachAfter=new HashMap<>();
     private long lastTick;
     private int cursor;
     private static final VehicleSignalCatalog[] KEYS=VehicleSignalCatalog.values();
@@ -70,9 +74,13 @@ final class VehicleFeed {
         @Override public void run(){
             long now=SystemClock.elapsedRealtime();
             boolean enabled=!EngineeringService.busy()&&!VehicleCommandController.shared.demo;
-            if(running && (!enabled || broken || now-lastTick>3000))stop();
+            if(running && broken){
+                retryAt=now+Math.min(30000L,1000L<<Math.min(5,reconnects++));
+                stop();
+            }else if(running && (!enabled || now-lastTick>3000))stop();
+            else if(running && now-retryAt>60000)reconnects=0;
             lastTick=now;
-            if(enabled && !running){
+            if(enabled && !running && now>=retryAt){
                 broken=false;
                 running=true;
                 long token=epoch;
@@ -90,6 +98,7 @@ final class VehicleFeed {
     };
     private void disconnect(){
         for(Runnable r:detach)r.run();
+        observedGroups.clear();attachAfter.clear();
         detach.clear();devices.clear();due.clear();failures.clear();
     }
     static long delay(int failures){
@@ -127,11 +136,16 @@ final class VehicleFeed {
                     d=repo.device(group+".BYDAuto"+Character.toUpperCase(group.charAt(0))+group.substring(1)+"Device");
                     if(d!=null){
                         devices.put(group,d);
-                        attach(group,d,token);
+
                     }
                 }
+                if(d!=null && k.id!=0 && !observedGroups.contains(k.device)
+                        && SystemClock.elapsedRealtime()>=attachAfter.getOrDefault(k.device,0L)){
+                    attachAfter.put(k.device,SystemClock.elapsedRealtime()+30000);
+                    attach(k.device,d,token);
+                }
                 if(d==null)missing=true;
-                else if(k.getter.isEmpty()){due.put(k,Long.MAX_VALUE);return;}
+                else if(k.getter.isEmpty()){due.put(k,SystemClock.elapsedRealtime()+30000);return;}
                 else value=repo.scalar(d,k);
             }
         }catch(ReflectiveOperationException|RuntimeException|LinkageError error){
@@ -140,6 +154,7 @@ final class VehicleFeed {
             missing=error instanceof NoSuchMethodException;
             if(cause instanceof RemoteException)broken=true;
         }
+        if(value!=null && value==-10013)restricted=true;
         long end=SystemClock.elapsedRealtimeNanos();
         readings.accept(k,value,POLL,start,end,token,restricted);
         long interval=k.period;
@@ -174,6 +189,7 @@ final class VehicleFeed {
                 return null;
             });
             add.invoke(d,listener);
+            observedGroups.add(group);
             detach.add(()->{
                 try{remove.invoke(d,listener);}catch(ReflectiveOperationException|RuntimeException|LinkageError ignored){}
             });

@@ -128,7 +128,7 @@ public final class EngineeringService extends Service {
     private void show(){
         DockAccessibilityService access=DockAccessibilityService.current();
         boolean overlay=Settings.canDrawOverlays(this);
-        if(!overlay && access==null){floating=false;Toast.makeText(this,"Autorize a sobreposição para usar a janela",1).show();return;}
+        if(!overlay && access==null){floating=false;Toast.makeText(this,"Autorize a sobreposição para usar a janela",Toast.LENGTH_LONG).show();return;}
         windows=(overlay?this:access).getSystemService(WindowManager.class);
         WindowManager.LayoutParams p=new WindowManager.LayoutParams(Math.min(dp(390),getResources().getDisplayMetrics().widthPixels),
                 -2,overlay?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT);
@@ -164,7 +164,7 @@ public final class EngineeringService extends Service {
         trialButton=action(test,"Iniciar teste",()->{
             if(!data.trialStatus().isEmpty())data.endTrial(collector.now(),"Finalizado");
             else if(!data.beginTrial(collector.now(),EngineeringTrial.OPTIONS[selected]))
-                Toast.makeText(this,data.paused?"Retome a coleta":"Teste indisponível · limite de 100 por sessão",0).show();
+                Toast.makeText(this,data.paused?"Retome a coleta":"Teste indisponível · limite de 100 por sessão",Toast.LENGTH_SHORT).show();
             refreshTrial();
         });
         trialButton.setLayoutParams(new LinearLayout.LayoutParams(0,dp(48),2));
@@ -172,13 +172,13 @@ public final class EngineeringService extends Service {
         rows=new TextView(this);rows.setTextSize(13);rows.setTextColor(Color.WHITE);
         rows.setVisibility(collapsed?View.GONE:View.VISIBLE);box.addView(rows,-1,dp(132));
         LinearLayout buttons=new LinearLayout(this);box.addView(buttons,-1,-2);
-        action(buttons,"Marcar",()->{mark("Janela");Toast.makeText(this,"Evento marcado",0).show();});
+        action(buttons,"Marcar",()->{mark("Janela");Toast.makeText(this,"Evento marcado",Toast.LENGTH_SHORT).show();});
         Button pause=action(buttons,data.paused?"Retomar":"Pausar",this::togglePause);
         pause.setOnClickListener(v->{togglePause();pause.setText(data.paused?"Retomar":"Pausar");});
         action(buttons,collapsed?"Expandir":"Reduzir",()->{collapsed=!collapsed;hide();});
         action(buttons,"Não detectou",this::missed);
         action(buttons,"Fechar",()->{floating=false;hide();});
-        try{windows.addView(box,p);}catch(RuntimeException denied){floating=false;hide();Toast.makeText(this,"Janela indisponível",1).show();}
+        try{windows.addView(box,p);}catch(RuntimeException denied){floating=false;hide();Toast.makeText(this,"Janela indisponível",Toast.LENGTH_LONG).show();}
     }
     private void hide(){
         if(box!=null) try{windows.removeViewImmediate(box);}catch(RuntimeException ignored){}

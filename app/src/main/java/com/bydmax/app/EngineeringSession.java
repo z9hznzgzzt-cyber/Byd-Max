@@ -159,7 +159,7 @@ final class EngineeringSession {
             text=new StringBuilder("\n@ "+at+" ms · "+name+"\n");
         }
         void add(Sample s) {
-            if(s.at>=at-15000 && s.at<=at+10000 && text.length()<48000)
+            if(s.at>=at-15000 && s.at<=at+10000)
                 text.append(s.text).append('\n');
         }
     }
@@ -178,6 +178,7 @@ final class EngineeringSession {
             long at=e.ns/1000000;
             Signal old=signals.get(e.key);
             if(e.legacy && old!=null && noisy(e.key)){
+                aggregate(e.key,e.value);
                 // Conservar transições curtas e limitar fluxos contínuos sem identidade de feature.
                 if(at-old.burstStart>=1000){old.burst=0;old.burstStart=at;}
                 if(++old.burst>8 && !old.value.equals(e.value)){

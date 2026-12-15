@@ -893,7 +893,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     private void readBydTelemetry() {
         if (isFinishing() || isDestroyed() || telemetryProbeRunning) return;
         if (EngineeringService.busy()) {
-            android.widget.Toast.makeText(this,"Encerre a sessão de Engenharia primeiro",1).show();
+            android.widget.Toast.makeText(this,"Encerre a sessão de Engenharia primeiro",Toast.LENGTH_LONG).show();
             return;
         }
         telemetryProbeRunning = true;
@@ -959,8 +959,12 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
 
 
-    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
+    @Override public boolean onKeyDown(int keyCode, android.view.KeyEvent event){
         EngineeringService.observeKey(this,event);
-        return super.dispatchKeyEvent(event);
+        return super.onKeyDown(keyCode,event);
+    }
+    @Override public boolean onKeyUp(int keyCode, android.view.KeyEvent event){
+        EngineeringService.observeKey(this,event);
+        return super.onKeyUp(keyCode,event);
     }
 }

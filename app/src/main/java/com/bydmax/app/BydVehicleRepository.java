@@ -67,7 +67,7 @@ final class BydVehicleRepository implements VehicleRepository {
         observe(v, ac, PASSENGER, "getTemprature", 2);
         alternatives(v, ac, COMPRESSOR, "getAcCompressorMode", "getAcStartState");
         observe(v, ac, SYNC, "getAcTemperatureControlMode");
-        if(v.controls.containsKey(SYNC))v.controls.put(SYNC,v.controls.get(SYNC)==0?1:0);
+        // The compatibility probe retains the raw SDK code. VehicleReadings translates it for the UI.
         alternatives(v, ac, MAX_AC, "getAcMaxCoolingState", "getMaxAcState");
         alternatives(v, ac, RECIRCULATE, "getAcCycleMode", "getInnerLoopState");
         Double wind = number(ac, "getAcWindMode");
@@ -197,7 +197,12 @@ final class BydVehicleRepository implements VehicleRepository {
 
     Double scalar(Object device,VehicleSignalCatalog key) throws ReflectiveOperationException {
         try {
-            Method m=device.getClass().getMethod(key.getter,key.area==0?new Class<?>[0]:new Class<?>[]{int.class});
+            String cacheKey=device.getClass().getName()+"#scalar:"+key.getter+(key.area==0?"":"(int)");
+            Method m=getters.get(cacheKey);
+            if(m==null){
+                m=key.area==0?device.getClass().getMethod(key.getter):device.getClass().getMethod(key.getter,int.class);
+                getters.put(cacheKey,m);
+            }
             Object raw=key.area==0?m.invoke(device):m.invoke(device,key.area);
             if(raw instanceof Boolean)return (Boolean)raw?1d:0d;
             if(raw instanceof Number && (key!=VehicleSignalCatalog.GEAR || key.valid(((Number)raw).doubleValue())))
