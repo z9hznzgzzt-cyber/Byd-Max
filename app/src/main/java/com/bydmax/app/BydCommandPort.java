@@ -23,6 +23,8 @@ final class BydCommandPort implements VehicleCommandController.Port {
             return setter.getName().equals("setBodyWindowCtrlState") || setter.getName().equals("setAllWindowState");
         }
 
+        boolean rotation(){return setter.getName().equals("setPadRotation");}
+
         private boolean lock(){return setter.getName().equals("setDoorLock");}
 
         private String windowState(int zone)throws Blocked{
@@ -67,7 +69,7 @@ final class BydCommandPort implements VehicleCommandController.Port {
             Class<?>[] types=new Class<?>[count];
             Arrays.fill(types,int.class);
             setter=target.getClass().getMethod(set,types);
-            getter=window() || set.equals("setPadRotation") ? null : reader.getClass().getMethod(get,area==0?new Class<?>[0]:new Class<?>[]{int.class});
+            getter=window() || rotation() ? null : reader.getClass().getMethod(get,area==0?new Class<?>[0]:new Class<?>[]{int.class});
             if(Modifier.isStatic(setter.getModifiers()) || (getter!=null && Modifier.isStatic(getter.getModifiers())))
                 throw new Blocked("Método estático");
             if(window())return;
@@ -91,7 +93,7 @@ final class BydCommandPort implements VehicleCommandController.Port {
         }
 
         private String readback() throws Exception {
-            if(setter.getName().equals("setPadRotation"))return orientation.get();
+            if(rotation())return orientation.get();
             if(lock())checkLock();
             StringBuilder s=new StringBuilder();
             for(int i=area;i<=(setter.getParameterCount()==4?4:area);i++){

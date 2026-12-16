@@ -44,14 +44,23 @@ final class BodyPanel {
     }
 
     enum WindowAction {
-        OPEN("Abrir",1), CLOSE("Fechar",4), STOP("Parar",0);
+        OPEN("Abrir",1), HALF("Meio",4), CLOSE("Fechar",2), STOP("Parar",0);
         final String label;
         final int value;
         WindowAction(String label,int value){this.label=label;this.value=value;}
     }
 
+    // setPadRotation (1=Horizontal, 2=Vertical) é invertido em relação à telemetria
+    // setting.push.1106247692 (1=Vertical, 2=Horizontal, 0=Parado).
+    enum RotationAction {
+        HORIZONTAL("Horizontal",1), VERTICAL("Vertical",2);
+        final String label;
+        final int value;
+        RotationAction(String label,int value){this.label=label;this.value=value;}
+    }
+
     private static void prompt(Activity a,BydCommandPort.BodyCommand cmd,long epoch,boolean probe){
-        if(cmd.window() && !probe){
+        if(!probe && (cmd.window() || cmd.rotation())){
             LinearLayout buttons=new LinearLayout(a);
             TextView state=new TextView(a);
             state.setText(cmd.preview);
@@ -59,11 +68,14 @@ final class BodyPanel {
             content.setOrientation(LinearLayout.VERTICAL);
             content.addView(state);
             content.addView(buttons);
-            for(WindowAction action:WindowAction.values()){
-                Button button=new Button(a);
-                button.setText(action.label);
-                button.setOnClickListener(v->send(a,cmd,epoch,false,action.value,state));
-                buttons.addView(button,new LinearLayout.LayoutParams(0,-2,1));
+            if(cmd.window()){
+                for(WindowAction action:WindowAction.values()){
+                    addActionButton(a,buttons,cmd,epoch,state,action.label,action.value);
+                }
+            } else {
+                for(RotationAction action:RotationAction.values()){
+                    addActionButton(a,buttons,cmd,epoch,state,action.label,action.value);
+                }
             }
             new AlertDialog.Builder(a).setTitle(cmd.label+" · P + 0 km/h")
                     .setMessage("Mantenha a área livre. Cada toque envia um comando.")
@@ -90,6 +102,14 @@ final class BodyPanel {
             }
             send(a,cmd,epoch,probe,value,null);
         }).show();
+    }
+
+    private static void addActionButton(Activity a,LinearLayout buttons,BydCommandPort.BodyCommand cmd,
+                                        long epoch,TextView state,String label,int value){
+        Button button=new Button(a);
+        button.setText(label);
+        button.setOnClickListener(v->send(a,cmd,epoch,false,value,state));
+        buttons.addView(button,new LinearLayout.LayoutParams(0,-2,1));
     }
 
     private static void send(Activity a,BydCommandPort.BodyCommand cmd,long epoch,boolean probe,

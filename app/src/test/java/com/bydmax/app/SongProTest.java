@@ -164,17 +164,36 @@ public class SongProTest {
         assertEquals(5,caps.commands.size());
         assertEquals("0% Fechado",caps.commands.get(0).state());
         assertEquals("45% Aberto",caps.commands.get(1).state());
-        String[] names={"Abrir","Fechar","Parar"};
-        int[] values={1,4,0};
+        String[] names={"Abrir","Meio","Fechar","Parar"};
+        int[] values={1,4,2,0};
+        assertEquals(names.length,BodyPanel.WindowAction.values().length);
         for(BodyPanel.WindowAction action:BodyPanel.WindowAction.values()){
             int expected=values[action.ordinal()];
             assertEquals(names[action.ordinal()],action.label);
+            assertEquals(expected,action.value);
             for(boolean all:new boolean[]{false,true}){
                 BydCommandPort.BodyCommand cmd=new BydCommandPort.BodyCommand(name->h,"Vidros",h,
                         all?"setAllWindowState":"setBodyWindowCtrlState",h,null,all?1:2,all?4:2,0,4);
                 cmd.send(action.value,()->true);
                 assertArrayEquals(all?new int[]{expected,expected,expected,expected}:new int[]{2,expected},h.args);
             }
+        }
+    }
+
+    @Test public void rotationButtons()throws Exception{
+        Rotation device=new Rotation();
+        BydCommandPort.BodyCommand cmd=new BydCommandPort.BodyCommand(name->device,
+                "Rotação",device,"setPadRotation",device,null,0,1,0,2);
+        assertTrue(cmd.rotation());
+        String[] names={"Horizontal","Vertical"};
+        int[] values={1,2};
+        assertEquals(names.length,BodyPanel.RotationAction.values().length);
+        for(BodyPanel.RotationAction action:BodyPanel.RotationAction.values()){
+            int expected=values[action.ordinal()];
+            assertEquals(names[action.ordinal()],action.label);
+            assertEquals(expected,action.value);
+            cmd.send(action.value,()->true);
+            assertEquals(expected,device.position);
         }
     }
 

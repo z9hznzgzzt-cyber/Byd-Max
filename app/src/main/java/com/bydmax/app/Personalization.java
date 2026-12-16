@@ -17,7 +17,7 @@ final class Personalization {
     private final ArrayList<TextView> labels = new ArrayList<>();
     private final ArrayList<Button> buttons = new ArrayList<>();
 
-    private Button dockButton,accessShortcut,mediaShortcut;
+    private Button dockButton,accessShortcut,mediaShortcut,overlayShortcut;
     private TextView access;
 
     Personalization(MainActivity owner, ThemeManager theme, int page) {
@@ -72,7 +72,7 @@ final class Personalization {
             options.addView(access);
             LocalAdbPermissions.card(owner,options);
             dockButton = fullButton("Barra de Tarefas",owner::configureDock);
-            fullButton("Permitir sobreposição",()->SystemSettingsNavigator.open(owner,"Apps → Exibir sobre outros apps",
+            overlayShortcut=fullButton("Alternativa Android · Permitir sobreposição",()->SystemSettingsNavigator.open(owner,"Apps → Exibir sobre outros apps",
                     android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION));
             group("Transparência", Transparency.values(), new String[]{"Opaca","Suave","Vidro"}, 3);
             note("Após atualizar o APK, abra o BYD Max antes de reativar BYD Max • Navegação em Acessibilidade. Prefira Permissões automáticas (ADB local). Os atalhos Android podem não abrir no DiLink.");
@@ -194,6 +194,7 @@ final class Personalization {
         boolean connected=DockAccessibilityService.current()!=null;
         accessShortcut.setVisibility(connected?android.view.View.GONE:android.view.View.VISIBLE);
         mediaShortcut.setVisibility(LocalAdbPermissions.mediaAllowed(activity)?android.view.View.GONE:android.view.View.VISIBLE);
+        overlayShortcut.setVisibility(android.provider.Settings.canDrawOverlays(activity)?android.view.View.GONE:android.view.View.VISIBLE);
         String status = connected
                 ? "Acessibilidade conectada" : "Acessibilidade desconectada";
         if(enabled && !DockOverlayService.active) status+=" · Aguardando autorização ou conexão";
