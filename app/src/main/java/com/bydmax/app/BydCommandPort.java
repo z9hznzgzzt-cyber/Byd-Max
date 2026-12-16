@@ -13,16 +13,16 @@ import static com.bydmax.app.VehicleCapabilities.Operation.*;
 /** Adaptador DiLink. Uma assinatura conhecida não comprova o protocolo de escrita. */
 final class BydCommandPort implements VehicleCommandController.Port {
     static final class BodyCommand {
-        final BydVehicleRepository repo;
+        private final java.util.function.Function<String,Object> resolve;
         final String label;
         final Object target, reader;
         final Method setter, getter;
         final int area, min, max;
         final java.util.Map<String,Integer> constants=new java.util.TreeMap<>();
 
-        BodyCommand(BydVehicleRepository repo,String label,Object target,String set,Object reader,
+        BodyCommand(java.util.function.Function<String,Object> resolve,String label,Object target,String set,Object reader,
                     String get,int area,int count,int min,int max) throws Exception {
-            this.repo=repo;
+            this.resolve=resolve;
             this.label=label;
             this.target=target;
             this.reader=reader;
@@ -62,7 +62,7 @@ final class BydCommandPort implements VehicleCommandController.Port {
         }
 
         private Double scalar(String name,String get) throws Exception {
-            Object d=repo.device(name);
+            Object d=resolve.apply(name);
             return ((Number)d.getClass().getMethod(get).invoke(d)).doubleValue();
         }
 

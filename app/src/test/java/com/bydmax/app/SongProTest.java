@@ -51,11 +51,13 @@ public class SongProTest {
     }
     private final BYDAutoAcDevice ac = new BYDAutoAcDevice();
     private final Charging charging = new Charging();
-    private final BydVehicleRepository repo = new BydVehicleRepository(null);
+    private final BydVehicleRepository repo = new BydVehicleRepository(RuntimeEnvironment.getApplication());
+    private boolean seatDevice;
     private VehicleSnapshot snapshot() {
         return repo.read(name -> {
             switch (name) {
                 case "ac.BYDAutoAcDevice": return ac;
+                case VehicleCapabilities.SEATS: return seatDevice ? new BYDAutoSettingDevice() : null;
                 case "setting.BYDAutoSettingDevice": return new BYDAutoSettingDevice();
                 case "bodywork.BYDAutoBodyworkDevice": return new BYDAutoBodyworkDevice();
                 case "charging.BYDAutoChargingDevice": return charging;
@@ -85,7 +87,41 @@ public class SongProTest {
         }
     }
 
+    public static final class Rotation {
+        int calls, reads, position, speed;
+        public int getGearboxAutoModeType(){return 1;}
+        public int getCurrentSpeed(){return speed;}
+        public int getPadRotation(){reads++;return position;}
+        public int setPadRotation(int value){calls++;position=value;return 37;}
+    }
+
+    @Test public void oneGestureOneCallAndReadback() throws Exception {
+        Rotation device=new Rotation();
+        BydCommandPort.BodyCommand cmd=new BydCommandPort.BodyCommand(name->device,
+                "Rotação",device,"setPadRotation",device,"getPadRotation",0,1,0,2);
+        VehicleCommandController c=new VehicleCommandController();
+        String result=c.bodywork(cmd,1,true,c.epoch(),()->true);
+        assertTrue(result,result.contains("bruto=37") && result.contains("0 → 1"));
+        assertEquals(1,device.calls);
+        assertEquals(2,device.reads);
+        device.speed=1;
+        assertEquals(SafetyGate.Decision.STOP_REQUIRED.message,c.bodywork(cmd,0,true,c.epoch(),()->true));
+        device.speed=0;
+        c.demo=true;
+        assertEquals("Bloqueado",c.bodywork(cmd,0,true,c.epoch(),()->true));
+        assertEquals(1,device.calls);
+    }
+
     @Test public void readsAreasAndHidesAbsentHardware() {
+        android.content.ContentResolver resolver=RuntimeEnvironment.getApplication().getContentResolver();
+        for(String key:new String[]{"DRIVER_SEAT_HEATING","PASSENGER_SEAT_HEATING",
+                "SEAT_VENTILATION","PASSENGER_SEAT_VENTILATION"})
+            android.provider.Settings.System.putInt(resolver,"EXIST_"+key,1);
+        assertFalse(snapshot().capabilities.visible(HEAT_LEFT,false));
+        seatDevice=true;
+        android.provider.Settings.System.putInt(resolver,"EXIST_DRIVER_SEAT_HEATING",0);
+        assertFalse(snapshot().capabilities.visible(HEAT_LEFT,false));
+        android.provider.Settings.System.putInt(resolver,"EXIST_DRIVER_SEAT_HEATING",1);
         VehicleSnapshot v = snapshot();
         assertEquals(35, v.signals.values[8], 0);
         assertEquals(13, v.signals.values[9], 0);

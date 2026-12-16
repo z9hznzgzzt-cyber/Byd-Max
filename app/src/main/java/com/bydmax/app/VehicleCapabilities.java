@@ -62,7 +62,7 @@ final class VehicleCapabilities {
                      String source,String get,int area,int count,int min,int max) {
         if(flags.getOrDefault(flag,-1)!=1 || devices.get(writer)==null || devices.get(source)==null)return;
         try {
-            BydCommandPort.BodyCommand cmd=new BydCommandPort.BodyCommand(repo,label,devices.get(writer),
+            BydCommandPort.BodyCommand cmd=new BydCommandPort.BodyCommand(name->repo.device(name),label,devices.get(writer),
                     "set"+set,devices.get(source),"get"+get,area,count,min,max);
             cmd.state();
             commands.add(cmd);
