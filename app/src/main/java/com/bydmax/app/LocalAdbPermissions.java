@@ -54,6 +54,12 @@ final class LocalAdbPermissions {
                 mark(a.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS")==android.content.pm.PackageManager.PERMISSION_GRANTED);
     }
 
+    static boolean mediaAllowed(Activity a){
+        try {
+            return has(Settings.Secure.getString(a.getContentResolver(),LISTENERS),MEDIA);
+        } catch(SecurityException denied){return false;}
+    }
+
     private static boolean has(String list,String component){
         try{return list!=null && list.equals(merge(list,component));}
         catch(IllegalArgumentException e){return false;}

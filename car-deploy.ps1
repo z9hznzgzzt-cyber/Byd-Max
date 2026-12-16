@@ -33,7 +33,8 @@ if ($PullLogs) {
     if ($DryRun) { Write-Output "adb -s $serial pull $folder/<zip ou resumo-ia.txt> $logs"; return }
     New-Item -ItemType Directory -Force $logs | Out-Null
     $names=Invoke-CarAdb -s $serial shell ls -1 $folder
-    foreach ($name in $names) {
+    foreach ($line in $names) {
+        $name=$line.Trim()
         if ($name -match '^(BYDMax-Engenharia-[0-9-]+\.zip|resumo-ia\.txt)$') {
             Invoke-CarAdb -s $serial pull "$folder/$name" $logs
         }

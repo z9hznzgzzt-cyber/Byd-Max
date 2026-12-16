@@ -704,7 +704,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                                 : "Ajustes de sobreposição indisponíveis", Toast.LENGTH_LONG).show();
                     }
                 })
-                .setNeutralButton("Acessibilidade", (dialog, which) -> SystemSettingsNavigator.access(this))
+                .setNeutralButton(DockAccessibilityService.current()==null?"Alternativa Android · Acessibilidade":null, (dialog, which) -> SystemSettingsNavigator.access(this))
                 .setNegativeButton("Cancelar", null).show();
     }
 

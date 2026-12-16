@@ -14,7 +14,7 @@ final class SystemSettingsNavigator {
     static void open(Context c,String path,String... actions) {
         for(String action:actions) if(tryOpen(c,action)) return;
         boolean opened=tryOpen(c,Settings.ACTION_SETTINGS);
-        Toast.makeText(c,(opened?"Em Configurações, procure ":"Ajustes bloqueados. Procure na central por ")+path,
+        Toast.makeText(c,(opened?"Atalho indisponível. Nos ajustes gerais, procure ":"Ajustes indisponíveis. Procure na central por ")+path,
                 Toast.LENGTH_LONG).show();
     }
     static void gps(Context c) { open(c,"Localização"); }

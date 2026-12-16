@@ -17,7 +17,7 @@ final class Personalization {
     private final ArrayList<TextView> labels = new ArrayList<>();
     private final ArrayList<Button> buttons = new ArrayList<>();
 
-    private Button dockButton;
+    private Button dockButton,accessShortcut,mediaShortcut;
     private TextView access;
 
     Personalization(MainActivity owner, ThemeManager theme, int page) {
@@ -72,14 +72,14 @@ final class Personalization {
             options.addView(access);
             LocalAdbPermissions.card(owner,options);
             dockButton = fullButton("Barra de Tarefas",owner::configureDock);
-            refreshDock();
             fullButton("Permitir sobreposição",()->SystemSettingsNavigator.open(owner,"Apps → Exibir sobre outros apps",
                     android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION));
             group("Transparência", Transparency.values(), new String[]{"Opaca","Suave","Vidro"}, 3);
-            note("Após atualizar o APK, abra o BYD Max antes de reativar BYD Max • Navegação em Acessibilidade. Para testar os comandos, use Simular no Painel. A atuação física está bloqueada.");
+            note("Após atualizar o APK, abra o BYD Max antes de reativar BYD Max • Navegação em Acessibilidade. Prefira Permissões automáticas (ADB local). Os atalhos Android podem não abrir no DiLink.");
             note("Para ver a faixa em reprodução, o Android exige acesso às notificações. É opcional e amplo. O BYD Max consulta apenas as sessões de mídia.");
-            fullButton("Acessibilidade",()->SystemSettingsNavigator.access(owner));
-            fullButton("Gerenciar acesso à mídia",()->SystemSettingsNavigator.media(owner));
+            accessShortcut=fullButton("Alternativa Android · Acessibilidade",()->SystemSettingsNavigator.access(owner));
+            mediaShortcut=fullButton("Alternativa Android · Gerenciar acesso à mídia",()->SystemSettingsNavigator.media(owner));
+            refreshDock();
             fullButton("Diagnóstico de mídia",()->new android.app.AlertDialog.Builder(owner)
                     .setMessage(DockMedia.diagnostic(owner)).setPositiveButton("OK",null).show());
         } else if (page == 6) {
@@ -191,7 +191,10 @@ final class Personalization {
 
     void refreshDock() {
         boolean enabled = manager.taskbar();
-        String status = DockAccessibilityService.current() != null
+        boolean connected=DockAccessibilityService.current()!=null;
+        accessShortcut.setVisibility(connected?android.view.View.GONE:android.view.View.VISIBLE);
+        mediaShortcut.setVisibility(LocalAdbPermissions.mediaAllowed(activity)?android.view.View.GONE:android.view.View.VISIBLE);
+        String status = connected
                 ? "Acessibilidade conectada" : "Acessibilidade desconectada";
         if(enabled && !DockOverlayService.active) status+=" · Aguardando autorização ou conexão";
         if (!status.contentEquals(access.getText())) access.setText(status);
