@@ -85,10 +85,17 @@ final class BydVehicleRepository implements VehicleRepository {
         observe(v, ac, REAR, "getAcDefrostState", 2);
         alternatives(v, ac, PURIFY, "getQuickCleanAirState", "getAutoCleanAirState", "getRapidPurificationState");
         Object settings = resolve.apply("setting.BYDAutoSettingDevice");
-        observe(v, settings, HEAT_LEFT, "getSeatHeatingState", 1);
-        observe(v, settings, HEAT_RIGHT, "getSeatHeatingState", 2);
-        observe(v, settings, COOL_LEFT, "getSeatVentilatingState", 1);
-        observe(v, settings, COOL_RIGHT, "getSeatVentilatingState", 2);
+        Object seats=resolve.apply(VehicleCapabilities.SEATS);
+        if(seats!=null){
+            if(VehicleCapabilities.flag(context,"DRIVER_SEAT_HEATING")==1)
+                observe(v,seats,HEAT_LEFT,"getSeatHeatingState",1);
+            if(VehicleCapabilities.flag(context,"PASSENGER_SEAT_HEATING")==1)
+                observe(v,seats,HEAT_RIGHT,"getSeatHeatingState",2);
+            if(VehicleCapabilities.flag(context,"SEAT_VENTILATION")==1)
+                observe(v,seats,COOL_LEFT,"getSeatVentilatingState",1);
+            if(VehicleCapabilities.flag(context,"PASSENGER_SEAT_VENTILATION")==1)
+                observe(v,seats,COOL_RIGHT,"getSeatVentilatingState",2);
+        }
         Double low=number(ac,"getMinTemprature"), high=number(ac,"getMaxTemprature");
         if(low!=null && high!=null && low==Math.rint(low) && high==Math.rint(high)) {
             v.minTemp=low.intValue(); v.maxTemp=high.intValue();

@@ -44,6 +44,7 @@ final class AcProbe {
         String stage=code.name();
         text=code.label+" · "+text;
         status=text;
+        EngineeringDigest.record("A/C "+text);
         data.info("sondaAC."+stage,text);
         data.mark(at,"Sonda A/C · "+text);
     }

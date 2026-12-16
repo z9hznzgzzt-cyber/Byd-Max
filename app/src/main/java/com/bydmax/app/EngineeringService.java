@@ -56,6 +56,8 @@ public final class EngineeringService extends Service {
         worker.execute(()->{
             try{
                 data.journal=new EngineeringJournal(getFilesDir(),data.start);
+                data.info("VehicleCapabilities",VehicleCapabilities.detect(getApplicationContext(),
+                        new BydVehicleRepository(getApplicationContext())).snapshot());
                 collector.androidAudio(getApplicationContext());
                 collector.run();
             }catch(java.io.IOException | RuntimeException | LinkageError error){

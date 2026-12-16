@@ -42,9 +42,9 @@ final class ReleaseNotice {
         line(box,manual?"VERSÃO INSTALADA":updated>installed?"ATUALIZAÇÃO INSTALADA":"BYD MAX INSTALADO",14,p.accent,true);
         line(box,header(activity),23,p.text,true);
         line(box,"O que mudou",20,p.text,true);
-        line(box,"Climatização pode atuar no A/C real. Confira ligar, desligar, fluxo e desembaçadores. Em Engenharia, use Mais ▾ para comparar sinais.",16,p.text,false);
+        line(box,"Controles detecta os recursos do carro. Em Configurações, consulte permissões e brilho via ADB local.",16,p.text,false);
         line(box,"Com o carro estacionado",20,p.text,true);
-        line(box,"Compare as duas zonas com e sem SYNC, ventilação, direção, compressor e desembaçadores na central. Em Simular, o carro deve permanecer inalterado.",16,p.text,false);
+        line(box,"Carroceria exige P e 0 km/h. Os códigos ainda estão em teste. Confira cada efeito e exporte o ZIP com o resumo de Engenharia.",16,p.text,false);
         line(box,"Engenharia → Mais ▾ contém uma sonda opcional que pode alterar o A/C real em +1 °C. Com SYNC, as duas zonas podem mudar.",16,p.accent,true);
         line(box,"Reveja em Configurações › Sobre",14,p.muted,false);
         visible=new AlertDialog.Builder(activity).setView(scroll)

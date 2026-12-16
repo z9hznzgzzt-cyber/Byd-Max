@@ -12,6 +12,82 @@ import static com.bydmax.app.VehicleCapabilities.Operation.*;
 
 /** Adaptador DiLink. Uma assinatura conhecida não comprova o protocolo de escrita. */
 final class BydCommandPort implements VehicleCommandController.Port {
+    static final class BodyCommand {
+        final BydVehicleRepository repo;
+        final String label;
+        final Object target, reader;
+        final Method setter, getter;
+        final int area, min, max;
+        final java.util.Map<String,Integer> constants=new java.util.TreeMap<>();
+
+        BodyCommand(BydVehicleRepository repo,String label,Object target,String set,Object reader,
+                    String get,int area,int count,int min,int max) throws Exception {
+            this.repo=repo;
+            this.label=label;
+            this.target=target;
+            this.reader=reader;
+            this.area=area;
+            this.min=min;
+            this.max=max;
+            Class<?>[] types=new Class<?>[count];
+            Arrays.fill(types,int.class);
+            setter=target.getClass().getMethod(set,types);
+            getter=reader.getClass().getMethod(get,area==0?new Class<?>[0]:new Class<?>[]{int.class});
+            if(Modifier.isStatic(setter.getModifiers()) || Modifier.isStatic(getter.getModifiers()))
+                throw new Blocked("Método estático");
+            String token=set.substring(3).replaceAll("([a-z])([A-Z])","$1_$2").toUpperCase(java.util.Locale.ROOT);
+            for(java.lang.reflect.Field f:target.getClass().getFields()){
+                if(f.getType()==int.class && Modifier.isStatic(f.getModifiers()) &&
+                        Modifier.isFinal(f.getModifiers()) && f.getName().startsWith(token+"_")){
+                    int n=f.getInt(null);
+                    if(n>=min && n<=max)constants.put(f.getName(),n);
+                }
+            }
+        }
+
+        Number read(int zone) throws Exception {
+            return (Number)getter.invoke(reader,zone==0?new Object[0]:new Object[]{zone});
+        }
+
+        String state() throws Exception {
+            StringBuilder s=new StringBuilder();
+            for(int i=area;i<=(setter.getParameterCount()==4?4:area);i++){
+                Number n=read(i);
+                if(n==null || !Double.isFinite(n.doubleValue()) || VehicleCapabilities.absent(n.doubleValue()))
+                    throw new Blocked("Leitura inválida "+n);
+                if(i>area)s.append('/');
+                s.append(n);
+            }
+            return s.toString();
+        }
+
+        private Double scalar(String name,String get) throws Exception {
+            Object d=repo.device(name);
+            return ((Number)d.getClass().getMethod(get).invoke(d)).doubleValue();
+        }
+
+        String send(int value,java.util.function.BooleanSupplier active) throws Exception {
+            if(value<min || value>max || (!constants.isEmpty() && !constants.containsValue(value)))throw new Blocked("Fora da faixa");
+            String before=state();
+            Object[] args=new Object[setter.getParameterCount()];
+            Arrays.fill(args,value);
+            if(args.length==2)args[0]=area;
+            long start=SystemClock.elapsedRealtimeNanos();
+            Double gear=scalar("gearbox.BYDAutoGearboxDevice","getGearboxAutoModeType");
+            Double speed=scalar("speed.BYDAutoSpeedDevice","getCurrentSpeed");
+            SafetyGate.Decision gate=SafetyGate.bodywork(!active.getAsBoolean(),true,gear,speed,
+                    SystemClock.elapsedRealtimeNanos()-start);
+            if(gate!=SafetyGate.Decision.ALLOWED)return gate.message;
+            String result;
+            try { result=String.valueOf(setter.invoke(target,args)); }
+            catch(Exception e){result="erro "+e.getClass().getSimpleName();}
+            SystemClock.sleep(450);
+            String after;
+            try {after=state();} catch(Exception e){after="indisponível "+e.getMessage();}
+            return setter.getName()+Arrays.toString(args)+" bruto="+result+" · "+before+" → "+after;
+        }
+    }
+
     static final class Blocked extends Exception {
         Blocked(String reason) { super(reason); }
     }

@@ -31,6 +31,14 @@ final class VehicleCommandController {
     private Double speed;
     private long captured;
     volatile boolean demo;
+    private volatile long modeEpoch;
+    long epoch(){return modeEpoch;}
+
+    String bodywork(BydCommandPort.BodyCommand command,int value,boolean manual,long epoch,
+                    java.util.function.BooleanSupplier active) throws Exception {
+        if (demo || !manual || modeEpoch!=epoch || !active.getAsBoolean()) return "Bloqueado";
+        return command.send(value,()->!demo && modeEpoch==epoch && active.getAsBoolean());
+    }
     int min = 16, max = 30;
     private int measuredWind;
     int airflowLevel() {
@@ -57,6 +65,7 @@ final class VehicleCommandController {
             min=16; max=30;
             captured=0;
             message="";
+            modeEpoch++;
             demo=enabled;
             if (enabled) {
                 values.put(DRIVER,22); values.put(PASSENGER,22);
@@ -123,7 +132,7 @@ final class VehicleCommandController {
         return decision;
     }
     String badge() {
-        if (!demo) return "Climatização real · carroceria bloqueada";
+        if (!demo) return "Real · carroceria exige P + 0 km/h";
         return speed!=null && speed==0 ? "Simulação · Estacionado · P" : "Simulação · Carroceria bloqueada em movimento";
     }
 
@@ -149,6 +158,7 @@ final class VehicleCommandController {
         pending=true;
         long token=session;
         feed.climate(op,v,()->session==token && !demo,(status,detail)->{
+            EngineeringDigest.record("A/C "+op+" "+status+" "+detail);
             if(session!=token || demo)return;
             pending=false;
             result(op,status,detail);

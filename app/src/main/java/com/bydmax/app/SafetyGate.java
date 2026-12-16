@@ -55,6 +55,16 @@ final class SafetyGate {
         return v.controls.containsKey(op)?Decision.ALLOWED:Decision.UNSUPPORTED;
     }
 
+    static Decision bodywork(boolean demo,boolean manual,Double gear,Double speed,long ageNs) {
+        if (demo) return Decision.SIMULATION;
+        if (!manual) return Decision.DENIED;
+        if (ageNs<0 || ageNs>1_000_000_000L || gear(gear)==Gear.UNKNOWN ||
+                speed==null || !Double.isFinite(speed) || VehicleCapabilities.absent(speed))
+            return Decision.INVALID;
+        if (gear(gear)!=Gear.P) return Decision.PARK_REQUIRED;
+        return speed==0 ? Decision.ALLOWED : Decision.STOP_REQUIRED;
+    }
+
     static boolean acProbe(boolean demo,double gear,double speed,double power,double temp,long elapsedMs){
         return !demo && gear==1 && speed==0 && power==1 && temp>=17 && temp<=32
                 && temp==Math.rint(temp) && elapsedMs>=0 && elapsedMs<=1000;

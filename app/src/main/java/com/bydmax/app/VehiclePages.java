@@ -204,7 +204,9 @@ final class VehiclePages extends LinearLayout {
         TextView badge=label(body,"",14);
         badge.setTextColor(p.accent);
         bindings.add(()->badge.setText(c.badge()));
-        if(!c.demo) label(body,"Somente leitura · use Simular no Painel para testar os comandos.",14);
+        if(!c.demo) {
+            if(section==1)button(body,"Carroceria e energia · P + 0 km/h",()->BodyPanel.open(host,false));
+        }
         else if(section==1) {
             Button park=button(body,"Simular estacionamento em P",host::parkedDemo);
             bindings.add(()->park.setVisibility(c.check(LOCK,0)==SafetyGate.Decision.PARK_REQUIRED?VISIBLE:GONE));
@@ -214,9 +216,12 @@ final class VehiclePages extends LinearLayout {
                 if(!c.demo){
                     label(body,"Portas",18);
                     readings(body,VehicleSignalCatalog.DOOR1,VehicleSignalCatalog.DOOR2,VehicleSignalCatalog.DOOR3,VehicleSignalCatalog.DOOR4);
+                    if(VehicleCapabilities.flag(host,"CAR_WINDOW")==1){
                     label(body,"Abertura dos vidros",18);
                     readings(body,VehicleSignalCatalog.WINDOW1,VehicleSignalCatalog.WINDOW2,VehicleSignalCatalog.WINDOW3,
-                            VehicleSignalCatalog.WINDOW4,VehicleSignalCatalog.BOOT);
+                            VehicleSignalCatalog.WINDOW4);
+                    }
+                    readings(body,VehicleSignalCatalog.BOOT);
                     label(body,"Conforto",18);
                     readings(body,VehicleSignalCatalog.AUTO_LOCK,VehicleSignalCatalog.RISE,VehicleSignalCatalog.KEY_UP,
                             VehicleSignalCatalog.KEY_DOWN,VehicleSignalCatalog.HANDLE_UP,VehicleSignalCatalog.HANDLE_DOWN,

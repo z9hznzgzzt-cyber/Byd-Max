@@ -39,7 +39,27 @@ final class LocalAdbClient implements AutoCloseable {
         timed(() -> device.supportsFeature("shell_v2"));
     }
 
+    static boolean approved(String command) {
+        String pkg="com.bydmax.app";
+        if(command.equals("cmd notification allow_listener "+pkg+"/"+pkg+".MediaAccess") ||
+                command.equals("settings put secure accessibility_enabled 1") ||
+                command.equals("appops set "+pkg+" SYSTEM_ALERT_WINDOW allow") ||
+                command.equals("pm grant "+pkg+" android.permission.WRITE_SECURE_SETTINGS") ||
+                command.equals("settings get system screen_brightness"))return true;
+        for(String key:new String[]{"enabled_notification_listeners","enabled_accessibility_services"}){
+            if(command.equals("settings get secure "+key))return true;
+            String prefix="settings put secure "+key+" ";
+            if(command.startsWith(prefix) && command.substring(prefix.length()).matches("'[a-zA-Z0-9_.$/:]+'"))
+                return true;
+        }
+        String prefix="settings put system screen_brightness ";
+        if(!command.startsWith(prefix))return false;
+        String number=command.substring(prefix.length());
+        return number.matches("[1-9][0-9]{0,2}") && Integer.parseInt(number)<=255;
+    }
+
     String run(String command) throws Exception {
+        if(!approved(command))throw new IOException("Operação ADB recusada");
         if(VehicleCommandController.shared.demo)throw new IOException("Simular");
         return checked(timed(() -> device.shell(command)));
     }
