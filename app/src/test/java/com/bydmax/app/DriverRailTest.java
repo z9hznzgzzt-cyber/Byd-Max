@@ -118,4 +118,25 @@ public class DriverRailTest {
         fix.setLatitude(Double.NaN);
         assertFalse(Weather.valid(fix,11));
     }
+
+    @Test public void driverRailDisablesStateSaveAcrossOrientations() {
+        android.content.res.Configuration portraitCfg = new android.content.res.Configuration(app.getResources().getConfiguration());
+        portraitCfg.orientation = android.content.res.Configuration.ORIENTATION_PORTRAIT;
+        android.content.res.Configuration landCfg = new android.content.res.Configuration(app.getResources().getConfiguration());
+        landCfg.orientation = android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        android.view.View portrait = android.view.LayoutInflater.from(app.createConfigurationContext(portraitCfg))
+                .inflate(R.layout.driver_rail, null);
+        android.view.View landscape = android.view.LayoutInflater.from(app.createConfigurationContext(landCfg))
+                .inflate(R.layout.driver_rail, null);
+        assertFalse(portrait.isSaveEnabled());
+        assertFalse(landscape.isSaveEnabled());
+        android.util.SparseArray<android.os.Parcelable> state = new android.util.SparseArray<>();
+        portrait.saveHierarchyState(state);
+        assertNull(state.get(R.id.driver_rail));
+        landscape.restoreHierarchyState(state);
+        state.clear();
+        landscape.saveHierarchyState(state);
+        assertNull(state.get(R.id.driver_rail));
+        portrait.restoreHierarchyState(state);
+    }
 }

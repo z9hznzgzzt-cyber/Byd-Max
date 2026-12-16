@@ -165,7 +165,7 @@ public class SongProTest {
         assertEquals("0% Fechado",caps.commands.get(0).state());
         assertEquals("45% Aberto",caps.commands.get(1).state());
         String[] names={"Abrir","Meio","Fechar","Parar"};
-        int[] values={1,4,2,0};
+        int[] values={1,4,2,3};
         assertEquals(names.length,BodyPanel.WindowAction.values().length);
         for(BodyPanel.WindowAction action:BodyPanel.WindowAction.values()){
             int expected=values[action.ordinal()];

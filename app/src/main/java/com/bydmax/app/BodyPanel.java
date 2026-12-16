@@ -44,7 +44,7 @@ final class BodyPanel {
     }
 
     enum WindowAction {
-        OPEN("Abrir",1), HALF("Meio",4), CLOSE("Fechar",2), STOP("Parar",0);
+        OPEN("Abrir",1), HALF("Meio",4), CLOSE("Fechar",2), STOP("Parar",3);
         final String label;
         final int value;
         WindowAction(String label,int value){this.label=label;this.value=value;}
