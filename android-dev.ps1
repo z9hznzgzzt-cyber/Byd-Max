@@ -53,7 +53,7 @@ try {
             $config=Get-Content app/build.gradle -Raw
             $version=[regex]::Match($config,'(?m)^\s*versionName\s*=?\s*["'']([^"'']+)').Groups[1].Value
             $code=[regex]::Match($config,'(?m)^\s*versionCode\s*=?\s*(\d+)').Groups[1].Value
-            if (!$code -or $version -notmatch '^(\d+\.\d+\.\d+)(-fix-\d+)?$') { throw 'Versao invalida.' }
+            if (!$code -or $version -notmatch '^(\d+\.\d+\.\d+)(-fix[.-]\d+)?$') { throw 'Versao invalida.' }
             if ($branch -notin "feature/$($Matches[1])","car/$($Matches[1])") { throw "Confira $branch e $version" }
             Write-Output "$branch | $version ($code)"
             git diff --check

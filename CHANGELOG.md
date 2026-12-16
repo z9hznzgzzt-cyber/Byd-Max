@@ -1,5 +1,10 @@
 # Histórico do BYD Max
 
+## 0.6.4-fix.1 · código 33
+
+- Vidros individuais e em conjunto com Abrir (1), Fechar (4) e Parar (0). Percentual e estado binário. Rotação sem getter HAL e ocultação de travas incompatíveis.
+- Rótulos neutros da voz, colisão 1267728400 documentada, atalhos Android secundários e coleta de logs tolerante a CR no Windows.
+
 ## 0.6.4 · código 32
 
 - Controles adaptativos, SafetyGate.bodywork e sonda parametrizada. Mapeamentos físicos pendentes. Bancos e iluminação em leitura.

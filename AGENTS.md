@@ -1,9 +1,10 @@
-# BYD Max · contrato 0.6.4 (32)
+# BYD Max · contrato 0.6.4-fix.1 (33)
 
-Base feature/0.6.3 em 5039a7b. Song Pro DM-i 2025, DiLink 3.0+, Android 10 API 29 ARM64, tela rotativa. SQLite v3 sem migração. Preservar checkouts, arquivos locais e car/*. Nunca incluir BydPermissionContext em feature/*.
+Base feature/0.6.4 em 005d472. Song Pro DM-i 2025, DiLink 3.0+, Android 10 API 29 ARM64, tela rotativa. SQLite v3 sem migração. Preservar checkouts, arquivos locais e car/*. Nunca incluir BydPermissionContext em feature/*.
 
 - A/C validado na 0.6.3. SafetyGate.climate exige gesto, modo Real, HAL da mesma geração com até 1 s e limites do firmware. Preservar restrições adicionais da AcProbe.
-- VehicleCapabilities cruza EXIST_* com instância, métodos e leitura HAL. Chave desconhecida, zero e sentinelas 65535, -10011 e -10013 bloqueiam a oferta. Bancos e iluminação ambiente ficam em leitura.
+- VehicleCapabilities cruza EXIST_* com instância, métodos e leitura HAL. Chave desconhecida, zero e sentinelas 65535, -10011 e -10013 bloqueiam a oferta. Rotação exige EXIST_ROTATION=1 e setPadRotation(int), com orientação Android. Travas ficam ocultas com leitura negativa ou NOT_SUPPORT (-2147482648). Bancos e iluminação ambiente ficam em leitura.
+- Vidros em Controles usam Abrir 1, Fechar 4 e Parar 0. Inteiros 0–4 só na Sonda. Manter 1267728400 fora da tradução automática por colisão entre BODYWORK_WINDOW_RIGHT_FRONT_PERCENT e SET_CAR_R_VIEW.
 - SafetyGate.bodywork exige Real, gesto explícito, P e velocidade HAL exatamente zero em até 1 s. Uma chamada, retorno bruto e releitura. Sonda com a mesma lista. Sem GPS substituto.
 - INTERNET autorizada para ADB local 127.0.0.1:5555 via dadb. Sem tráfego externo, cleartext desativado. Permissões e brilho só sob solicitação. Preservar listeners e serviços. car-deploy.ps1 usa ADB externo no PC.
 - Engenharia mantém oito entradas do ZIP e resumo-ia.txt separado. Preservar callbacks brutos, geração, validade e ordem dos sinais. Descartar resultados antigos.

@@ -1,4 +1,4 @@
-# BYD Max · 0.6.4 (32)
+# BYD Max · 0.6.4-fix.1 (33)
 
 Aplicativo independente para BYD com DiLink 3.0+. Referência Song Pro DM-i 2025, Android 10 ARM64. A/C integralmente validado no veículo na 0.6.3. Dados locais em SQLite v3.
 
@@ -6,11 +6,13 @@ Aplicativo independente para BYD com DiLink 3.0+. Referência Song Pro DM-i 2025
 
 Em modo Real, entre em Controles e abra Carroceria e energia em **Carroceria e acesso**. A lista depende das flags EXIST_*, da API disponível e de leitura válida. Uma chave desconhecida pode ocultar equipamento presente. Travas, vidros individuais ou em conjunto, teto, persiana, rotação, regeneração, meta de SOC e e-Pedal dependem da central. Bancos e iluminação ambiente têm apenas detecção e leitura quando disponíveis.
 
-Quando houver constantes reconhecidas, selecione uma na lista. Sem constantes, a interface pede um inteiro. As faixas numéricas são limites experimentais e não confirmam o significado de cada código. Os códigos de carroceria e configuração ainda exigem validação física. Use somente parâmetros conhecidos do firmware. Mantenha o veículo em P, parado e com os vãos livres. Cada confirmação solicita uma única chamada com marcha e velocidade da HAL de até 1 s. Compare o valor anterior, o retorno bruto e a releitura com o efeito observado. Todos os vidros recebem o mesmo parâmetro. Simular bloqueia a escrita.
+Escolha um vidro ou todos e toque em **Abrir**, **Fechar** ou **Parar**. Confira percentual e estado (0 fechado, 1 aberto), quando disponíveis. O envio bruto 0–4 dos vidros fica só na Sonda. Mantenha os vãos livres. Cada gesto exige P, 0 km/h e leituras HAL de até 1 s. Simular bloqueia a escrita. Compare retorno e releitura com o efeito físico.
+
+Rotação usa a orientação do Android, mesmo sem getPadRotation(). Travas ficam ocultas com leitura negativa ou sentinela e, após NOT_SUPPORT, até o processo reiniciar. No Song Pro 2025, 1267728400 colide entre BODYWORK_WINDOW_RIGHT_FRONT_PERCENT e SET_CAR_R_VIEW. A leitura setting.getRightViewMirrorFlipAngle() reflete o percentual do vidro dianteiro direito, sem indicar o ângulo do retrovisor.
 
 ## Configurações e ADB local
 
-Na página da Barra de Tarefas, confira o estado antes de tocar em **Permissões automáticas (ADB local)**. O botão solicita acesso às notificações de mídia, acessibilidade, sobreposição e escrita de configurações seguras. Acessibilidade e notificações dão acesso a dados de outros apps. Autorize a chave somente em central própria e confiável. Confira os quatro indicadores após a tentativa. A central precisa oferecer ADB local e pode negar permissões. **Brilho da tela** consulta o valor e permite aplicar de 1 a 255.
+Os atalhos Android ficam como alternativa e somem quando o respectivo acesso está ativo. Na página da Barra de Tarefas, prefira **Permissões automáticas (ADB local)**. O botão solicita acesso às notificações de mídia, acessibilidade, sobreposição e escrita de configurações seguras. Acessibilidade e notificações dão acesso a dados de outros apps. Autorize a chave somente em central própria e confiável. Confira os quatro indicadores após a tentativa. A central precisa oferecer ADB local e pode negar permissões. **Brilho da tela** consulta o valor e permite aplicar de 1 a 255.
 
 O cliente usa INTERNET para 127.0.0.1:5555. O funcionamento básico continua offline. A conexão do PC abaixo é independente.
 
