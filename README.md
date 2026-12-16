@@ -1,81 +1,49 @@
-# BYD Max
+# BYD Max · 0.6.4 (32)
 
-Aplicativo independente para o BYD Song Pro 2025 com DiLink 3.0 e Android 10. **0.6.3 · Climatização e Engenharia**, código 31. Em Controles, farol baixo e lanterna mostram os sinais recebidos durante a conexão. Eles podem variar juntos.
+Aplicativo independente para BYD com DiLink 3.0+. Referência Song Pro DM-i 2025, Android 10 ARM64. A/C integralmente validado no veículo na 0.6.3. Dados locais em SQLite v3.
 
-## Primeira abertura e teste no DiLink
+## Controles adaptativos
 
-Confira versão, código e data de instalação no aviso. Toque em **Entendi** para dispensar até a próxima instalação. Para rever, abra **Configurações → Sobre → Novidades e o que testar**. A instalação preserva o SQLite v3 e as preferências. A versão funciona offline e permite atuação física apenas no A/C pela tela de Climatização ou pela sonda manual de Engenharia. Simular usa dados separados.
+Em modo Real, entre em Controles e abra Carroceria e energia em **Carroceria e acesso**. A lista depende das flags EXIST_*, da API disponível e de leitura válida. Uma chave desconhecida pode ocultar equipamento presente. Travas, vidros individuais ou em conjunto, teto, persiana, rotação, regeneração, meta de SOC e e-Pedal dependem da central. Bancos e iluminação ambiente têm apenas detecção e leitura quando disponíveis.
 
-Com o veículo estacionado, compare o painel original com os valores do app. Confira a origem BYD · HAL ou GPS, marcha, EPB, SOC inteiro e autonomia sem desconto adicional pelo ar. Ajuste o A/C no sistema nativo e observe Clima e Barra de Tarefas. Compare SYNC (0 sincronizado, 1 separado), os dois lados, ventilação e desembaçadores. Gire a tela e retorne após a suspensão da central.
+Quando houver constantes reconhecidas, selecione uma na lista. Sem constantes, a interface pede um inteiro. As faixas numéricas são limites experimentais e não confirmam o significado de cada código. Os códigos de carroceria e configuração ainda exigem validação física. Use somente parâmetros conhecidos do firmware. Mantenha o veículo em P, parado e com os vãos livres. Cada confirmação solicita uma única chamada com marcha e velocidade da HAL de até 1 s. Compare o valor anterior, o retorno bruto e a releitura com o efeito observado. Todos os vidros recebem o mesmo parâmetro. Simular bloqueia a escrita.
 
-Em Controles confira abertura dos quatro vidros em percentual bruto, intensidade informada dos DRLs e equalizador. O seletor é lido separadamente das luzes efetivas. As mudanças conjuntas dos sinais de lanterna e farol baixo não identificam três posições distintas. Sem leitura válida, o app mostra um traço ou oculta o recurso. A integração física ainda precisa ser verificada na central.
+## Configurações e ADB local
 
-No resumo, abra **Mais ▾ → Filtros** e escolha **Domínio** ou digite @ac, @light ou @gearbox. A prévia resume oscilações de ângulo e corrente. Marque mais de 32 eventos e verifique duas exportações sucessivas com sessões diferentes. Não digite informações pessoais nos marcadores.
+Na página da Barra de Tarefas, confira o estado antes de tocar em **Permissões automáticas (ADB local)**. O botão solicita acesso às notificações de mídia, acessibilidade, sobreposição e escrita de configurações seguras. Acessibilidade e notificações dão acesso a dados de outros apps. Autorize a chave somente em central própria e confiável. Confira os quatro indicadores após a tentativa. A central precisa oferecer ADB local e pode negar permissões. **Brilho da tela** consulta o valor e permite aplicar de 1 a 255.
 
-## Climatização e Engenharia
+O cliente usa INTERNET para 127.0.0.1:5555. O funcionamento básico continua offline. A conexão do PC abaixo é independente.
 
-A 0.6.3 corrige a escrita do A/C, simplifica Engenharia e sincroniza e verifica o ZIP no destino. O app permanece offline com SQLite v3. Pesquisa ADB exclusivamente em `lab/0.6.3-adb`.
+## Teste e coleta
 
-### Evidências da 0.6.2 · Song Pro 2025
+1. Confira o A/C e a ausência de escrita em Simular. No Song Pro, confira que persiana, aquecimento, ventilação dos bancos e luz ambiente não aparecem em Real.
+2. Em Engenharia, inicie a sessão, toque em **Sonda**, escolha a operação, digite o parâmetro e confirme. Verifique os bloqueios sem marcha válida, fora de P e com telemetria vencida. Registre o efeito na central.
+3. Encerre e use **Exportar ZIP**. Os oito arquivos permanecem dentro do ZIP. resumo-ia.txt ao lado dele resume a última exportação, hardware, comandos recentes do processo, comparações e falhas. A cópia seguinte substitui o resumo. Prefira adb pull. Ejete o USB com segurança para evitar arquivos de zero bytes.
 
-Segundo o relato de campo recebido para a 0.6.3, a confirmação de uma assinatura indica disponibilidade da API. O efeito físico exige teste por operação.
+### No PC
 
-- **CONFIRMADO** em `BYDAutoAcDevice` — temperaturas por zona e MAX validados no relato. Ventilador, direção, compressor, ciclo, SYNC e desembaçadores recebem `source` primeiro (UI = 0). Alimentação por `start(int)` e `stop(int)`. A API expõe `setAcControlMode(int, int)` (0 AUTO, 1 Manual).
-- **CONFIRMADO** nos eventos de A/C — `1077936164` AC_TEMPCTRL_SEPARATE_STATE (0 SYNC, 1 independente), `1314914314` AC_VENTILATION_STATE (1 ventilação, 0 desligado) e `1127219248` AC_FRONT_AC_CONFIG_FLAG (configuração frontal).
-- **INDISPONÍVEL** nesta central — `setAcStartState` ausente e `BYDAutoSeatDevice` com `ClassNotFoundException`.
-- **CONFIRMADO** no inventário — `BYDAutoDoorLockDevice` oferece somente leitura por `getDoorLockStatus(int)`. A escrita fica em `BYDAutoSettingDevice.setDoorLock(int)`, junto de `setPadRotation`, `setSOCTarget`, `setEPedalMode` e `setEnergyFeedback`.
-- **CONFIRMADO** em `BYDAutoBodyworkDevice` — assinaturas expostas de `setBodyWindowCtrlState(int, int)`, `setAllWindowState(int, int, int, int)`, `setMoonRoofState(int)`, `setSunshadeState(int)` e `setMoonRoofAndSunshadeStop()`. A versão mantém carroceria somente em leitura.
-- **CONFIRMADO** em telemetria — `statistic.getElecDrivingRangeValue()` variou com o compressor. **PROVÁVEL** que `statistic.getRemainingBatteryPower()` expresse SOC em décimos de % (953 com 95% no painel). Preservar o bruto e separar de `charging.push.1105199115`.
+Use uma rede de confiança e substitua o endereço de exemplo pelo IPv4 do veículo. Desative ADB remoto após a coleta.
 
-### Roteiro no carro
+    .\car-deploy.ps1 -CarIp 192.0.2.1 -Build
+    .\car-deploy.ps1 -CarIp 192.0.2.1 -PullLogs
 
-Com o carro estacionado, teste ligar e desligar, compressor, temperaturas com SYNC ligado e desligado, ventilação 1–7, sete combinações de fluxo, recirculação, MAX e ambos os desembaçadores. Confira o efeito na central. Retorno 0 indica envio. A confirmação exige observar o alvo após a chamada. Acesso restrito, assinatura ausente ou telemetria vencida impedem a confirmação. Revalide as chamadas corrigidas na 0.6.3. Repita em Simular e confira que o carro não muda.
-
-Em Engenharia, inicie a sessão, toque em **Mais ▾ → Comparar A/B → Ao vivo**, faça uma ação física e observe as diferenças, inclusive sinais desconhecidos. Toque novamente para redefinir a referência ou em **Limpar** para sair. Use **Mais ▾ → Catálogo de sinais** para filtrar mudanças, desconhecidos disponíveis ou indisponíveis/restritos. Capturar A e Capturar B continuam disponíveis para o ZIP. Confira os oito arquivos, os eventos e os totais brutos no resumo.
+Sem opções, instala o APK debug existente e abre o app. -Build compila antes. -PullLogs sozinho apenas coleta em logs/. -DryRun mostra os comandos.
 
 ## Sonda opcional de A/C
 
-**Esta ação pode alterar a temperatura real.** Pedro confirmou a alteração de temperatura pela sonda na 0.6.1-fix-1 (29). Na tela de Engenharia, com uma sessão ativa, **Mais ▾ → A/C +1 °C** pede confirmação. O app exige leitura direta e recente de P, velocidade zero, A/C ligado e ajuste inteiro entre 17 e 32 °C. O modo Simulação bloqueia o teste. A fila admite até 5 segundos. As leituras continuam limitadas a 1 segundo. Antes do envio, uma falha permite nova confirmação manual. Após a chamada, inclusive em caso de recusa, a sessão não permite nova tentativa.
+**Esta ação pode alterar a temperatura real.** Pedro confirmou a alteração de temperatura pela sonda na 0.6.1-fix-1 (29). Na tela de Engenharia, com uma sessão ativa, **Mais ▾ → Sonda A/C** pede confirmação. O app exige leitura direta e recente de P, velocidade zero, A/C ligado e ajuste inteiro entre 17 e 32 °C. O modo Simulação bloqueia o teste. A fila admite até 5 segundos. As leituras continuam limitadas a 1 segundo. Antes do envio, uma falha permite nova confirmação manual. Após a chamada, inclusive em caso de recusa, a sessão não permite nova tentativa.
 
 O ajuste é direcionado ao motorista. Com SYNC, o passageiro também pode mudar. Não há reversão automática. Aguarde a releitura de ambas as zonas antes de encerrar. Confira os campos sondaAC em capacidades.json e os marcadores no ZIP. Retorno bruto e mudança observada são evidências distintas. Uma exceção de permissão isolada não identifica necessariamente onde a chamada foi bloqueada.
 
-## Leituras da 0.6.1
-
-Em Controles, compare as portas, os vidros, o porta-malas e os três estados do limpador com a central. A página de carga mostra o estado AC e a indução separadamente. A potência estimada é V × A / 1000 com sinal negativo durante carga e exige amostras próximas. O tempo [255,255] fica indisponível. A temperatura, a qualidade do ar interno/externo e as configurações do A/C dependem das APIs disponíveis. O volume exibido é o da mídia Android.
-
 ## Engenharia · diagnóstico de garagem
 
-Com o carro estacionado, entre em **Configurações → Diagnóstico → Engenharia → Iniciar**. A barra fixa reúne Voltar, Iniciar/Encerrar, Marcar, Exportar ZIP e Mais ▾. O resumo mostra as mudanças ao vivo. Mais ▾ reúne pausa, janela flutuante, congelamento, comparação e visões. A coleta é manual e local. Apenas a confirmação da sonda de A/C pode alterar o carro. Não há seletor de perfil. A busca filtra apenas a exibição.
+Com o carro estacionado, entre em **Configurações → Diagnóstico → Engenharia → Iniciar**. A barra reúne Voltar, Iniciar/Encerrar, Marcar, Exportar ZIP, Sonda e Mais ▾. O resumo mostra as mudanças ao vivo. Mais ▾ reúne pausa, janela flutuante, comparação A/B e a sonda de A/C. A coleta é manual e local. As duas sondas podem alterar o veículo após confirmação.
 
 1. Aguarde a captura inicial. Abra **Mais ▾ → Flutuante**, use as funções originais e observe as mudanças. O título permite mover a janela. A identificação de telas prioritárias depende da Acessibilidade.
 2. Use **Marcar** para registrar o que fez. Se algo não apareceu, use **Não detectou** e acrescente uma observação sem dados pessoais. O histórico associa mudanças até 15 s antes e 10 s depois, conforme disponíveis.
 3. Para investigar uma ação isolada, capture A, aguarde a confirmação, altere uma função original e capture B. O comparador manual é separado da comparação automática inicial e final. As leituras são sequenciais.
 4. Aguarde 10 segundos após o último marcador, encerre e aguarde o fim da coleta. **Exportar ZIP** usa a mesma pasta do TXT em Android/data/com.bydmax.app/files/Documents. Após interrupção do processo use **Exportar ZIP** antes de iniciar outra sessão para recuperar a última gravação em disco. O trecho mais recente ainda em buffer pode se perder.
 5. Compare o tamanho em KB exibido após salvar com a cópia transferida. O ZIP contém resumo, sinais, eventos, comparações, capacidades, observações, falhas e desempenho. A sequência de sinais inclui o primeiro valor, mudanças e amostras periódicas em torno de 30 s. Os tempos são relativos ao início. O arquivo de eventos registra a primeira leitura nativa legível e mudanças. Repetições são contadas por sinal em desempenho.json. O SHA-256 identifica o APK exportador.
-
-### Conferir a qualidade da coleta
-
-No ZIP, abra `resumo.txt` e confira `callbacks` e `qualidade` em `capacidades.json`. Fila cheia, ausência de identificação, erro do SDK e exceção têm contadores separados. O pico indica a ocupação observada da fila de 4.096 posições. Eventos publicados incluem sequência, tempos monotônicos relativos em nanossegundos e latência até o processamento.
-
-O aplicativo compara os dois callbacks antes do filtro. Um par provável exige mesmo grupo, valor compatível, diferença de até 20 ms e correspondência única nos dois sentidos. A análise mantém até 512 ocorrências recentes. Ambiguidades e amostras tardias são contabilizadas à parte. Os exclusivos são candidatos para revisão. Um evento identificado por dispositivo e tipo mantém a chave `legacy`, sem equiparar o tipo ao ID de funcionalidade. Cada chave legacy tem limite de oito mudanças por segundo. Buffers binários fornecem somente tamanho.
-
-Para testar botões, mantenha uma tela do BYD Max em foco, fora de campos de texto. A janela flutuante não captura teclas de outros aplicativos. A coleta observa somente teclas de mídia, voz, telefone e navegação entregues pelo Android, sem consumi-las. Compare os horários com o histórico de foco do relatório.
-
-A confiança descreve a interpretação do sinal. A disponibilidade considera a última leitura, com referência de 30 segundos. Um sinal sem atualização recente pode apenas ter permanecido estável. A corrente, os canais de PM2.5, o estado do veículo e a autonomia experimental exigem confirmação. Normal e ECO compartilham um código observado. A posição física da tampa não é inferida pela altura configurada.
-
-### Testar uma ação
-
-Em **Flutuante**, escolha a ação com ‹ e ›, toque em **Iniciar teste**, faça uma alteração na interface original e aguarde a leitura antes de **Finalizar**. Confira **Testes** ou o início de `observacoes.txt` no ZIP. O relatório agrupa os registros pelo intervalo de coleta, sem atribuir causa. Pausar interrompe o teste. **Congelar** mantém a tela estável sem pausar a coleta. Há até 100 testes por sessão, com resumo limitado a 48 mil caracteres por teste e linha do tempo separada.
-
-Toque em uma linha do monitor para conferir o método, a origem e os valores brutos. O monitor traduz sinais conhecidos. **[NOVO]** indica constante pública com nome oficial e interpretação pendente. **[DESCONHECIDO]** identifica sinais sem mapeamento. O sufixo @ separa áreas. Campos numéricos ambíguos aparecem juntos, sem adivinhar a unidade. Eventos ilegíveis ficam nos contadores e no inventário de classes em `capacidades.json`. Confira IDs, métodos e valores brutos em `eventos.json` e `sinais.csv`. As traduções de marcha, SYNC e iluminação são para diagnóstico e exigem confirmação no firmware.
-
-**Todos / Só novos** filtra a lista do monitor. Só novos inclui sinais sem tradução, com ou sem nome oficial. O relógio interno da central conta apenas em desempenho.json. Variações abaixo de 1° no volante, 10 unidades na velocidade do volante e 0,5 unidade bruta na corrente de recarga ficam nas estatísticas, comparadas ao último valor publicado. Campos numéricos nativos são apresentados com até duas casas decimais.
-
-Aguarde a confirmação do ZIP antes de iniciar outra sessão. A exportação confere se sinais.csv contém leituras. Se não houve mudanças, eventos.json pode ser uma lista vazia. A recuperação usa a sessão mais recente com leituras.
-
-O monitor mede intervalos e latência por sinal. O agendamento usa prazos de 250 ms a 15 s conforme o sinal, reduz a frequência com latência e suspende chamadas restritas ou repetidamente lentas. As metas dependem do firmware. O limite de segurança da sessão é de aproximadamente 128 MiB, com reserva de espaço. Dados internos são privados do aplicativo. Exclua cópias externas quando terminar a análise.
-
-No Song Pro testado, os quatro vidros chegaram a 98%. A direção 6 corresponde às três saídas e 7 a rosto e para-brisa. As hipóteses de marcha, energia e unidade de pressão permanecem provisórias. A assinatura de um método não comprova seu suporte no veículo. O relatório de capacidades indica quais listeners realmente abriram. Eventos sem representação numérica segura são sinalizados.
 
 ## Controles e Climatização
 
@@ -86,12 +54,6 @@ O ventilador da Barra de Tarefas abre Climatização. Também é possível entra
 - Arraste nas escalas de temperatura e nas sete barras do ventilador. SYNC vincula as duas zonas. AUTO regula a ventilação simulada. Rosto, pés e para-brisa são combináveis.
 - Na cápsula de cada banco, toque acima para aquecer, abaixo para ventilar ou no centro para desligar. O modo real depende da detecção individual de cada função.
 - As leituras reais são experimentais. Ausência de leitura, permissão negada ou operação sem validação impedem atuação. A sonda manual de Engenharia também exige confirmação. A agenda e os perfis da simulação não são enviados ao veículo. O diagnóstico registra resultados locais sem parâmetros pessoais.
-
-### Diagnóstico do Song Pro
-
-Em **Teste DiLink**, a sondagem lista assinaturas sem executar setters, testa getters públicos e consulta áreas específicas de pneus, vidros, portas e climatização. O limite é de 12 segundos e 192 getters sem parâmetros por dispositivo. Uma chamada bloqueada pode deixar o relatório parcial. O app omite texto livre, VIN, MAC e códigos de ausência.
-
-O diagnóstico de 14/12/2026 confirmou temperatura externa de 35 °C na área 4, fluxo 1 e efeito de áudio 11. O recuo do banco, o rebatimento e o modo elétrico do porta-malas são configurações. A posição física não pode ser deduzida delas. O horário só é interpretado com dois números compatíveis com hora e minuto. A unidade de tensão e a estrutura do horário ainda precisam de conferência na central.
 
 ## Tela inicial e abertura
 
@@ -170,7 +132,7 @@ A detecção de câmera e AVM é experimental. Usa somente pacote e classe dos e
 
 - Use Simular para testar a interface sem atuar no veículo. O histórico local usa SQLite com recuperação de viagens interrompidas.
 - Leituras de velocidade, energia, carga, marcha e climatização dependem do firmware e das permissões. A sondagem de pneus, motor, áudio e luzes identifica interfaces disponíveis. A consulta de metadados das câmeras não captura imagens.
-- A versão 0.5.9 não habilita novos comandos físicos. Os campos adicionais de viagens ficam vazios até haver coleta confiável. A migração é para frente. Não reinstale uma versão antiga sobre o banco v3 sem um plano de restauração.
+- Os campos adicionais de viagens ficam vazios até haver coleta confiável. A migração é para frente. Não reinstale uma versão antiga sobre o banco v3 sem um plano de restauração.
 
 ## Desenvolvimento no Windows
 
@@ -200,19 +162,3 @@ No Android Studio, abra **app → res → layout → activity_dashboard.xml** e 
 ## Diagnóstico de leitura
 
 Com o carro estacionado, desative Simular e abra Configurações → Diagnóstico / Teste DiLink → Teste DiLink. A solicitação pelo aplicativo só se aplica a permissões de execução. Se recusar, o diagnóstico prossegue com o acesso existente. Confira SPEED e STATISTIC no relatório e os resultados dos métodos de leitura. A indicação GPS identifica a fonte alternativa de velocidade.
-
-### Resultado da R3 no Song Pro 2025 • 11/12/2026
-
-O relatório de 7.535 bytes chegou legível. A causa do arquivo anterior vazio continua indeterminada. No DiLink 3.0 com Android 10 testado, o GPS estava disponível e a sobreposição autorizada. A acessibilidade estava desativada e a bateria com restrições. Essas condições são independentes das recusas de leitura.
-
-| Consulta | Resultado observado |
-|---|---|
-| SPEED_GET | A central negou a inicialização do dispositivo. O painel usou GPS. |
-| STATISTIC_GET | A inicialização funcionou. As cinco leituras de bateria, combustível, autonomias e odômetro retornaram SecurityException. |
-| CHARGING, GEARBOX, BODYWORK, AC e INSTRUMENT | A central negou acesso a recarga, marcha, carroceria, climatização e brilho. |
-| Energia, motor, pneus, luzes, áudio, portas, configurações e panorama | Inicialização confirmada. O relatório não comprova leituras válidas nem controle. |
-| android.hardware.BmmCameraInfo | ClassNotFoundException nesta instalação. |
-
-As permissões GET listadas na seção de proteção eram do tipo signature e não foram concedidas. O diálogo comum de permissões não libera esse acesso. As permissões SET listadas também estavam negadas, exceto GEARBOX_SET, que apareceu como não definida. Nenhuma escrita foi testada.
-
-Na revisão R3, aguarde o aviso **Arquivo verificado na central** depois de tocar em **Salvar .txt**. Compare o total de bytes informado com o campo **Tamanho** nas propriedades da cópia no computador. A conferência do aplicativo vale apenas para o arquivo local. Se falhar, use **Copiar relatório** antes de fechar a tela.

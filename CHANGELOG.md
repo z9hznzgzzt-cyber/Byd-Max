@@ -1,11 +1,24 @@
 # Histórico do BYD Max
 
+## 0.6.4 · código 32
+
+- Controles adaptativos, SafetyGate.bodywork e sonda parametrizada. Mapeamentos físicos pendentes. Bancos e iluminação em leitura.
+- ADB local para permissões e brilho. Engenharia simplificada, resumo-ia.txt externo ao ZIP e car-deploy.ps1. SQLite v3 preservado.
+
 ## 0.6.3 · código 31
+
+Pedro confirmou 100% dos controles reais de A/C no Song Pro DM-i 2025. As sondas de carroceria foram adiadas.
+
+Laboratório lab/0.6.3-adb concluído (024b7cd..0e8ba21). dadb 1.2.10 conectou em 127.0.0.1:5555 com uid=2000(shell), u:r:shell:s0. Brilho reversível 255 → 245 → 255. Display Android único 0, 1920×1080 a 60 Hz, app 1920×990 e recorte superior 80 px. Cluster separado. volume_voice_speaker=30 explica o salto de 9 para 30.
+
+- EXIST_* = 1 para AC, AC_DEFROST, CAR_SETTINGS, CAR_WINDOW, FAN, LOOP, RAPID_PURIFICATION, READING_LIGHT, ROTATION e SPEED_LEVEL.
+- EXIST_* = 0 para SUNSHADE, CAR_DORMANT_WINDOW, DRIVER_SEAT_HEATING, SEAT_VENTILATION, PASSENGER_SEAT_VENTILATION, ATMOSPHERE_LIGHT e MULTICOLOR_LIGHT.
+- Serviços ativos IBYDAutoPanoService, bydcameramanager, bmmcameraserver, IBYDCDRService sem saída de dumpsys e byd_car_service. Para builds paralelas no AGP 9.5.3 usar applicationId explícito. Preferir adb pull à cópia USB sem ejeção segura.
 
 A 0.6.3 corrige a escrita do A/C, simplifica Engenharia e sincroniza e verifica o ZIP no destino. O app permanece offline com SQLite v3. Pesquisa ADB exclusivamente em `lab/0.6.3-adb`.
 
 - A barra reúne Voltar, Iniciar/Encerrar, Marcar, Exportar ZIP e Mais ▾. Não detectou fica em Marcar. A comparação, os filtros e a sonda manual ficam em Mais.
-- A exportação remove arquivos finais inválidos, solicita indexação e informa o tamanho em KB. Conferir no DiLink a transferência dos oito arquivos e os comandos corrigidos.
+- A exportação remove arquivos finais inválidos, solicita indexação e informa o tamanho em KB. Conferir a integridade dos oito arquivos no destino.
 
 ### Evidências da 0.6.2 · Song Pro 2025
 
