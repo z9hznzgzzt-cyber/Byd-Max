@@ -16,6 +16,7 @@ import static org.junit.Assert.*;
 public class DiLinkReadTest {
     private final BydVehicleRepository repository = new BydVehicleRepository(null);
 
+    @SuppressWarnings("unused")
     public static class Song {
         int mode, start = 1, calls;
         public int getTemprature(int zone) { return zone == 4 ? -7 : 20 + zone; }
@@ -70,6 +71,7 @@ public class DiLinkReadTest {
         assertEquals(0, song.calls);
     }
 
+    @SuppressWarnings("unused")
     public static class Legacy {
         public int getTemprature(int zone) { return 65535; }
         public int getOutsideTemperature() { return 18; }

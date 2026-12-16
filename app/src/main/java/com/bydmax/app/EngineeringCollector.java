@@ -66,7 +66,7 @@ final class EngineeringCollector implements Runnable {
                 || lower.matches(".*(gps|address|macaddr|phone|account|password|token|coordinate|bluetoothaddr|deviceid|imsi|positiongps).*")) return false;
         Class<?> t=method.getReturnType();
         if(t.isArray()) t=t.getComponentType();
-        return t.isPrimitive() && t!=void.class && t!=char.class && t!=byte.class;
+        return t != null && t.isPrimitive() && t!=void.class && t!=char.class && t!=byte.class;
     }
     private void index(String group,Object target,String name,int first,int last){
         try {
@@ -74,6 +74,7 @@ final class EngineeringCollector implements Runnable {
             if(eligible(m)) for(int i=first;i<=last;i++) readers.add(new Reader(group,target,m,i));
         } catch(ReflectiveOperationException | RuntimeException | LinkageError error){ data.info(group+"."+name,error.getClass().getSimpleName()); }
     }
+    @android.annotation.SuppressLint("PrivateApi")
     private void discover(){
         try {
             Class<?> ids=Class.forName("android.hardware.bydauto.BYDAutoFeatureIds",false,getClass().getClassLoader());
@@ -97,9 +98,9 @@ final class EngineeringCollector implements Runnable {
                     String n=m.getName();
                     if(n.toLowerCase(Locale.ROOT).contains("listener")){
                         events.attach(group,target,m,data);
-                        data.info(group+"."+m.toString(),"Assinatura detectada");
+                        data.info(group+"."+m,"Assinatura detectada");
                         for(Class<?> type:m.getParameterTypes()) if(type.isInterface())
-                            for(Method cb:type.getMethods()) data.info(group+"."+cb.toString(),"Callback");
+                            for(Method cb:type.getMethods()) data.info(group+"."+cb,"Callback");
                     }
                     if(m.getParameterCount()==0 && eligible(m) && readers.size()<1000)
                         readers.add(new Reader(group,target,m,null));
@@ -190,15 +191,16 @@ final class EngineeringCollector implements Runnable {
             if(!data.paused){
                 if(now()>=mediaAt){media();mediaAt=now()+500;}
                 long begin=now();
-                for(int calls=0;calls<12 && !due.isEmpty() && !data.stopping && !data.ended && !data.paused;calls++){
-                    if(due.peek().next>now() || now()-begin>=45)break;
+                for(int calls=0;calls<12 && !data.stopping && !data.ended && !data.paused;calls++){
+                    Reader nextDue = due.peek();
+                    if(nextDue == null || nextDue.next>now() || now()-begin>=45)break;
                     Reader r=due.remove();
                     if(r.quarantine!=null)continue;
                     if(!r.key.equals("gearbox.getCurrentGear()") || now()>=healthyGearUntil || now()>=nextGear){
                         collect(r);
                         if(r.key.equals("gearbox.getCurrentGear()"))nextGear=now()+5000;
                     }
-                    r.next=now()+r.period()*(1+r.slow);
+                    r.next=now()+(long)r.period()*(1+r.slow);
                     if(r.quarantine==null)due.add(r);
                 }
             }

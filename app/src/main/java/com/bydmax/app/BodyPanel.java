@@ -62,15 +62,15 @@ final class BodyPanel {
             if(!busy.compareAndSet(false,true)){toast(a,"Aguarde a releitura");return;}
             java.util.concurrent.atomic.AtomicBoolean foreground=new java.util.concurrent.atomic.AtomicBoolean(true);
             Application.ActivityLifecycleCallbacks lifecycle=new Application.ActivityLifecycleCallbacks(){
-                public void onActivityPaused(Activity activity){
+                public void onActivityPaused(@androidx.annotation.NonNull Activity activity){
                     if(activity==a)foreground.set(false);
                 }
-                public void onActivityStarted(Activity activity){}
-                public void onActivityStopped(Activity activity){}
-                public void onActivityResumed(Activity activity){}
-                public void onActivityDestroyed(Activity activity){}
-                public void onActivityCreated(Activity activity,android.os.Bundle state){}
-                public void onActivitySaveInstanceState(Activity activity,android.os.Bundle state){}
+                public void onActivityStarted(@androidx.annotation.NonNull Activity activity){}
+                public void onActivityStopped(@androidx.annotation.NonNull Activity activity){}
+                public void onActivityResumed(@androidx.annotation.NonNull Activity activity){}
+                public void onActivityDestroyed(@androidx.annotation.NonNull Activity activity){}
+                public void onActivityCreated(@androidx.annotation.NonNull Activity activity,android.os.Bundle state){}
+                public void onActivitySaveInstanceState(@androidx.annotation.NonNull Activity activity,@androidx.annotation.NonNull android.os.Bundle state){}
             };
             a.getApplication().registerActivityLifecycleCallbacks(lifecycle);
             long issued=android.os.SystemClock.elapsedRealtime();

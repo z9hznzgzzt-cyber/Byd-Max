@@ -63,7 +63,9 @@ final class BydCommandPort implements VehicleCommandController.Port {
 
         private Double scalar(String name,String get) throws Exception {
             Object d=resolve.apply(name);
-            return ((Number)d.getClass().getMethod(get).invoke(d)).doubleValue();
+            if(d==null)return null;
+            Object raw=d.getClass().getMethod(get).invoke(d);
+            return raw instanceof Number ? ((Number)raw).doubleValue() : null;
         }
 
         String send(int value,java.util.function.BooleanSupplier active) throws Exception {
@@ -191,7 +193,9 @@ final class BydCommandPort implements VehicleCommandController.Port {
     static int integer(Object device, String getter) throws ReflectiveOperationException, Blocked {
         Method method = device.getClass().getMethod(getter);
         if (method.getReturnType() != int.class) throw new Blocked("Leitura incompatível");
-        int value = (Integer) method.invoke(device);
+        Object raw = method.invoke(device);
+        if (!(raw instanceof Integer)) throw new Blocked("Leitura inválida");
+        int value = (Integer) raw;
         if (value < 0 || VehicleCapabilities.absent(value)) throw new Blocked("Leitura inválida");
         return value;
     }
@@ -200,6 +204,7 @@ final class BydCommandPort implements VehicleCommandController.Port {
         requireAllowed(op);
         Signature signature = signature(op, value);
         Profile profile = profiles.get(op);
+        if (profile == null) throw new Blocked("Operação não autorizada");
         Object target = repository.device(signature.device);
         if (target == null) throw new Blocked("Dispositivo indisponível");
         Method setter;
@@ -209,9 +214,9 @@ final class BydCommandPort implements VehicleCommandController.Port {
             if ((op == WINDOW || op == ALL_WINDOWS)
                     && !profile.permitsWindows(integer(target, "getWindowPermitState")))
                 throw new Blocked("Vidros sem permissão");
-            if (op == FACE || op == FEET || op == GLASS)
-                value = WindModes.change(integer(target, "getAcWindMode"), op, value);
-            int[] encoded = profile.encode(op, signature.name, value);
+            int resolvedValue = (op == FACE || op == FEET || op == GLASS)
+                    ? WindModes.change(integer(target, "getAcWindMode"), op, value) : value;
+            int[] encoded = profile.encode(op, signature.name, resolvedValue);
             if (encoded == null || encoded.length != signature.count) throw new Blocked("Parâmetros inválidos");
             arguments = new Object[encoded.length];
             for (int i = 0; i < encoded.length; i++) arguments[i] = encoded[i];
@@ -219,8 +224,9 @@ final class BydCommandPort implements VehicleCommandController.Port {
             throw new Blocked("Pré-condição da HAL indisponível");
         }
         requireAllowed(op);
-        int status = (Integer) setter.invoke(target, arguments);
-        if (!profile.accepts(status)) throw new IllegalStateException("Retorno não confirmado");
+        Object rawStatus = setter.invoke(target, arguments);
+        if (!(rawStatus instanceof Integer) || !profile.accepts((Integer) rawStatus))
+            throw new IllegalStateException("Retorno não confirmado");
     }
 
     @Override public Integer read(Operation op) throws Blocked {

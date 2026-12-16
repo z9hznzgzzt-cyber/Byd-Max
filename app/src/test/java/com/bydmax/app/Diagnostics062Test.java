@@ -29,10 +29,11 @@ public class Diagnostics062Test {
                 "charging.legacy.1009.1145045016"}){
             s.push(1,key,"1");
             s.push(2,key,"1.1");
-            assertEquals(0,s.signals.get(key).changes);
-            assertEquals(2,s.signals.get(key).calls);
+            EngineeringSession.Signal sig = java.util.Objects.requireNonNull(s.signals.get(key));
+            assertEquals(0,sig.changes);
+            assertEquals(2,sig.calls);
             s.push(3,key,"11");
-            assertEquals(1,s.signals.get(key).changes);
+            assertEquals(1,sig.changes);
         }
     }
     @Test public void confirmedAcAndDistinctBatteryLabels(){

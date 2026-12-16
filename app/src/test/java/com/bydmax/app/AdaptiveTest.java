@@ -18,6 +18,7 @@ public class AdaptiveTest {
         }
     }
 
+    @SuppressWarnings("unused")
     public static class Body {
         int reading;
         public int getSunshadeState(){return reading;}

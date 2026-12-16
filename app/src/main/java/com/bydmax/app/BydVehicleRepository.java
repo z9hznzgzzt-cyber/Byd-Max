@@ -132,8 +132,10 @@ final class BydVehicleRepository implements VehicleRepository {
         observe(v, settings, SEAT_RETURN, "getDriverSeatAutoReturn");
         observe(v, engine, ENGINE_SOURCE, "getEngineSimulatorVoiceSource");
         observe(v, energy, OPERATION_MODE, "getOperationMode");
-        if (v.controls.containsKey(ENGINE_SOURCE)) v.engineVoiceSource = v.controls.get(ENGINE_SOURCE).doubleValue();
-        if (v.controls.containsKey(OPERATION_MODE)) v.operationMode = v.controls.get(OPERATION_MODE).doubleValue();
+        Integer engineSource = v.controls.get(ENGINE_SOURCE);
+        if (engineSource != null) v.engineVoiceSource = engineSource.doubleValue();
+        Integer opMode = v.controls.get(OPERATION_MODE);
+        if (opMode != null) v.operationMode = opMode.doubleValue();
         for (Operation op : new Operation[]{SEAT, MEMORY, AVAS, LOCK, WINDOW, WINDOW_PERCENT,
                 MIRROR, MIRROR_FLIP, TRUNK, SEAT_RETURN, DRL, ADB, ADB_SECOND, STEERING, CALL_REDUCTION,
                 ENGINE_SOUND, ENGINE_SOURCE, OPERATION_MODE, AUDIO, SCHEDULE, SCHEDULE_ENABLED,

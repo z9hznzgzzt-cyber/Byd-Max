@@ -5,6 +5,7 @@ import android.graphics.*;
 import android.view.View;
 import static com.bydmax.app.VehicleCapabilities.Operation.*;
 
+@android.annotation.SuppressLint("ViewConstructor")
 final class CabinView extends View {
     private final VehicleCommandController c;
     private final Bitmap cabin;

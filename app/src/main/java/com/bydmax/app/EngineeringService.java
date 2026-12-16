@@ -13,9 +13,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class EngineeringService extends Service {
     private static final ExecutorService worker=Executors.newSingleThreadExecutor();
     private static final AtomicBoolean occupied=new AtomicBoolean();
-    static volatile EngineeringService live;
+    private static volatile java.lang.ref.WeakReference<EngineeringService> liveRef;
+    static EngineeringService live(){
+        java.lang.ref.WeakReference<EngineeringService> ref=liveRef;
+        return ref==null?null:ref.get();
+    }
     static EngineeringSession last;
-    static boolean busy(){return occupied.get() || live!=null;}
+    static boolean busy(){return occupied.get() || live()!=null;}
     EngineeringCollector collector;
     EngineeringSession data;
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -38,10 +42,10 @@ public final class EngineeringService extends Service {
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int id){
         if(intent==null || "stop".equals(intent.getAction())) {
-            if(live==null)stopSelf();else stopCapture();
+            if(live()==null)stopSelf();else stopCapture();
             return START_NOT_STICKY;
         }
-        if(live!=null) return START_NOT_STICKY;
+        if(live()!=null) return START_NOT_STICKY;
         if(!occupied.compareAndSet(false,true)){stopSelf();return START_NOT_STICKY;}
         NotificationManager nm=getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("engineering","Engenharia",NotificationManager.IMPORTANCE_LOW));
@@ -52,7 +56,7 @@ public final class EngineeringService extends Service {
                 .setContentIntent(back).setOngoing(true).addAction(new Notification.Action.Builder(null,"Encerrar",stop).build()).build());
         data=last=new EngineeringSession();
         collector=new EngineeringCollector(data,new BydVehicleRepository(getApplicationContext()));
-        live=this;
+        liveRef=new java.lang.ref.WeakReference<>(this);
         worker.execute(()->{
             try{
                 data.journal=new EngineeringJournal(getFilesDir(),data.start);
@@ -63,7 +67,7 @@ public final class EngineeringService extends Service {
             }catch(java.io.IOException | RuntimeException | LinkageError error){
                 data.state("Sessão interrompida · "+error.getClass().getSimpleName());
             }
-            finally{data.ended=true;data.finish();occupied.set(false);main.post(()->{if(live==this) stopSelf();});}
+            finally{data.ended=true;data.finish();occupied.set(false);main.post(()->{if(live()==this) stopSelf();});}
         });
         main.post(tick);
         return START_NOT_STICKY;
@@ -87,7 +91,7 @@ public final class EngineeringService extends Service {
         }
     };
     static void observeKey(Activity activity,KeyEvent event){
-        EngineeringService current=live;
+        EngineeringService current=live();
         if(current==null || !activity.hasWindowFocus() || activity.getCurrentFocus() instanceof EditText)return;
         if(event.getAction()!=KeyEvent.ACTION_DOWN && event.getAction()!=KeyEvent.ACTION_UP)return;
         if(!allowedKey(event.getKeyCode()))return;
@@ -110,14 +114,17 @@ public final class EngineeringService extends Service {
         }
     }
     static void focus(Activity activity,boolean focused){
-        EngineeringService current=live;
+        EngineeringService current=live();
         if(current!=null)current.data.audit.focus(current.collector.now(),focused,activity.getClass().getSimpleName());
     }
     void stopCapture(){data.endTrial(collector.now(),"Encerrado com a sessão");data.stopping=true;data.state("Encerrando…");floating=false;}
     void missed(){data.missed(collector.now(),"Ação sem resposta");collector.request.compareAndSet(0,5);}
     void togglePause(){
-        if(!data.paused)data.endTrial(collector.now(),"Interrompido por pausa");
-        data.paused=!data.paused;
+        final EngineeringSession session=data;
+        synchronized(session){
+            if(!session.paused)session.endTrial(collector.now(),"Interrompido por pausa");
+            session.paused=!session.paused;
+        }
     }
     void mark(String label){data.mark(collector.now(),label);}
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -127,6 +134,7 @@ public final class EngineeringService extends Service {
         b.setOnClickListener(v->click.run());
         row.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));return b;
     }
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
     private void show(){
         DockAccessibilityService access=DockAccessibilityService.current();
         boolean overlay=Settings.canDrawOverlays(this);
@@ -139,13 +147,13 @@ public final class EngineeringService extends Service {
         box.setPadding(dp(8),dp(4),dp(8),dp(6));
         box.setBackground(ThemeViews.shape(box,0xf019293c,0xff428da5,16));
         TextView handle=new TextView(this);
-        handle.setText("⠿   Engenharia   ·   arraste aqui");handle.setTextColor(Color.WHITE);
+        handle.setText(R.string.engineering_drag_handle);handle.setTextColor(Color.WHITE);
         handle.setGravity(Gravity.CENTER);box.addView(handle,-1,dp(38));
         handle.setOnTouchListener(new View.OnTouchListener(){
             float dx,dy;
             public boolean onTouch(View v,MotionEvent event){
-                if(event.getAction()==0){dx=p.x-event.getRawX();dy=p.y-event.getRawY();}
-                if(event.getAction()==2 && box!=null){
+                if(event.getAction()==MotionEvent.ACTION_DOWN){dx=p.x-event.getRawX();dy=p.y-event.getRawY();}
+                if(event.getAction()==MotionEvent.ACTION_MOVE && box!=null){
                     p.x=Math.max(0,(int)(event.getRawX()+dx));p.y=Math.max(0,(int)(event.getRawY()+dy));
                     try{windows.updateViewLayout(box,p);}catch(RuntimeException ignored){hide();}
                 }
@@ -187,9 +195,9 @@ public final class EngineeringService extends Service {
         box=null;rows=null;
     }
     @Override public void onDestroy(){
-        if(live==this){
+        if(live()==this){
             if(!data.ended && !data.status.contains("interrompida"))data.state("Serviço interrompido");
-            data.ended=true;live=null;
+            data.ended=true;liveRef=null;
         }
         main.removeCallbacksAndMessages(null);hide();super.onDestroy();
     }

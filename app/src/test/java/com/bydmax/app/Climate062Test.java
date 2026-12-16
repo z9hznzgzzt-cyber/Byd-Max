@@ -26,6 +26,7 @@ public class Climate062Test {
         assertEquals(INVALID,SafetyGate.climate(DRIVER,23,false,readings.snapshot(10),10));
     }
 
+    @SuppressWarnings("unused")
     public static class Device {
         public static final int AC_TEMP_IN_CELSIUS_MAX=30;
         int calls,zone,mode=1;
@@ -72,7 +73,9 @@ public class Climate062Test {
     }
     @Test public void powerNeedsBothMethods() throws Exception {
         check(AC_POWER,0,0);
+        @SuppressWarnings("unused")
         Object onOnly=new Object(){public int start(int source){throw new AssertionError();}};
+        @SuppressWarnings("unused")
         Object offOnly=new Object(){public int stop(int source){throw new AssertionError();}};
         assertThrows(NoSuchMethodException.class,()->AcWriter.send(onOnly,AC_POWER,1,()->true));
         assertThrows(NoSuchMethodException.class,()->AcWriter.send(offOnly,AC_POWER,0,()->true));

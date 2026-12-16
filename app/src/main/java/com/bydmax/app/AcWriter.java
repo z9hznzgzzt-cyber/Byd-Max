@@ -53,6 +53,8 @@ final class AcWriter {
         }
         Method setter=spec.resolve(ac);
         if(!allowed.getAsBoolean())throw new BydCommandPort.Blocked("Telemetria vencida ou sessão alterada");
-        return (Integer)setter.invoke(ac,args);
+        Object raw=setter.invoke(ac,args);
+        if(!(raw instanceof Integer))throw new BydCommandPort.Blocked("Retorno inválido");
+        return (Integer)raw;
     }
 }

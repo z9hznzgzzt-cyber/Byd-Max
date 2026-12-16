@@ -15,6 +15,7 @@ import static org.junit.Assert.*;
 @Config(sdk=35)
 public class EngineeringTest {
     @Rule public TemporaryFolder tmp=new TemporaryFolder();
+    @SuppressWarnings("unused")
     public static class Device {
         int calls;
         public int getWindowOpenPercent(int area){return 98;}
@@ -25,6 +26,7 @@ public class EngineeringTest {
         public int[] getTime(){return new int[]{255,255};}
     }
     public interface Listener {void onAcWindLevelChanged(int value);}
+    @SuppressWarnings("unused")
     public static class Source {
         Listener listener;
         public void registerListener(Listener value){listener=value;}
@@ -73,8 +75,9 @@ public class EngineeringTest {
         String note=s.marks.getFirst().text.toString();
         assertTrue(note.contains("98") && note.contains("65535"));
         assertFalse(note.contains("31000 ms") || note.contains("0 → 1"));
-        assertEquals(98,s.signals.get("window").max,0);
-        assertEquals(4,s.signals.get("window").changes);
+        EngineeringSession.Signal win=java.util.Objects.requireNonNull(s.signals.get("window"));
+        assertEquals(98,win.max,0);
+        assertEquals(4,win.changes);
     }
     @Test public void diffAndExport() throws Exception {
         EngineeringSession s=new EngineeringSession();
@@ -85,7 +88,7 @@ public class EngineeringTest {
         try(ZipFile zip=new ZipFile(s.save(tmp.getRoot(),"21"))){
             assertEquals(8,zip.size());
             for(String n:new String[]{"resumo.txt","sinais.csv","comparacoes.txt","observacoes.txt","eventos.json","capacidades.json"}){
-                try(Scanner scan=new Scanner(zip.getInputStream(zip.getEntry(n)),"UTF-8").useDelimiter("\\A")){
+                try(Scanner scan=new Scanner(zip.getInputStream(zip.getEntry(n)),java.nio.charset.StandardCharsets.UTF_8.name()).useDelimiter("\\A")){
                     String text=scan.next();
                     if(n.equals("eventos.json")) assertEquals(1,new JSONArray(text).length());
                     if(n.equals("capacidades.json")) assertEquals("Ativo",new JSONObject(text).get("ac"));

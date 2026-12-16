@@ -29,11 +29,12 @@ public final class EngineeringActivity extends Activity {
                 else toast("Sessão alterada. Confira a coleta antes de exportar.");
             }
             EngineeringSession s=last;
-            if(s!=null && s!=tracked && live!=null){
+            EngineeringService service=live();
+            if(s!=null && s!=tracked && service!=null){
                 tracked=s; EngineeringService.focus(EngineeringActivity.this,hasWindowFocus());
             }
             start.setEnabled(!exporting.get() && !exportWhenStopped && (s==null || !busy() || !s.stopping));
-            start.setText(exporting.get()?"Exportando…":live==null?"Iniciar":"Encerrar");
+            start.setText(exporting.get()?"Exportando…":service==null?"Iniciar":"Encerrar");
             status.setText(s==null?"Engenharia · Resumo ao vivo":s.summary()+"  "+s.probe.status);
             String text=s==null?"Inicie uma sessão com o veículo estacionado. Exportar ZIP também recupera a última sessão em disco.":s.display(tab,"",100);
             if(!text.contentEquals(body.getText()))body.setText(tab==0 && s!=null?links(s,text):text);
@@ -46,7 +47,7 @@ public final class EngineeringActivity extends Activity {
         for(String line:text.split("\n")){
             String detail=session.detail(line);
             if(detail!=null)result.setSpan(new android.text.style.ClickableSpan(){
-                @Override public void updateDrawState(android.text.TextPaint paint){
+                @Override public void updateDrawState(@androidx.annotation.NonNull android.text.TextPaint paint){
                     paint.setColor(palette.text);
                     paint.setUnderlineText(false);
                 }
@@ -84,11 +85,12 @@ public final class EngineeringActivity extends Activity {
         button(controls,"Voltar",this::finish);
         start=button(controls,"Iniciar",()->{
             if(exporting.get() || exportWhenStopped){toast("Aguarde o ZIP ser salvo");return;}
-            if(live!=null){live.stopCapture();return;}
+            EngineeringService service=live();
+            if(service!=null){service.stopCapture();return;}
             if(busy()){toast("Aguardando a leitura anterior");return;}
             Runnable begin=()->{
                 if(busy() || exporting.get() || exportWhenStopped)return;
-                body.setText("Iniciando nova sessão…");
+                body.setText(R.string.engineering_starting_session);
                 startForegroundService(new Intent(this,EngineeringService.class));
             };
             if(last==null)begin.run();
@@ -119,13 +121,20 @@ public final class EngineeringActivity extends Activity {
     }
     @Override protected void onResume(){super.onResume();refresh.run();}
     @Override protected void onPause(){main.removeCallbacks(refresh);super.onPause();}
-    private boolean active(){if(live!=null && !live.data.stopping && !live.data.ended)return true;toast("Inicie a sessão primeiro");return false;}
+    private EngineeringService activeService(){
+        EngineeringService service=live();
+        if(service!=null && !service.data.stopping && !service.data.ended)return service;
+        toast("Inicie a sessão primeiro");
+        return null;
+    }
     private void capture(int which){
-        if(!active())return;
-        synchronized(last){
-            if(which==2 && last.a.isEmpty()){toast("Capture A primeiro");return;}
+        EngineeringService service=activeService();
+        if(service==null)return;
+        EngineeringSession session=service.data;
+        synchronized(session){
+            if(which==2 && session.a.isEmpty()){toast("Capture A primeiro");return;}
         }
-        if(live.collector.request.compareAndSet(0,which)){last.liveComparison(false);showPage(2);toast("Captura solicitada");}
+        if(service.collector.request.compareAndSet(0,which)){session.liveComparison(false);showPage(2);toast("Captura solicitada");}
         else toast("Aguarde a captura atual");
     }
     private void showPage(int page){
@@ -134,12 +143,13 @@ public final class EngineeringActivity extends Activity {
         ((ScrollView)body.getParent()).scrollTo(0,0);
     }
     private void more(){
-        String[] items={live!=null && live.data.paused?"Retomar":"Pausar",
-                live!=null && live.floating?"Ocultar":"Flutuante","Comparar A/B","Sonda A/C"};
+        EngineeringService service=live();
+        String[] items={service!=null && service.data.paused?"Retomar":"Pausar",
+                service!=null && service.floating?"Ocultar":"Flutuante","Comparar A/B","Sonda A/C"};
         new AlertDialog.Builder(this).setTitle("Engenharia").setItems(items,(d,i)->{
             switch(i){
-                case 0: if(active())live.togglePause(); break;
-                case 1: if(active())live.floating=!live.floating; break;
+                case 0: { EngineeringService cur=activeService(); if(cur!=null)cur.togglePause(); break; }
+                case 1: { EngineeringService cur=activeService(); if(cur!=null)cur.floating=!cur.floating; break; }
                 case 2: compare(); break;
                 case 3: probe(); break;
             }
@@ -149,47 +159,53 @@ public final class EngineeringActivity extends Activity {
         String[] options={"Capturar A","Capturar B","Ao vivo","Limpar"};
         new AlertDialog.Builder(this).setTitle("Comparar A/B").setItems(options,(d,i)->{
             if(i<2){capture(i+1);return;}
-            if(i==2 && !active())return;
+            if(i==2 && activeService()==null)return;
             if(last!=null)last.liveComparison(i==2);
             showPage(i==2?2:0);
         }).show();
     }
     private void probe(){
-        if(!active() || live.data.paused){toast("Inicie ou retome a coleta");return;}
-        EngineeringSession session=live.data;
+        EngineeringService service=activeService();
+        if(service==null || service.data.paused){toast("Inicie ou retome a coleta");return;}
+        EngineeringSession session=service.data;
         new AlertDialog.Builder(this).setTitle("Alterar o A/C real em +1 °C?")
             .setMessage("Uma tentativa no motorista. Com SYNC, o passageiro também pode mudar. Estacione em P e mantenha o A/C ligado. Não há reversão automática.")
             .setNegativeButton("Cancelar",null).setPositiveButton("Aplicar uma vez",(d,i)->{
-                if(!active() || live.data!=session || session.paused || session.stopping)return;
+                EngineeringService cur=activeService();
+                if(cur==null || cur.data!=session || session.paused || session.stopping)return;
                 if(!session.probe.request(android.os.SystemClock.elapsedRealtime()))toast("Solicitação em andamento ou tentativa já utilizada");
             }).show();
     }
     private void marker(){
-        if(!active())return;
+        if(activeService()==null)return;
         String[] items={"Vidro","Porta","Climatização","Câmbio","Energia","Áudio","Outra observação"};
         new AlertDialog.Builder(this).setTitle("Marcar evento")
                 .setNeutralButton("Não detectou",(dialog,which)->{
-                    if(active()){live.missed();toast("Registrado · nova captura solicitada");}
+                    EngineeringService cur=activeService();
+                    if(cur!=null){cur.missed();toast("Registrado · nova captura solicitada");}
                 }).setItems(items,(d,i)->{
-            if(!active())return;
-            if(i<items.length-1){live.mark(items[i]);toast("Evento marcado");return;}
+            EngineeringService cur=activeService();
+            if(cur==null)return;
+            if(i<items.length-1){cur.mark(items[i]);toast("Evento marcado");return;}
             EditText input=new EditText(this);input.setHint("Sem dados pessoais");input.setSingleLine();
             new AlertDialog.Builder(this).setTitle("Observação").setView(input).setPositiveButton("Salvar",(dialog,w)->{
-                if(active())live.mark(input.getText().toString().replaceAll("(?i)([0-9a-f]{2}[:-]){5}[0-9a-f]{2}|[a-z0-9]{17,}","[oculto]")
-                        .replaceAll("[\\p{Cntrl}]"," ").trim().replaceFirst("(?s)^(.{0,160}).*$","$1"));
+                EngineeringService activeNow=activeService();
+                if(activeNow!=null)activeNow.mark(input.getText().toString().replaceAll("(?i)([0-9a-f]{2}[:-]){5}[0-9a-f]{2}|[a-z0-9]{17,}","[oculto]")
+                        .replaceAll("\\p{Cntrl}"," ").trim().replaceFirst("(?s)^(.{0,160}).*$","$1"));
             }).show();
         }).show();
     }
     private void export(){
         EngineeringSession s=last;
         if(busy()){
-            if(live==null){toast("Aguardando a última leitura");return;}
+            if(live()==null){toast("Aguardando a última leitura");return;}
             new AlertDialog.Builder(this).setMessage("Encerrar a sessão e exportar o ZIP após a captura final?")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Encerrar e exportar",(d,i)->{
                         if(s==null || last!=s){toast("Sessão alterada");return;}
                         requestedStart=s.start;
                         exportWhenStopped=true;
-                        if(live!=null)live.stopCapture();
+                        EngineeringService cur=live();
+                        if(cur!=null)cur.stopCapture();
                     }).show();
             return;
         }

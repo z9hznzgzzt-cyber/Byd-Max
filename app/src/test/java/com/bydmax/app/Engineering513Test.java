@@ -26,9 +26,9 @@ public class Engineering513Test {
         a.finish();
         Map<String,Object> stats=a.snapshot();
         assertEquals(1L,stats.get("paresProvaveis"));
-        assertTrue(stats.get("exclusivosOnDataChanged").toString().contains("legacy.7.18"));
-        assertTrue(stats.get("exclusivosOnDataEventChanged").toString().contains("push.13"));
-        assertFalse(stats.get("exclusivosOnDataEventChanged").toString().contains("push.12"));
+        assertTrue(String.valueOf(stats.get("exclusivosOnDataChanged")).contains("legacy.7.18"));
+        assertTrue(String.valueOf(stats.get("exclusivosOnDataEventChanged")).contains("push.13"));
+        assertFalse(String.valueOf(stats.get("exclusivosOnDataEventChanged")).contains("push.12"));
     }
     @Test public void ambiguousEventsNeverDoubleMatch(){
         CallbackAudit a=new CallbackAudit();
@@ -37,6 +37,7 @@ public class Engineering513Test {
         assertEquals(0L,a.snapshot().get("paresProvaveis"));
         assertEquals(3L,a.snapshot().get("correlacoesAmbiguas"));
     }
+    @SuppressWarnings("unused")
     public static class Raw {
         public int getDeviceType(){return 7;}
         public int getEventType(){return 950009868;}
@@ -79,7 +80,7 @@ public class Engineering513Test {
         e.close();e.drain(s,0);
         assertEquals(4,s.audit.full.get());
         assertEquals(4096L,s.audit.snapshot().get("picoOcupacaoFila"));
-        assertEquals(4096,s.signals.get("light.push.42").calls);
+        assertEquals(4096,Objects.requireNonNull(s.signals.get("light.push.42")).calls);
         assertEquals(0,s.audit.sdk.get());
     }
     @Test public void catalogAndAvailability(){
@@ -137,7 +138,8 @@ public class Engineering513Test {
     @Test public void sentinelsPerSignal(){
         EngineeringSession s=new EngineeringSession();
         s.record(0,"engine.getEngineSpeed()","8191",0);s.record(1,"other","8191",0);
-        assertEquals(8191,s.signals.get("other").max,0);assertNull(s.signals.get("engine.getEngineSpeed()").max);
+        assertEquals(8191,Objects.requireNonNull(s.signals.get("other")).max,0);
+        assertNull(Objects.requireNonNull(s.signals.get("engine.getEngineSpeed()")).max);
         for(String value:new String[]{"65535","-1.0E9","8191"}){
             String line=EngineeringLabels.change("engine.getEngineSpeed()","",value,s.features);
             assertFalse(line.contains(value));
@@ -154,7 +156,7 @@ public class Engineering513Test {
             assertEquals(1000,new JSONObject(s.events.getLast()).getLong("duracaoMs"));
             s.finish();
             try(ZipFile z=new ZipFile(s.save(root,"test"));Scanner scan=new Scanner(z.getInputStream(
-                    z.getEntry("capacidades.json")),"UTF-8").useDelimiter("\\A")){
+                    z.getEntry("capacidades.json")),java.nio.charset.StandardCharsets.UTF_8.name()).useDelimiter("\\A")){
                 assertEquals(8,z.size());
                 JSONObject report=new JSONObject(scan.next());
                 assertTrue(report.has("callbacks"));

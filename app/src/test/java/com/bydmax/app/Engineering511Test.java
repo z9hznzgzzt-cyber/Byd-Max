@@ -16,12 +16,14 @@ import static org.junit.Assert.*;
 @Config(sdk=35)
 public class Engineering511Test {
     @Rule public TemporaryFolder folder=new TemporaryFolder();
+    @SuppressWarnings("unused")
     public static class Device {
         IBYDAutoListener listener;
         public void registerListener(IBYDAutoListener l){listener=l;}
         public void unregisterListener(IBYDAutoListener l){assertSame(listener,l);listener=null;}
         public int getVolume(){return 4;}
     }
+    @SuppressWarnings("unused")
     public static class Event {
         public int getFeatureId(){return 42;}
         public int getValue(){return 98;}
@@ -42,14 +44,16 @@ public class Engineering511Test {
         d.listener.onDataEventChanged(43,"private");
         events.drain(session,88);
         assertFalse(session.inventory.containsKey("Eventos descartados"));
-        assertEquals(42,new JSONObject(session.events.peek()).getInt("featureId"));
-        assertEquals("push",new JSONObject(session.events.peek()).getString("origem"));
-        assertEquals("77",session.signals.get("bodywork.push.42").value);
+        String firstEvent = java.util.Objects.requireNonNull(session.events.peek());
+        assertEquals(42,new JSONObject(firstEvent).getInt("featureId"));
+        assertEquals("push",new JSONObject(firstEvent).getString("origem"));
+        assertEquals("77",java.util.Objects.requireNonNull(session.signals.get("bodywork.push.42")).value);
         assertTrue(session.display(0,"",5).contains("98 → 77"));
         assertFalse(session.display(0,"",5).contains("private"));
         events.close();
         assertNull(d.listener);
     }
+    @SuppressWarnings("unused")
     public static class DeniedDevice {
         int registrations,removals;
         public void registerListener(IBYDAutoListener listener){
@@ -82,7 +86,7 @@ public class Engineering511Test {
             try(BufferedReader r=new BufferedReader(new InputStreamReader(z.getInputStream(z.getEntry("sinais.csv"))))){
                 assertEquals(5505,r.lines().count());
             }
-            try(Scanner scan=new Scanner(z.getInputStream(z.getEntry("eventos.json")),"UTF-8").useDelimiter("\\A")){
+            try(Scanner scan=new Scanner(z.getInputStream(z.getEntry("eventos.json")),java.nio.charset.StandardCharsets.UTF_8.name()).useDelimiter("\\A")){
                 assertEquals(5500,new JSONArray(scan.next()).length());
             }
         }

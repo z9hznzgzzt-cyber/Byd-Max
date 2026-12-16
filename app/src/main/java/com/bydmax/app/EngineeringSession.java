@@ -167,7 +167,7 @@ final class EngineeringSession {
     synchronized void mark(long at,String label) {
         if(ended)return;
         label=label.replaceAll("(?i)([0-9a-f]{2}[:-]){5}[0-9a-f]{2}|[a-z0-9]{17,}|[^ ]+@[^ ]+|[+-]?[0-9]{1,3}[.,][0-9]{4,}|[0-9]{8,}","[oculto]")
-                .replaceAll("[\\p{Cntrl}]"," ").trim();
+                .replaceAll("\\p{Cntrl}"," ").trim();
         markerCount++;
         markerIndex.append(at).append(" ms · ").append(label).append('\n');
         Mark m=new Mark(at,label);
@@ -246,7 +246,8 @@ final class EngineeringSession {
             }
         }
         Sample sample=new Sample(at,line);
-        while(!ring.isEmpty() && (ring.peek().at<at-15000 || ring.size()>=3000)) ring.remove();
+        Sample head;
+        while((head=ring.peek())!=null && (head.at<at-15000 || ring.size()>=3000)) ring.remove();
         ring.add(sample);
         for(Mark m:marks) m.add(sample);
     }
@@ -296,7 +297,7 @@ final class EngineeringSession {
             if(old!=null && !raw.equals(old.value)){
                 count++;old.calls++;old.failures++;old.last=at;old.faults.merge("Formato restrito",1L,Long::sum);
                 String row=at+";"+key+";"+raw+";0;indisponível";
-                if(journal!=null && unreadable.get(key)==1L)try{journal.line("falhas.csv",row);}
+                if(journal!=null && Long.valueOf(1L).equals(unreadable.get(key)))try{journal.line("falhas.csv",row);}
                 catch(IOException ex){throw new UncheckedIOException(ex);}
                 return;
             }
@@ -311,9 +312,9 @@ final class EngineeringSession {
     }
     synchronized void automatic(boolean first,Map<String,String> values,long at){
         if(first){initial.putAll(values);automatic="Início automático "+at+" ms · "+values.size()+" sinais";return;}
-        StringBuilder out=new StringBuilder(automatic+"\nFim automático "+at+" ms\n");
+        StringBuilder out=new StringBuilder(automatic).append("\nFim automático ").append(at).append(" ms\n");
         for(String k:values.keySet())if(!Objects.equals(initial.get(k),values.get(k)))
-            out.append(k+"   "+initial.getOrDefault(k,"—")+" → "+values.get(k)+"\n");
+            out.append(k).append("   ").append(initial.getOrDefault(k,"—")).append(" → ").append(values.get(k)).append('\n');
         automatic=out.toString();
     }
     synchronized void missed(long at,String label){
@@ -385,7 +386,8 @@ final class EngineeringSession {
                 out.append("   ·   ")
                    .append(s.changes).append(" mudanças   ·   ").append(s.latency).append(" ms");
                 out.append(" · ").append(s.calls).append(" leituras · ").append(s.failures).append(" falhas");
-                if(inventory.getOrDefault(e.getKey(),"").startsWith("Suspenso"))out.append(" · suspenso");
+                String inv=inventory.get(e.getKey());
+                if(inv!=null && inv.startsWith("Suspenso"))out.append(" · suspenso");
                 if(repeats.containsKey(e.getKey()))out.append(" · repetições ").append(repeats.get(e.getKey()));
                 if(s.calls>1)out.append(" · intervalo médio ").append((s.last-s.first)/(s.calls-1)).append(" ms");
                 out.append(" · idade ").append(Math.max(0,heartbeat-s.last)).append(" ms");
@@ -454,7 +456,7 @@ final class EngineeringSession {
         result.put("capacidades.json",new JSONObject(capabilities).toString());
         result.put("resumo.txt",result.get("resumo.txt")+"\nConfiança "+confidence+"\nDisponibilidade "+availability+
                 "\nCorrelação estimada em 20 ms. Ambiguidades contam ocorrências. Exclusivos são candidatos.\n"+
-                new JSONObject(counters).toString());
+                new JSONObject(counters));
         StringBuilder notes=new StringBuilder(report());
         if(!unreadable.isEmpty())notes.append("\nSem decodificação (total por sinal)\n").append(unreadable).append('\n');
         notes.append("\nMarcadores\n");

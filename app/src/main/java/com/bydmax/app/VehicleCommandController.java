@@ -10,7 +10,7 @@ final class VehicleCommandController {
     static final VehicleCommandController shared = new VehicleCommandController();
     VehicleSnapshot current;
     private VehicleFeed feed;
-    private volatile long session;
+    private final java.util.concurrent.atomic.AtomicLong session = new java.util.concurrent.atomic.AtomicLong();
     private boolean pending;
 
     void connect(android.content.Context context) {
@@ -31,13 +31,13 @@ final class VehicleCommandController {
     private Double speed;
     private long captured;
     volatile boolean demo;
-    private volatile long modeEpoch;
-    long epoch(){return modeEpoch;}
+    private final java.util.concurrent.atomic.AtomicLong modeEpoch = new java.util.concurrent.atomic.AtomicLong();
+    long epoch(){return modeEpoch.get();}
 
     String bodywork(BydCommandPort.BodyCommand command,int value,boolean manual,long epoch,
                     java.util.function.BooleanSupplier active) throws Exception {
-        if (demo || !manual || modeEpoch!=epoch || !active.getAsBoolean()) return "Bloqueado";
-        return command.send(value,()->!demo && modeEpoch==epoch && active.getAsBoolean());
+        if (demo || !manual || modeEpoch.get()!=epoch || !active.getAsBoolean()) return "Bloqueado";
+        return command.send(value,()->!demo && modeEpoch.get()==epoch && active.getAsBoolean());
     }
     int min = 16, max = 30;
     private int measuredWind;
@@ -58,14 +58,14 @@ final class VehicleCommandController {
 
     void simulation(boolean enabled, int kmh) {
         if (demo != enabled) {
-            session++;pending=false;
+            session.incrementAndGet();pending=false;
             current=null;
             values.clear();
             caps = new VehicleCapabilities();
             min=16; max=30;
             captured=0;
             message="";
-            modeEpoch++;
+            modeEpoch.incrementAndGet();
             demo=enabled;
             if (enabled) {
                 values.put(DRIVER,22); values.put(PASSENGER,22);
@@ -104,7 +104,7 @@ final class VehicleCommandController {
 
     void clearReading() {
         if (demo) return;
-        session++;pending=false;
+        session.incrementAndGet();pending=false;
         current=null;
         speed=null;
         captured=0;
@@ -114,7 +114,7 @@ final class VehicleCommandController {
     }
 
     boolean visible(Operation op) { return caps.visible(op,demo); }
-    int get(Operation op) { return values.getOrDefault(op,0); }
+    int get(Operation op) { Integer v = values.get(op); return v == null ? 0 : v; }
     boolean known(Operation op) { return demo || values.containsKey(op); }
     boolean on(Operation op) { return get(op)>0; }
     int seat(boolean left) { return left ? get(HEAT_LEFT)-get(COOL_LEFT) : get(HEAT_RIGHT)-get(COOL_RIGHT); }
@@ -156,10 +156,10 @@ final class VehicleCommandController {
         if(decision!=SafetyGate.Decision.ALLOWED)return result(op,BLOCKED,decision.message);
         if(feed==null || pending)return result(op,BLOCKED,pending?"Aguarde o retorno":"HAL indisponível");
         pending=true;
-        long token=session;
-        feed.climate(op,v,()->session==token && !demo,(status,detail)->{
+        long token=session.get();
+        feed.climate(op,v,()->session.get()==token && !demo,(status,detail)->{
             EngineeringDigest.record("A/C "+op+" "+status+" "+detail);
-            if(session!=token || demo)return;
+            if(session.get()!=token || demo)return;
             pending=false;
             result(op,status,detail);
         });

@@ -27,9 +27,9 @@ final class EngineeringTrial {
         StringBuilder out=new StringBuilder("\nTESTE · "+name+" · "+status+"\n"+start+"–"+end+
                 " ms · duração "+(end-start)+" ms\n"+changed+" registros legíveis · "+unmapped+" sem tradução\n");
         out.append(lines);
-        if(omitted>0)out.append(omitted+" linhas adicionais nos arquivos técnicos\n");
-        if(!duplicates.isEmpty())out.append("Repetições agrupadas · "+duplicates+"\n");
-        if(!restricted.isEmpty())out.append("Sem decodificação · "+restricted+"\n");
+        if(omitted>0)out.append(omitted).append(" linhas adicionais nos arquivos técnicos\n");
+        if(!duplicates.isEmpty())out.append("Repetições agrupadas · ").append(duplicates).append('\n');
+        if(!restricted.isEmpty())out.append("Sem decodificação · ").append(restricted).append('\n');
         if(changed==0)out.append("Nenhuma mudança legível no intervalo\n");
         return out.toString();
     }

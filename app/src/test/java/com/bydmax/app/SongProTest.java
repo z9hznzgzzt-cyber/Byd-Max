@@ -12,6 +12,7 @@ import static com.bydmax.app.VehicleCapabilities.Operation.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=35)
 public class SongProTest {
+    @SuppressWarnings("unused")
     public static class BYDAutoAcDevice {
         int mode = 1;
         public int getAcWindMode() { return mode; }
@@ -20,6 +21,7 @@ public class SongProTest {
         public int getTemprature(int zone) { return zone == 4 ? 35 : 20 + zone; }
         public int setAcWindMode(int a, int b) { throw new AssertionError(); }
     }
+    @SuppressWarnings("unused")
     public static class BYDAutoSettingDevice {
         public int getSteerAssis() { return 2; }
         public int getDoorLock() { return 1; }
@@ -30,20 +32,24 @@ public class SongProTest {
         public int getSeatHeatingState(int area) { return area == 1 ? 2 : 65535; }
         public int getSeatVentilatingState(int area) { return area == 1 ? -10011 : 3; }
     }
+    @SuppressWarnings("unused")
     public static class BYDAutoBodyworkDevice {
         public int getBatteryVoltageLevel() { return 13; }
         public int getWindowState(int area) { return area; }
         public int getWindowOpenPercent(int area) { return 20 * area; }
         public int getDoorState(int area) { return area % 2; }
     }
+    @SuppressWarnings("unused")
     public static class BYDAutoTyreDevice {
         public int getTyrePressureValue(int area) { return 220 + area; }
         public int getTyreBatteryValue(int area) { return 90 + area; }
     }
+    @SuppressWarnings("unused")
     public static class Lights {
         public int getLightAdbState(int area) { return area; }
         public int getDayTimeLightState() { return 1; }
     }
+    @SuppressWarnings("unused")
     public static class Charging {
         int[] time = {21, 15};
         public int getChargingScheduleEnableState() { return 1; }
@@ -87,6 +93,7 @@ public class SongProTest {
         }
     }
 
+    @SuppressWarnings("unused")
     public static final class Rotation {
         int calls, reads, position, speed;
         public int getGearboxAutoModeType(){return 1;}
@@ -160,6 +167,7 @@ public class SongProTest {
         assertEquals("setAcWindLevel", BydCommandPort.signature(FAN, 4).name);
     }
 
+    @SuppressWarnings("unused")
     public static class Extra {
         int forbidden;
         public int getAutoVIN() { return ++forbidden; }

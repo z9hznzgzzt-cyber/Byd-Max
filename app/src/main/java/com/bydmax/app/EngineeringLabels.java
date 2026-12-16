@@ -2,7 +2,6 @@ package com.bydmax.app;
 
 final class EngineeringLabels {
     private static final String[] WINDOWS={"","Motorista","Passageiro","Traseiro Esq.","Traseiro Dir."};
-    private static String provisional(String text){return text+" (provisório) · ";}
     static String label(String key,String raw){
         if(raw.equals("65535") || raw.equals("-10011") || raw.equals("-10013") || raw.equals("-2.147482645E9"))
             return "Indisponível · ";

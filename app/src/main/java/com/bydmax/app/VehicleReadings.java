@@ -28,7 +28,8 @@ final class VehicleReadings {
         SignalValue previous=data.get(key);
         if(previous!=null && previous.connectionGenerationId==epoch &&
                 (start<previous.startNanos || (source==POLL && previous.source!=POLL && start<=previous.endNanos)))return false;
-        if(source==LEGACY && modern.containsKey(key) && end-modern.get(key)<key.ttl)return false;
+        Long modernEnd = modern.get(key);
+        if (source == LEGACY && modernEnd != null && end - modernEnd < key.ttl) return false;
         boolean valid=value!=null && key.valid(value);
         if(!valid && source!=POLL)return false;
         if(!valid && key!=SPEED && key!=GEAR && !restricted && previous!=null && previous.status==VALID && end-previous.endNanos<key.ttl)return false;
@@ -70,9 +71,11 @@ final class VehicleReadings {
         v.signals.standard(v);
         int i=0;
         for(VehicleSignalCatalog k:new VehicleSignalCatalog[]{SOC,FUEL,EV,RANGE,ODO,RPM,POWER,LEFT,OUTSIDE,AUX,GEAR,CHARGE}){
-            v.signals.values[i]=get(k);
-            v.signals.states[i++]=get(k)!=null?VehicleCapabilities.State.VALIDATED:
-                    data.containsKey(k)&&data.get(k).status==RESTRICTED?VehicleCapabilities.State.RESTRICTED:VehicleCapabilities.State.UNAVAILABLE;
+            Double val = get(k);
+            v.signals.values[i]=val;
+            SignalValue sv = data.get(k);
+            v.signals.states[i++]=val!=null?VehicleCapabilities.State.VALIDATED:
+                    sv!=null&&sv.status==RESTRICTED?VehicleCapabilities.State.RESTRICTED:VehicleCapabilities.State.UNAVAILABLE;
         }
         for(Operation op:Operation.values())v.capabilities.record(op,VehicleCapabilities.State.UNAVAILABLE);
         bind(v,Operation.AC_POWER,get(AC));
@@ -81,16 +84,22 @@ final class VehicleReadings {
         bind(v,Operation.COMPRESSOR,get(COMP));bind(v,Operation.RECIRCULATE,get(CYCLE));
         bind(v,Operation.MAX_AC,get(MAX));bind(v,Operation.WINDOW_PERCENT,get(WINDOW1));
         bind(v,Operation.AUDIO,get(EQ));bind(v,Operation.CHARGING,get(CHARGE));
-        bind(v,Operation.OPERATION_MODE,get(DRIVE));v.operationMode=get(DRIVE);
-        if(get(DAY)!=null)bind(v,Operation.DRL,get(DAY)==1?1d:0d);
-        if(get(SEPARATE)!=null)bind(v,Operation.SYNC,1-get(SEPARATE));
-        if(get(CLEAN)!=null)bind(v,Operation.PURIFY,get(CLEAN)==1?1d:0d);
-        if(get(WIND)!=null)v.windLevel=get(WIND).intValue();
+        Double drive = get(DRIVE);
+        bind(v,Operation.OPERATION_MODE,drive);v.operationMode=drive;
+        Double day = get(DAY);
+        if(day!=null)bind(v,Operation.DRL,day==1?1d:0d);
+        Double separate = get(SEPARATE);
+        if(separate!=null)bind(v,Operation.SYNC,1-separate);
+        Double clean = get(CLEAN);
+        if(clean!=null)bind(v,Operation.PURIFY,clean==1?1d:0d);
+        Double wind = get(WIND);
+        if(wind!=null)v.windLevel=wind.intValue();
         if(v.ac!=null && v.ac==0)bind(v,Operation.FAN,0d);
         else if(v.ac!=null && Double.valueOf(0).equals(get(MODE)))bind(v,Operation.FAN,8d);
-        else bind(v,Operation.FAN,get(WIND));
-        if(get(FLOW)!=null){
-            int mask=WindModes.mask(get(FLOW).intValue());
+        else bind(v,Operation.FAN,wind);
+        Double flow = get(FLOW);
+        if(flow!=null){
+            int mask=WindModes.mask(flow.intValue());
             bind(v,Operation.FACE,(double)(mask&1));bind(v,Operation.FEET,(double)((mask>>1)&1));
             bind(v,Operation.GLASS,(double)((mask>>2)&1));
         }

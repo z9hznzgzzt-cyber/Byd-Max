@@ -113,8 +113,6 @@ enum VehicleSignalCatalog {
     MUTE("Mudo","android",0,0,"musicMuted",1000,"","OFF","ON"),
     PLAY("Reprodução","android",0,0,"musicActive",1000,"","Pausada","Tocando");
 
-    static final String MODEL="BYD Song Pro DM-i 2025";
-    static final String FIRMWARE="eng.build.20260801.040954";
     final String label,device,getter,unit;
     final int id,area,period;
     final long ttl;
@@ -132,7 +130,6 @@ enum VehicleSignalCatalog {
                 getter.startsWith("getWirelessCharging") ? "CONFIRMADO_NO_VEICULO":
                 getter.isEmpty()?"Evento observado":"Leitura";
     }
-    String type(){return states.length>0?"enum":unit.isEmpty()?"int":"number";}
     private static final Map<String,VehicleSignalCatalog> index=new HashMap<>();
     private static final Map<String,Map<Integer,VehicleSignalCatalog>> byId=new HashMap<>();
     private static void register(VehicleSignalCatalog signal,int id){
@@ -146,7 +143,10 @@ enum VehicleSignalCatalog {
     static String key(String device,int id,int area){return device+":"+id+":"+area;}
     static VehicleSignalCatalog resolve(String device,int id,int area){
         if(id==0 || id==1267728400)return null;
-        if(area==0)return byId.getOrDefault(device,Collections.emptyMap()).get(id);
+        if(area==0){
+            Map<Integer,VehicleSignalCatalog> group=byId.get(device);
+            return group==null?null:group.get(id);
+        }
         VehicleSignalCatalog exact=index.get(key(device,id,area));
         return exact!=null?exact:index.get(key(device,id,0));
     }

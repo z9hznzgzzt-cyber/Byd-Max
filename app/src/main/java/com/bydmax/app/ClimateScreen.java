@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import com.bydmax.app.VehicleCapabilities.Operation;
 import static com.bydmax.app.VehicleCapabilities.Operation.*;
 
+@android.annotation.SuppressLint("ViewConstructor")
 final class ClimateScreen extends LinearLayout {
     private final VehicleCommandController c;
     private final ThemeManager.Palette p;

@@ -15,6 +15,7 @@ final class EngineeringJournal {
     static final String[] STREAMS={"sinais.csv","eventos.json","falhas.csv"};
     static final String[] META={"resumo.txt","capacidades.json","comparacoes.txt","observacoes.txt","desempenho.json"};
 
+    @android.annotation.SuppressLint("UsableSpace")
     EngineeringJournal(File parent,long start) throws IOException {
         Files.createDirectories(parent.toPath());
         File fresh=new File(parent,"eng-"+start);
@@ -34,6 +35,7 @@ final class EngineeringJournal {
         if(bytes>128L*1024*1024)throw new IOException("Limite de sessão");
         out.write(text);out.newLine();bytes+=text.length()+1;
     }
+    @android.annotation.SuppressLint("UsableSpace")
     void flush(long at) throws IOException {
         if(at<flushAt)return;
         for(BufferedWriter out:writers.values())out.flush();
@@ -42,8 +44,10 @@ final class EngineeringJournal {
     }
     void checkpoint(Map<String,String> files) throws IOException {
         for(String name:META){
+            String content=files.get(name);
+            if(content==null)continue;
             Path tmp=new File(dir,name+".part").toPath();
-            Files.write(tmp,files.get(name).getBytes(StandardCharsets.UTF_8));
+            Files.write(tmp,content.getBytes(StandardCharsets.UTF_8));
             Files.move(tmp,new File(dir,name).toPath(),StandardCopyOption.REPLACE_EXISTING);
         }
     }

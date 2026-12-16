@@ -13,6 +13,7 @@ import static com.bydmax.app.SignalValue.Source.*;
 
 /** One foreground subscription shared by the dashboard and overlay. No UI calls into Binder. */
 final class VehicleFeed {
+    @android.annotation.SuppressLint("StaticFieldLeak") // Holds applicationContext only.
     private static VehicleFeed instance;
     static VehicleFeed from(Context context){
         if(instance==null)instance=new VehicleFeed(context.getApplicationContext());
@@ -134,7 +135,7 @@ final class VehicleFeed {
                             }
                         }
                     }catch(RuntimeException | LinkageError failure){
-                        confirmed=false;
+                        // confirmed remains false
                     }finally{
                         finish.accept(confirmed?CommandResult.CONFIRMED:CommandResult.UNCERTAIN,
                                 confirmed?"Confirmado · retorno 0":"Sem confirmação · retorno 0");
@@ -168,7 +169,8 @@ final class VehicleFeed {
                 if(!running || epoch!=token || EngineeringService.busy())return;
                 VehicleSignalCatalog k=KEYS[cursor++];
                 cursor%=KEYS.length;
-                if(SystemClock.elapsedRealtime()<due.getOrDefault(k,0L))continue;
+                Long nextDue = due.get(k);
+                if (nextDue != null && SystemClock.elapsedRealtime() < nextDue) continue;
                 synchronized(BydVehicleRepository.class){
                     if(!EngineeringService.busy() && epoch==token)poll(k,token);
                 }
@@ -205,8 +207,9 @@ final class VehicleFeed {
 
                     }
                 }
-                if(d!=null && k.id!=0 && !observedGroups.contains(k.device)
-                        && SystemClock.elapsedRealtime()>=attachAfter.getOrDefault(k.device,0L)){
+                Long retryAttach = attachAfter.get(k.device);
+                if (d != null && k.id != 0 && !observedGroups.contains(k.device)
+                        && (retryAttach == null || SystemClock.elapsedRealtime() >= retryAttach)) {
                     attachAfter.put(k.device,SystemClock.elapsedRealtime()+30000);
                     attach(k.device,d,token);
                 }
@@ -238,6 +241,7 @@ final class VehicleFeed {
         }else failures.remove(k);
         due.put(k,end/1000000+interval);
     }
+    @android.annotation.SuppressLint("PrivateApi")
     private void attach(String group,Object d,long token){
         try{
             Class<?> api=Class.forName("android.hardware.IBYDAutoListener",false,app.getClassLoader());

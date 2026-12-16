@@ -13,7 +13,7 @@ final class EngineeringDigest {
             if(recent.size()==40)recent.removeLast();
             recent.addFirst(now+" "+line);
         }
-        EngineeringService service=EngineeringService.live;
+        EngineeringService service=EngineeringService.live();
         if(service!=null && service.data!=null)service.data.info("comando."+now,line);
     }
 

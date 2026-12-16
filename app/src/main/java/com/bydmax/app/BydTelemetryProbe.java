@@ -55,6 +55,7 @@ final class BydTelemetryProbe {
         }
     }
 
+    @android.annotation.SuppressLint("PrivateApi")
     static String read(Context context) {
         Context app = context.getApplicationContext();
         StringBuffer report = new StringBuffer("Sondagem DiLink com as permissões do aplicativo");

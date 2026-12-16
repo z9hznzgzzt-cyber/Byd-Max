@@ -11,6 +11,7 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=35)
 public class Version61Test {
+    @SuppressWarnings("unused")
     public static class Devices {
         int attempts,temperature=22;
         boolean denied;
@@ -69,7 +70,7 @@ public class Version61Test {
         r.accept(EQ,1d,SignalValue.Source.POLL,4,4,0,false);
         VehicleSnapshot s=r.snapshot(7_400_000_000L);
         assertEquals("Personalizado",s.label(EQ));
-        assertEquals(1d,s.value(EQ),0);
+        assertEquals(1d,java.util.Objects.requireNonNull(s.value(EQ)),0);
         // The firmware polls EQ every 3 s. Keep its 9 s validity independent of voice suppression.
         assertTrue(r.accept(EQ,1d,SignalValue.Source.POLL,9_000_000_000L,9_000_000_001L,0,false));
         assertEquals("Personalizado",r.snapshot(9_500_000_000L).label(EQ));

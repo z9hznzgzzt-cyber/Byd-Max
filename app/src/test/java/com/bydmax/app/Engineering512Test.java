@@ -15,6 +15,7 @@ import static org.junit.Assert.*;
 @Config(sdk=35)
 public class Engineering512Test {
     @Rule public TemporaryFolder tmp=new TemporaryFolder();
+    @SuppressWarnings("unused")
     public static class Ids {
         public static class NewGroup {
             public static final int LAMP=-11;
@@ -24,13 +25,16 @@ public class Engineering512Test {
             public static class Another { public static final int ALIAS=-11; }
         }
     }
+    @SuppressWarnings("unused")
     public static class Wrapper {
         public int featureId=-11;
         public int getFeatureType(){return 7;}
         public int getAreaId(){return 2;}
         public Values getData(){return new Values();}
     }
+    @SuppressWarnings("unused")
     public static class Values {public double[] doubleArrayValue={1.5,2.5};}
+    @SuppressWarnings("unused")
     public static class Mixed {
         public int intValue=0;
         public double doubleValue=1.5;
@@ -39,11 +43,13 @@ public class Engineering512Test {
         public float[] floatArrayValue={3};
         public int getIntValue(){throw new SecurityException();}
     }
+    @SuppressWarnings("unused")
     public static class Unknown {
         public String secret="PRIVATE";
         public void setFoo(){throw new AssertionError();}
         public int getFoo(){throw new AssertionError();}
     }
+    @SuppressWarnings("unused")
     public static class Scalar {public double getDoubleValue(){return 3.5;}}
     @Test public void typedValuesAndMetadata(){
         EngineeringSession s=new EngineeringSession();
@@ -62,7 +68,7 @@ public class Engineering512Test {
         EngineeringSession s=new EngineeringSession();
         s.features.index(Ids.class,()->{});
         assertEquals(1,s.features.names.size());
-        assertTrue(s.features.names.get(-11).contains("Another.ALIAS"));
+        assertTrue(Objects.requireNonNull(s.features.names.get(-11)).contains("Another.ALIAS"));
         Engineering511Test.Device device=new Engineering511Test.Device();
         EngineeringEvents adapter=new EngineeringEvents();
         assertTrue(adapter.attach("light",device,device.getClass().getMethod("registerListener",android.hardware.IBYDAutoListener.class),s));
@@ -72,7 +78,7 @@ public class Engineering512Test {
         String monitor=s.display(0,"",10);
         assertTrue(monitor.contains("[NOVO]") && monitor.contains("NewGroup.LAMP"));
         assertTrue(monitor.contains("[DESCONHECIDO]") && monitor.contains("20"));
-        assertEquals("[1.5, 2.5]",s.signals.get("light.push.-11@2").value);
+        assertEquals("[1.5, 2.5]",Objects.requireNonNull(s.signals.get("light.push.-11@2")).value);
         assertEquals(-11,new JSONObject(s.events.getFirst()).getInt("featureId"));
         assertEquals("7",s.inventory.get("light.push.-11@2.tipo"));
         assertNull(device.listener);
@@ -105,7 +111,7 @@ public class Engineering512Test {
         }
     }
     private String read(ZipFile z,String file)throws IOException{
-        try(Scanner sc=new Scanner(z.getInputStream(z.getEntry(file)),"UTF-8").useDelimiter("\\A")){return sc.next();}
+        try(Scanner sc=new Scanner(z.getInputStream(z.getEntry(file)),java.nio.charset.StandardCharsets.UTF_8.name()).useDelimiter("\\A")){return sc.next();}
     }
     @Test public void boundedMonitorKeepsNewestAndFindsRawMethod(){
         EngineeringSession s=new EngineeringSession();
@@ -139,7 +145,7 @@ public class Engineering512Test {
                     org.robolectric.Robolectric.buildActivity(EngineeringActivity.class).setup()){
             java.lang.reflect.Field field=EngineeringActivity.class.getDeclaredField("body");
             field.setAccessible(true);
-            android.widget.TextView body=(android.widget.TextView)field.get(controller.get());
+            android.widget.TextView body=Objects.requireNonNull((android.widget.TextView)field.get(controller.get()));
             android.text.Spanned text=(android.text.Spanned)body.getText();
             android.text.style.ClickableSpan[] spans=text.getSpans(0,text.length(),android.text.style.ClickableSpan.class);
             assertEquals(1,spans.length);
@@ -204,7 +210,7 @@ public class Engineering512Test {
         }
         e.close();e.drain(s,12);
         assertEquals(4000,s.timestamps.get());
-        assertEquals(4000,s.signals.get("setting.push.592445488").calls);
+        assertEquals(4000,Objects.requireNonNull(s.signals.get("setting.push.592445488")).calls);
         assertEquals(1,s.events.size());
         assertFalse(s.inventory.containsKey("Eventos descartados"));
     }
@@ -258,7 +264,7 @@ public class Engineering512Test {
         empty.finish();
         assertThrows(EngineeringJournal.EmptySession.class,()->empty.save(root,"test"));
         assertEquals(2,Objects.requireNonNull(root.list((d,n)->n.endsWith(".zip"))).length);
-        assertEquals("eng-12346",EngineeringJournal.latest(root).getName());
+        assertEquals("eng-12346",Objects.requireNonNull(EngineeringJournal.latest(root)).getName());
     }
     @Test public void states(){
         EngineeringDecoder d=new EngineeringDecoder();

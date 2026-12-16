@@ -5,8 +5,8 @@ import android.widget.*;
 import java.util.*;
 import com.bydmax.app.VehicleCapabilities.Operation;
 import static com.bydmax.app.VehicleCapabilities.Operation.*;
-import static android.view.ViewGroup.LayoutParams.*;
 
+@android.annotation.SuppressLint("ViewConstructor")
 final class VehiclePages extends LinearLayout {
     private static final String[] SECTIONS={"Climatização","Carroceria e acesso","Luzes","Condução e som","Recarga"};
     private final MainActivity host;
@@ -137,7 +137,8 @@ final class VehiclePages extends LinearLayout {
     private void reading(LinearLayout body, Operation op, String title, String suffix) {
         if (c.demo || !c.visible(op)) return;
         TextView text = label(body, "", 15);
-        bindings.add(() -> text.setText(title + " · " + (c.known(op) ? c.get(op) + suffix : "—")));
+        bindings.add(() -> text.setText(host.getString(R.string.vehicle_reading_format,
+                title, c.known(op) ? c.get(op) + suffix : "—")));
     }
 
     private void options(LinearLayout body,Operation op,String title,String... labels) {
@@ -169,7 +170,7 @@ final class VehiclePages extends LinearLayout {
                 String value=v==null?"—":v.label(k);
                 if(s==null && k.pushOnly())value="Aguardando evento";
                 if(s!=null && s.status==SignalValue.Status.STALE)value="— · desatualizado";
-                row.setText(k.label+"    "+value);
+                row.setText(host.getString(R.string.vehicle_signal_row_format, k.label, value));
             });
         }
     }
@@ -270,8 +271,9 @@ final class VehiclePages extends LinearLayout {
                     label(body,"Recarga AC",18);
                     readings(body,VehicleSignalCatalog.CAP,VehicleSignalCatalog.GUN,VehicleSignalCatalog.PLUG,
                             VehicleSignalCatalog.BMS,VehicleSignalCatalog.REST,VehicleSignalCatalog.HV,VehicleSignalCatalog.AMPS);
-                    TextView power=label(body,"",16);
-                    bindings.add(()->power.setText("Potência estimada · "+(c.current==null?"—":c.current.chargePower())));
+                    TextView power = label(body, "", 16);
+                    bindings.add(() -> power.setText(host.getString(R.string.vehicle_charge_power_format,
+                            c.current == null ? "—" : c.current.chargePower())));
                     label(body,"Carregador sem fio",18);
                     readings(body,VehicleSignalCatalog.WIRELESS,VehicleSignalCatalog.PHONE);
                     break;
@@ -288,7 +290,7 @@ final class VehiclePages extends LinearLayout {
                             int minutes = c.get(SCHEDULE);
                             String time = c.known(SCHEDULE) ? String.format(Locale.ROOT, "%02d:%02d",
                                     minutes / 60, minutes % 60) : "—";
-                            schedule.setText("Agendamento · " + state + " · " + time);
+                            schedule.setText(host.getString(R.string.vehicle_schedule_format, state, time));
                         });
                     }
                 } else if(c.visible(SCHEDULE)) {

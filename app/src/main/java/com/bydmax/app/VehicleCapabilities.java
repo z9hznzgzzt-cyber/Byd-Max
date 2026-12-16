@@ -26,8 +26,13 @@ final class VehicleCapabilities {
         return caps;
     }
 
+    private int flagValue(String flag) {
+        Integer value = flags.get(flag);
+        return value == null ? -1 : value;
+    }
+
     boolean supports(String flag,boolean method,Number reading) {
-        return flags.getOrDefault(flag,-1)==1 && method && reading!=null &&
+        return flagValue(flag)==1 && method && reading!=null &&
                 Double.isFinite(reading.doubleValue()) && !absent(reading.doubleValue());
     }
 
@@ -46,10 +51,10 @@ final class VehicleCapabilities {
         for(int i=1;i<=4;i++)
             add(repo,"Vidro "+i,"CAR_WINDOW",BODY,"BodyWindowCtrlState",BODY,"WindowOpenPercent",i,2,0,4);
         add(repo,"Todos os vidros","CAR_WINDOW",BODY,"AllWindowState",BODY,"WindowOpenPercent",1,4,0,4);
-        String roof=flags.containsKey("MOONROOF") && flags.get("MOONROOF")!=-1?"MOONROOF":"SUNROOF";
+        String roof=flagValue("MOONROOF")!=-1?"MOONROOF":"SUNROOF";
         add(repo,"Teto",roof,BODY,"MoonRoofState",BODY,"MoonRoofState",0,1,0,4);
         add(repo,"Persiana","SUNSHADE",BODY,"SunshadeState",BODY,"SunshadeState",0,1,0,4);
-        boolean shade=flags.getOrDefault("SUNSHADE",-1)==1;
+        boolean shade=flagValue("SUNSHADE")==1;
         add(repo,"Parar teto/persiana",shade?"SUNSHADE":roof,BODY,"MoonRoofAndSunshadeStop",
                 BODY,shade?"SunshadeState":"MoonRoofState",0,0,0,0);
         add(repo,"Rotação","ROTATION",SET,"PadRotation",SET,"PadRotation",0,1,0,2);
@@ -60,10 +65,12 @@ final class VehicleCapabilities {
 
     private void add(BydVehicleRepository repo,String label,String flag,String writer,String set,
                      String source,String get,int area,int count,int min,int max) {
-        if(flags.getOrDefault(flag,-1)!=1 || devices.get(writer)==null || devices.get(source)==null)return;
+        Object writerDevice=devices.get(writer);
+        Object sourceDevice=devices.get(source);
+        if(flagValue(flag)!=1 || writerDevice==null || sourceDevice==null)return;
         try {
-            BydCommandPort.BodyCommand cmd=new BydCommandPort.BodyCommand(name->repo.device(name),label,devices.get(writer),
-                    "set"+set,devices.get(source),"get"+get,area,count,min,max);
+            BydCommandPort.BodyCommand cmd=new BydCommandPort.BodyCommand(name -> repo == null ? null : repo.device(name),
+                    label,writerDevice,"set"+set,sourceDevice,"get"+get,area,count,min,max);
             cmd.state();
             commands.add(cmd);
         } catch(Exception | LinkageError ignored) { /* assinatura ou leitura indisponível */ }
@@ -71,7 +78,7 @@ final class VehicleCapabilities {
 
     Number optional(String flag,String source,String method,int... args) {
         Object device=devices.get(source);
-        if(flags.getOrDefault(flag,-1)!=1 || device==null)return null;
+        if(flagValue(flag)!=1 || device==null)return null;
         try {
             Number n=(Number)(args.length==0?device.getClass().getMethod(method).invoke(device):
                     device.getClass().getMethod(method,int.class).invoke(device,args[0]));

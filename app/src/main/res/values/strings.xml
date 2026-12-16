@@ -77,4 +77,10 @@
     <string name="adb_brightness">Brilho da tela · consultar e ajustar</string>
     <string name="adb_connecting">Conectando ao ADB local…</string>
     <string name="adb_state">%1$s\n%2$s</string>
+    <string name="engineering_starting_session">Iniciando nova sessão…</string>
+    <string name="engineering_drag_handle">⠿   Engenharia   ·   arraste aqui</string>
+    <string name="vehicle_reading_format">%1$s · %2$s</string>
+    <string name="vehicle_signal_row_format">%1$s    %2$s</string>
+    <string name="vehicle_charge_power_format">Potência estimada · %1$s</string>
+    <string name="vehicle_schedule_format">Agendamento · %1$s · %2$s</string>
 </resources>

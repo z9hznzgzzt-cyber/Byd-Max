@@ -33,7 +33,7 @@ public class VehicleReplayTest {
     }
     @Test public void suspensionAndReconnection(){
         emit(GEAR,20,4);
-        assertEquals(SignalValue.Status.STALE,store.snapshot(ms(60000)).readings.get(GEAR).status);
+        assertEquals(SignalValue.Status.STALE,java.util.Objects.requireNonNull(store.snapshot(ms(60000)).readings.get(GEAR)).status);
         long epoch=store.reset();
         assertFalse(store.accept(GEAR,1d,POLL,ms(59999),ms(60010),0,false));
         assertTrue(store.accept(GEAR,2d,PUSH,ms(60012),ms(60012),epoch,false));
@@ -45,13 +45,13 @@ public class VehicleReplayTest {
         VehicleSnapshot live=store.snapshot(ms(100));
         assertSame(live,store.snapshot(ms(600000)));
         for(VehicleSignalCatalog k:VehicleSignalCatalog.values())if(k.pushOnly())
-            assertEquals(k.name(),SignalValue.Status.VALID,live.readings.get(k).status);
+            assertEquals(k.name(),SignalValue.Status.VALID,java.util.Objects.requireNonNull(live.readings.get(k)).status);
         assertFalse(store.accept(LOW,null,POLL,ms(600001),ms(600002),0,false));
         long session=store.reset();
         VehicleSnapshot reset=store.snapshot(ms(600003));
         assertNotSame(live,reset);
         for(VehicleSignalCatalog k:VehicleSignalCatalog.values())if(k.pushOnly())
-            assertEquals(k.name(),SignalValue.Status.STALE,reset.readings.get(k).status);
+            assertEquals(k.name(),SignalValue.Status.STALE,java.util.Objects.requireNonNull(reset.readings.get(k)).status);
         assertTrue(store.accept(LOW,0d,PUSH,ms(600004),ms(600004),session,false));
         assertEquals("OFF",store.snapshot(ms(600005)).label(LOW));
     }
@@ -82,7 +82,7 @@ public class VehicleReplayTest {
         assertNull(resolve("bodywork",947912744,3));
         assertNull(resolve("setting",947912744,2));
         emit(resolve("bodywork",947912744,2),580940,98);
-        assertEquals(98,store.snapshot(ms(581000)).value(WINDOW2),0);
+        assertEquals(98,java.util.Objects.requireNonNull(store.snapshot(ms(581000)).value(WINDOW2)),0);
         assertNull(store.snapshot(ms(581000)).value(WINDOW1));
     }
     @Test public void presetsAndSeparateZones(){
@@ -109,7 +109,7 @@ public class VehicleReplayTest {
         assertTrue(s.display(0,"@bodywork",10).contains("mín -26.6 / máx 494.9"));
     }
     private static String read(ZipFile zip,String entry)throws IOException{
-        try(Scanner scan=new Scanner(zip.getInputStream(zip.getEntry(entry)),"UTF-8").useDelimiter("\\A")){
+        try(Scanner scan=new Scanner(zip.getInputStream(zip.getEntry(entry)),java.nio.charset.StandardCharsets.UTF_8.name()).useDelimiter("\\A")){
             return scan.next();
         }
     }
