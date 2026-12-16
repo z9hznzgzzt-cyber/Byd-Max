@@ -133,7 +133,7 @@ final class SongProSignalCatalog {
             case "light.push.985661476":title="DRL automático";states=new String[]{null,"Ligado","Desligado"};break;
             case "audio.push.1108344840":title="Volume";break;
             case "audio.push.1108344868":title="Volume de navegação";break;
-            case "audio.push.1249906718":title="Botão de voz";states=new String[]{"Solto","Pressão inicial","Pressão longa"};break;
+            case "audio.push.1249906718":title="Botão de voz";states=new String[]{"Solto / inativo","Pressionado (Estado 1)","Pulso / Evento 2 (experimental)"};break;
             case "setting.push.1106247688":title="Motor da tela";states=new String[]{null,"Movendo","Parado"};break;
             case "setting.push.1106247692":title="Rotação da tela";states=new String[]{"Parado","Vertical","Horizontal"};break;
             case "setting.push.1106247694":title="Acionamento da rotação";break;

@@ -25,7 +25,7 @@ enum VehicleSignalCatalog {
     REST("Tempo restante", "charging", 0, 0, "getChargingRestTime", 1000, " min"),
     WIRELESS("Indução", "charging", 0, 0, "getWirelessChargingSwitchState", 1000, "", "", "Habilitada", "Desabilitada"),
     PHONE("Celular", "charging", 0, 0, "getWirelessChargingState", 1000, "", "Carregando", "", "", "Aguardando"),
-    VOICE("Tecla de voz", "audio", 1249906718, 0, "", 5000, "", "Solta", "Pressionada", "Longa"),
+    VOICE("Tecla de voz", "audio", 1249906718, 0, "", 5000, "", "Solto / inativo","Pressionado (Estado 1)","Pulso / Evento 2 (experimental)"),
     MEDIA("Volume de mídia", "android", 0, 0, "volumeMusic", 1000, ""),
     KEY_POWER("Power", "audio", 1108344846, 0, "", 5000, ""),
     KEY_MUTE("Tecla mudo", "audio", -1728052703, 0, "", 5000, ""),
@@ -142,6 +142,8 @@ enum VehicleSignalCatalog {
     }
     static String key(String device,int id,int area){return device+":"+id+":"+area;}
     static VehicleSignalCatalog resolve(String device,int id,int area){
+        // 1267728400 colide entre BODYWORK_WINDOW_RIGHT_FRONT_PERCENT e SET_CAR_R_VIEW.
+        // Song Pro 2025: setting.getRightViewMirrorFlipAngle() espelha o % do vidro dianteiro direito.
         if(id==0 || id==1267728400)return null;
         if(area==0){
             Map<Integer,VehicleSignalCatalog> group=byId.get(device);

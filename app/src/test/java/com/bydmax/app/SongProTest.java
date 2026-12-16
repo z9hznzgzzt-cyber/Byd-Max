@@ -98,14 +98,98 @@ public class SongProTest {
         int calls, reads, position, speed;
         public int getGearboxAutoModeType(){return 1;}
         public int getCurrentSpeed(){return speed;}
-        public int getPadRotation(){reads++;return position;}
         public int setPadRotation(int value){calls++;position=value;return 37;}
+    }
+
+    @Test public void rotationNeedsOnlyFlagAndSetter(){
+        VehicleCapabilities caps=new VehicleCapabilities();
+        caps.devices.put(VehicleCapabilities.SET,new Rotation());
+        caps.flags.put("ROTATION",0);
+        caps.discover(null);
+        assertTrue(caps.commands.isEmpty());
+        caps.flags.put("ROTATION",1);
+        caps.discover(null);
+        assertEquals(1,caps.commands.size());
+        assertEquals("setPadRotation",caps.commands.get(0).setter.getName());
+        caps.devices.put(VehicleCapabilities.SET,new Object());
+        caps.discover(null);
+        assertTrue(caps.commands.isEmpty());
+    }
+
+    @SuppressWarnings("unused")
+    public static class Hardware {
+        int lock;
+        int[] args;
+        public int getGearboxAutoModeType(){return 1;}
+        public int getCurrentSpeed(){return 0;}
+        public int getDoorLock(){return lock;}
+        public int getDoorLockStatus(int zone){return 1;}
+        public int setDoorLock(int value){return -2147482648;}
+        public int getWindowPercent(int area){return area==1?0:45;}
+        public int getWindowState(int area){return area==1?0:1;}
+        public int setBodyWindowCtrlState(int area,int value){args=new int[]{area,value};return 0;}
+        public int setAllWindowState(int a,int b,int c,int d){args=new int[]{a,b,c,d};return 0;}
+    }
+
+    @Test public void lockHiddenOnNegativeReadOrUnsupportedWrite()throws Exception{
+        Hardware h=new Hardware();
+        VehicleCapabilities caps=new VehicleCapabilities();
+        caps.flags.put("CAR_SETTINGS",1);
+        caps.devices.put(VehicleCapabilities.SET,h);
+        caps.devices.put(VehicleCapabilities.LOCKS,h);
+        for(int n:new int[]{-10011,-1,65535}){
+            h.lock=n;
+            caps.discover(null);
+            assertTrue(caps.commands.isEmpty());
+        }
+        h.lock=1;
+        caps.discover(null);
+        assertEquals(1,caps.commands.size());
+        BydCommandPort.BodyCommand cmd=new BydCommandPort.BodyCommand(name->h,
+                "Travas",h,"setDoorLock",h,"getDoorLockStatus",1,1,0,2);
+        assertTrue(cmd.send(1,()->true).contains("bruto=-2147482648"));
+        caps.discover(null);
+        assertTrue(caps.commands.isEmpty());
+        caps.devices.put(VehicleCapabilities.SET,new Hardware(){});
+        caps.discover(null);
+        assertEquals(1,caps.commands.size());
+    }
+
+    @Test public void windowButtonsAndReadback()throws Exception{
+        Hardware h=new Hardware();
+        VehicleCapabilities caps=new VehicleCapabilities();
+        caps.flags.put("CAR_WINDOW",1);
+        caps.devices.put(VehicleCapabilities.BODY,h);
+        caps.discover(null);
+        assertEquals(5,caps.commands.size());
+        assertEquals("0% Fechado",caps.commands.get(0).state());
+        assertEquals("45% Aberto",caps.commands.get(1).state());
+        String[] names={"Abrir","Fechar","Parar"};
+        int[] values={1,4,0};
+        for(BodyPanel.WindowAction action:BodyPanel.WindowAction.values()){
+            int expected=values[action.ordinal()];
+            assertEquals(names[action.ordinal()],action.label);
+            for(boolean all:new boolean[]{false,true}){
+                BydCommandPort.BodyCommand cmd=new BydCommandPort.BodyCommand(name->h,"Vidros",h,
+                        all?"setAllWindowState":"setBodyWindowCtrlState",h,null,all?1:2,all?4:2,0,4);
+                cmd.send(action.value,()->true);
+                assertArrayEquals(all?new int[]{expected,expected,expected,expected}:new int[]{2,expected},h.args);
+            }
+        }
+    }
+
+    @Test public void neutralVoiceStates(){
+        SongProSignalCatalog.Definition d=SongProSignalCatalog.lookup("audio.push.1249906718");
+        assertEquals("Solto / inativo",d.format("0"));
+        assertEquals("Pressionado (Estado 1)",d.format("1"));
+        assertEquals("Pulso / Evento 2 (experimental)",d.format("2"));
     }
 
     @Test public void oneGestureOneCallAndReadback() throws Exception {
         Rotation device=new Rotation();
         BydCommandPort.BodyCommand cmd=new BydCommandPort.BodyCommand(name->device,
-                "Rotação",device,"setPadRotation",device,"getPadRotation",0,1,0,2);
+                "Rotação",device,"setPadRotation",device,null,0,1,0,2);
+        cmd.orientation=()->{device.reads++;return String.valueOf(device.position);};
         VehicleCommandController c=new VehicleCommandController();
         String result=c.bodywork(cmd,1,true,c.epoch(),()->true);
         assertTrue(result,result.contains("bruto=37") && result.contains("0 → 1"));

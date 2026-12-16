@@ -27,7 +27,10 @@ final class BodyPanel {
             a.runOnUiThread(()->{
                 if(a.isDestroyed() || a.isFinishing() || epoch!=controller.epoch())return;
                 String[] labels=new String[caps.commands.size()];
-                for(int i=0;i<labels.length;i++)labels[i]=caps.commands.get(i).label;
+                for(int i=0;i<labels.length;i++){
+                    BydCommandPort.BodyCommand cmd=caps.commands.get(i);
+                    labels[i]=cmd.label+(cmd.preview.isEmpty()?"":" · "+cmd.preview);
+                }
                 new AlertDialog.Builder(a).setTitle((probe?"Sonda":"Carroceria e energia")+
                         " · P + 0 km/h"+extra+(labels.length==0?"\nSem comandos disponíveis":""))
                         .setItems(labels,(d,i)->prompt(a,caps.commands.get(i),epoch,probe))
@@ -40,7 +43,33 @@ final class BodyPanel {
         if(n!=null)s.append("\n").append(label).append(" · ").append(n);
     }
 
+    enum WindowAction {
+        OPEN("Abrir",1), CLOSE("Fechar",4), STOP("Parar",0);
+        final String label;
+        final int value;
+        WindowAction(String label,int value){this.label=label;this.value=value;}
+    }
+
     private static void prompt(Activity a,BydCommandPort.BodyCommand cmd,long epoch,boolean probe){
+        if(cmd.window() && !probe){
+            LinearLayout buttons=new LinearLayout(a);
+            TextView state=new TextView(a);
+            state.setText(cmd.preview);
+            LinearLayout content=new LinearLayout(a);
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.addView(state);
+            content.addView(buttons);
+            for(WindowAction action:WindowAction.values()){
+                Button button=new Button(a);
+                button.setText(action.label);
+                button.setOnClickListener(v->send(a,cmd,epoch,false,action.value,state));
+                buttons.addView(button,new LinearLayout.LayoutParams(0,-2,1));
+            }
+            new AlertDialog.Builder(a).setTitle(cmd.label+" · P + 0 km/h")
+                    .setMessage("Mantenha a área livre. Cada toque envia um comando.")
+                    .setView(content).setNegativeButton("Voltar",null).show();
+            return;
+        }
         EditText input=new EditText(a);
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         input.setHint(cmd.min+" a "+cmd.max);
@@ -59,34 +88,42 @@ final class BodyPanel {
             if(!cmd.constants.isEmpty() && !cmd.constants.containsValue(value)){
                 toast(a,"Use uma constante listada");return;
             }
-            if(!busy.compareAndSet(false,true)){toast(a,"Aguarde a releitura");return;}
-            java.util.concurrent.atomic.AtomicBoolean foreground=new java.util.concurrent.atomic.AtomicBoolean(true);
-            Application.ActivityLifecycleCallbacks lifecycle=new Application.ActivityLifecycleCallbacks(){
-                public void onActivityPaused(@androidx.annotation.NonNull Activity activity){
-                    if(activity==a)foreground.set(false);
-                }
-                public void onActivityStarted(@androidx.annotation.NonNull Activity activity){}
-                public void onActivityStopped(@androidx.annotation.NonNull Activity activity){}
-                public void onActivityResumed(@androidx.annotation.NonNull Activity activity){}
-                public void onActivityDestroyed(@androidx.annotation.NonNull Activity activity){}
-                public void onActivityCreated(@androidx.annotation.NonNull Activity activity,android.os.Bundle state){}
-                public void onActivitySaveInstanceState(@androidx.annotation.NonNull Activity activity,@androidx.annotation.NonNull android.os.Bundle state){}
-            };
-            a.getApplication().registerActivityLifecycleCallbacks(lifecycle);
-            long issued=android.os.SystemClock.elapsedRealtime();
-            worker.execute(()->{
-                String result;
-                try {result=controller.bodywork(cmd,value,true,epoch,()->foreground.get() && !a.isFinishing() && !a.isDestroyed() && !a.isChangingConfigurations() &&
-                        android.os.SystemClock.elapsedRealtime()-issued<=1000);}
-                catch(Exception | LinkageError e){result="Erro "+e;}
-                finally {
-                    a.getApplication().unregisterActivityLifecycleCallbacks(lifecycle);
-                    busy.set(false);
-                }
-                EngineeringDigest.record((probe?"Sonda ":"Controle ")+cmd.label+" "+value+" "+result);
-                toast(a,result);
-            });
+            send(a,cmd,epoch,probe,value,null);
         }).show();
+    }
+
+    private static void send(Activity a,BydCommandPort.BodyCommand cmd,long epoch,boolean probe,
+                             int value,TextView state){
+        if(!busy.compareAndSet(false,true)){toast(a,"Aguarde a releitura");return;}
+        java.util.concurrent.atomic.AtomicBoolean foreground=new java.util.concurrent.atomic.AtomicBoolean(true);
+        Application.ActivityLifecycleCallbacks lifecycle=new Application.ActivityLifecycleCallbacks(){
+            public void onActivityPaused(@androidx.annotation.NonNull Activity activity){
+                if(activity==a)foreground.set(false);
+            }
+            public void onActivityStarted(@androidx.annotation.NonNull Activity activity){}
+            public void onActivityStopped(@androidx.annotation.NonNull Activity activity){}
+            public void onActivityResumed(@androidx.annotation.NonNull Activity activity){}
+            public void onActivityDestroyed(@androidx.annotation.NonNull Activity activity){}
+            public void onActivityCreated(@androidx.annotation.NonNull Activity activity,android.os.Bundle state){}
+            public void onActivitySaveInstanceState(@androidx.annotation.NonNull Activity activity,@androidx.annotation.NonNull android.os.Bundle state){}
+        };
+        a.getApplication().registerActivityLifecycleCallbacks(lifecycle);
+        long issued=android.os.SystemClock.elapsedRealtime();
+        worker.execute(()->{
+            String result;
+            try {result=controller.bodywork(cmd,value,true,epoch,()->foreground.get() && !a.isFinishing() && !a.isDestroyed() && !a.isChangingConfigurations() &&
+                    android.os.SystemClock.elapsedRealtime()-issued<=1000);}
+            catch(Exception | LinkageError e){result="Erro "+e;}
+            finally {
+                a.getApplication().unregisterActivityLifecycleCallbacks(lifecycle);
+                busy.set(false);
+            }
+            EngineeringDigest.record((probe?"Sonda ":"Controle ")+cmd.label+" "+value+" "+result);
+            if(state!=null){
+                String feedback=result;
+                a.runOnUiThread(()->state.setText(feedback));
+            }else toast(a,result);
+        });
     }
 
     static void toast(Activity a,String text){

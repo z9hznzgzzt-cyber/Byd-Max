@@ -15,6 +15,41 @@ final class BydCommandPort implements VehicleCommandController.Port {
     static final class BodyCommand {
         private final java.util.function.Function<String,Object> resolve;
         final String label;
+        String preview="";
+        java.util.function.Supplier<String> orientation=()->"Orientação indisponível";
+        private static final java.util.Set<Class<?>> unsupportedLocks=java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+        boolean window(){
+            return setter.getName().equals("setBodyWindowCtrlState") || setter.getName().equals("setAllWindowState");
+        }
+
+        private boolean lock(){return setter.getName().equals("setDoorLock");}
+
+        private String windowState(int zone)throws Blocked{
+            String percent="", binary="";
+            for(String name:new String[]{"getWindowPercent","getWindowOpenPercent","getWindowState"}){
+                if(!percent.isEmpty() && !name.equals("getWindowState"))continue;
+                try {
+                    Object value=reader.getClass().getMethod(name,int.class).invoke(reader,zone);
+                    if(!(value instanceof Number))continue;
+                    double n=((Number)value).doubleValue();
+                    if(name.equals("getWindowState")){
+                        if(n==0 || n==1)binary=n==0?"Fechado":"Aberto";
+                    }else if(n>=0 && n<=100)percent=value+"%";
+                }catch(ReflectiveOperationException | RuntimeException ignored){ /* Há firmwares com uma única leitura. */ }
+            }
+            if(percent.isEmpty() && binary.isEmpty())throw new Blocked("Vidro sem leitura");
+            return (percent+" "+binary).trim();
+        }
+
+        private void checkLock()throws Exception{
+            try {
+                Object value=target.getClass().getMethod("getDoorLock").invoke(target);
+                if(!(value instanceof Number))throw new Blocked("Travas sem leitura");
+                double n=((Number)value).doubleValue();
+                if(!Double.isFinite(n) || n<0 || VehicleCapabilities.absent(n))throw new Blocked("Travas indisponíveis");
+            }catch(NoSuchMethodException ignored){ /* Usar getDoorLockStatus da HAL de travas. */ }
+        }
         final Object target, reader;
         final Method setter, getter;
         final int area, min, max;
@@ -32,9 +67,10 @@ final class BydCommandPort implements VehicleCommandController.Port {
             Class<?>[] types=new Class<?>[count];
             Arrays.fill(types,int.class);
             setter=target.getClass().getMethod(set,types);
-            getter=reader.getClass().getMethod(get,area==0?new Class<?>[0]:new Class<?>[]{int.class});
-            if(Modifier.isStatic(setter.getModifiers()) || Modifier.isStatic(getter.getModifiers()))
+            getter=window() || set.equals("setPadRotation") ? null : reader.getClass().getMethod(get,area==0?new Class<?>[0]:new Class<?>[]{int.class});
+            if(Modifier.isStatic(setter.getModifiers()) || (getter!=null && Modifier.isStatic(getter.getModifiers())))
                 throw new Blocked("Método estático");
+            if(window())return;
             String token=set.substring(3).replaceAll("([a-z])([A-Z])","$1_$2").toUpperCase(java.util.Locale.ROOT);
             for(java.lang.reflect.Field f:target.getClass().getFields()){
                 if(f.getType()==int.class && Modifier.isStatic(f.getModifiers()) &&
@@ -50,10 +86,22 @@ final class BydCommandPort implements VehicleCommandController.Port {
         }
 
         String state() throws Exception {
+            if(lock() && unsupportedLocks.contains(target.getClass()))throw new Blocked("Travas sem suporte");
+            return readback();
+        }
+
+        private String readback() throws Exception {
+            if(setter.getName().equals("setPadRotation"))return orientation.get();
+            if(lock())checkLock();
             StringBuilder s=new StringBuilder();
             for(int i=area;i<=(setter.getParameterCount()==4?4:area);i++){
+                if(window()){
+                    if(i>area)s.append(" / ");
+                    s.append(windowState(i));
+                    continue;
+                }
                 Number n=read(i);
-                if(n==null || !Double.isFinite(n.doubleValue()) || VehicleCapabilities.absent(n.doubleValue()))
+                if(n==null || (lock() && n.doubleValue()<0) || !Double.isFinite(n.doubleValue()) || VehicleCapabilities.absent(n.doubleValue()))
                     throw new Blocked("Leitura inválida "+n);
                 if(i>area)s.append('/');
                 s.append(n);
@@ -81,11 +129,16 @@ final class BydCommandPort implements VehicleCommandController.Port {
                     SystemClock.elapsedRealtimeNanos()-start);
             if(gate!=SafetyGate.Decision.ALLOWED)return gate.message;
             String result;
-            try { result=String.valueOf(setter.invoke(target,args)); }
+            try {
+                Object raw=setter.invoke(target,args);
+                result=String.valueOf(raw);
+                if(lock() && raw instanceof Number && ((Number)raw).longValue()==-2147482648L)
+                    unsupportedLocks.add(target.getClass());
+            }
             catch(Exception e){result="erro "+e.getClass().getSimpleName();}
             SystemClock.sleep(450);
             String after;
-            try {after=state();} catch(Exception e){after="indisponível "+e.getMessage();}
+            try {after=readback();} catch(Exception e){after="indisponível "+e.getMessage();}
             return setter.getName()+Arrays.toString(args)+" bruto="+result+" · "+before+" → "+after;
         }
     }

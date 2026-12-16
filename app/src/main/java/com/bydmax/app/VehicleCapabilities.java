@@ -9,6 +9,16 @@ final class VehicleCapabilities {
     final java.util.Map<String,Integer> flags=new java.util.LinkedHashMap<>();
     final java.util.Map<String,Object> devices=new java.util.LinkedHashMap<>();
 
+    private java.util.function.Supplier<String> orientation=()->"Orientação indisponível";
+
+    private static String orientation(android.content.Context context){
+        switch(context.getResources().getConfiguration().orientation){
+            case android.content.res.Configuration.ORIENTATION_PORTRAIT:return "Vertical";
+            case android.content.res.Configuration.ORIENTATION_LANDSCAPE:return "Horizontal";
+            default:return "Orientação indisponível";
+        }
+    }
+
     static int flag(android.content.Context context,String key) {
         try {return android.provider.Settings.System.getInt(context.getContentResolver(),"EXIST_"+key,-1);}
         catch(RuntimeException ignored){return -1;}
@@ -16,6 +26,7 @@ final class VehicleCapabilities {
 
     static VehicleCapabilities detect(android.content.Context context,BydVehicleRepository repo) {
         VehicleCapabilities caps=new VehicleCapabilities();
+        caps.orientation=()->orientation(context);
         for(String key:("AC AC_DEFROST CAR_SETTINGS CAR_WINDOW FAN LOOP RAPID_PURIFICATION READING_LIGHT ROTATION "+
                 "SPEED_LEVEL SUNSHADE MOONROOF SUNROOF CAR_DORMANT_WINDOW DRIVER_SEAT_HEATING PASSENGER_SEAT_HEATING SEAT_VENTILATION "+
                 "PASSENGER_SEAT_VENTILATION ATMOSPHERE_LIGHT MULTICOLOR_LIGHT").split(" ")) {
@@ -57,7 +68,7 @@ final class VehicleCapabilities {
         boolean shade=flagValue("SUNSHADE")==1;
         add(repo,"Parar teto/persiana",shade?"SUNSHADE":roof,BODY,"MoonRoofAndSunshadeStop",
                 BODY,shade?"SunshadeState":"MoonRoofState",0,0,0,0);
-        add(repo,"Rotação","ROTATION",SET,"PadRotation",SET,"PadRotation",0,1,0,2);
+        add(repo,"Rotação","ROTATION",SET,"PadRotation",SET,null,0,1,0,2);
         add(repo,"Energia · regeneração","CAR_SETTINGS",SET,"EnergyFeedback",SET,"EnergyFeedback",0,1,1,2);
         add(repo,"Energia · SOC (%)","CAR_SETTINGS",SET,"SOCTarget",SET,"SOCTarget",0,1,25,70);
         add(repo,"Condução · e-Pedal","CAR_SETTINGS",SET,"EPedalMode",SET,"EPedalMode",0,1,0,2);
@@ -70,8 +81,10 @@ final class VehicleCapabilities {
         if(flagValue(flag)!=1 || writerDevice==null || sourceDevice==null)return;
         try {
             BydCommandPort.BodyCommand cmd=new BydCommandPort.BodyCommand(name -> repo == null ? null : repo.device(name),
-                    label,writerDevice,"set"+set,sourceDevice,"get"+get,area,count,min,max);
-            cmd.state();
+                    label,writerDevice,"set"+set,sourceDevice,get==null?null:"get"+get,area,count,min,max);
+            cmd.orientation=orientation;
+            String current=cmd.state();
+            if(cmd.window() || set.equals("PadRotation"))cmd.preview=current;
             commands.add(cmd);
         } catch(Exception | LinkageError ignored) { /* assinatura ou leitura indisponível */ }
     }
