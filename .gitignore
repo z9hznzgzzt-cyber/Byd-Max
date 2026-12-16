@@ -2,6 +2,7 @@
 .idea/
 **/build/
 local.properties
+logs/
 *.iml
 *.apk
 *.aab

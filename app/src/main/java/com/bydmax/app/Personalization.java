@@ -70,6 +70,7 @@ final class Personalization {
         } else if (page == 5) {
             access = label("",15);
             options.addView(access);
+            LocalAdbPermissions.card(owner,options);
             dockButton = fullButton("Barra de Tarefas",owner::configureDock);
             refreshDock();
             fullButton("Permitir sobreposição",()->SystemSettingsNavigator.open(owner,"Apps → Exibir sobre outros apps",

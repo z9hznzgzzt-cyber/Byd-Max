@@ -17,6 +17,7 @@ if ($Apk -and $Action -notin 'validate','release') { throw 'Use -Apk com -Valida
 
 $tools=Join-Path (Split-Path -Parent $PSScriptRoot) 'Android'
 if (!(Test-Path "$tools\jdk")) { $tools=Join-Path (Split-Path -Parent $PSScriptRoot) '.android-dev' }
+if (!(Test-Path "$tools\jdk") -and (Test-Path 'C:\BYD-Max\Android\jdk')) { $tools='C:\BYD-Max\Android' }
 function Invoke-DevCommand([string]$File,[string[]]$Arguments) {
     if ($DryRun) { Write-Output "$File $Arguments"; return }
     & $File @Arguments
@@ -28,6 +29,7 @@ $previous=@{}
 try {
     $cache="$tools\gradle-home"
     if (!(Test-Path $cache)) { $cache="$tools\gradle-cache" }
+    if ($env:BYDMAX_GRADLE_HOME) { $cache=$env:BYDMAX_GRADLE_HOME }
     $settings=@{
         JAVA_HOME="$tools\jdk"; ANDROID_HOME="$tools\sdk"; ANDROID_SDK_ROOT="$tools\sdk"
         ANDROID_USER_HOME="$tools\user"; ANDROID_AVD_HOME="$tools\user\avd"; GRADLE_USER_HOME=$cache
