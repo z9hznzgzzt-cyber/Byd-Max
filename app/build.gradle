@@ -8,11 +8,10 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.bydmax.app'
+        applicationId 'com.bydmax.app.adblab'
         minSdk 26
         targetSdk 33
         versionCode 31
-        applicationIdSuffix '.adblab'
         versionName '0.6.3-adb-lab'
     }
 

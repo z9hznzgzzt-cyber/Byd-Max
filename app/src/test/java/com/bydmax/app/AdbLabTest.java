@@ -19,6 +19,10 @@ import static org.junit.Assert.*;
 public class AdbLabTest {
     @Rule public TemporaryFolder folder = new TemporaryFolder();
 
+    @Test public void labHasDedicatedApplicationId() {
+        assertEquals("com.bydmax.app.adblab", BuildConfig.APPLICATION_ID);
+    }
+
     @Test public void onlyLiteralLoopback() {
         for (String host : new String[]{null, "localhost", "::1", "127.0.0.2", "127.0.0.1 ", "10.0.0.1"})
             assertThrows(IllegalArgumentException.class, () -> new AdbLabClient(host, folder.getRoot()));
