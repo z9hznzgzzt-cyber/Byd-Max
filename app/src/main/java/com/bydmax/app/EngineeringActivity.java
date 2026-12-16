@@ -13,13 +13,10 @@ import static com.bydmax.app.EngineeringService.*;
 
 public final class EngineeringActivity extends Activity {
     private TextView status,body;
-    private Button start,mode;
-    private LinearLayout search;
-    private EditText filter;
-    private int quick;
+    private Button start;
     private int tab;
     private EngineeringSession tracked;
-    private boolean exportWhenStopped,frozen,onlyNew;
+    private boolean exportWhenStopped;
     private long requestedStart;
     private ThemeManager.Palette palette;
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -37,9 +34,8 @@ public final class EngineeringActivity extends Activity {
             }
             start.setEnabled(!exporting.get() && !exportWhenStopped && (s==null || !busy() || !s.stopping));
             start.setText(exporting.get()?"Exportando…":live==null?"Iniciar":"Encerrar");
-            status.setText(s==null?"Engenharia · Resumo ao vivo":s.summary()+"  "+s.probe.status);
-            if(frozen){main.postDelayed(this,500);return;}
-            String text=s==null?"Inicie uma sessão com o veículo estacionado. Exportar ZIP também recupera a última sessão em disco.":s.display(tab,filter.getText().toString(),100,onlyNew,quick);
+            status.setText(s==null?"Engenharia · Resumo ao vivo":s.summary());
+            String text=s==null?"Inicie uma sessão com o veículo estacionado. Exportar ZIP também recupera a última sessão em disco.":s.display(tab,"",100);
             if(!text.contentEquals(body.getText()))body.setText(tab==0 && s!=null?links(s,text):text);
             main.postDelayed(this,500);
         }
@@ -92,7 +88,6 @@ public final class EngineeringActivity extends Activity {
             if(busy()){toast("Aguardando a leitura anterior");return;}
             Runnable begin=()->{
                 if(busy() || exporting.get() || exportWhenStopped)return;
-                frozen=false;
                 body.setText("Iniciando nova sessão…");
                 startForegroundService(new Intent(this,EngineeringService.class));
             };
@@ -102,41 +97,25 @@ public final class EngineeringActivity extends Activity {
         });
         button(controls,"Marcar",this::marker);
         button(controls,"Exportar ZIP",this::export);
+        button(controls,"Lab ADB",()->startActivity(new Intent(this,AdbLabActivity.class)));
         button(controls,"Mais ▾",this::more);
         root.addView(status,-1,-2);
-        search=row(root);
-        search.setVisibility(saved!=null && saved.getBoolean("search")?View.VISIBLE:View.GONE);
-        quick=saved==null?0:saved.getInt("quick");
-        String[] options={"Todos","Só mudaram","Desconhecidos disponíveis","Indisponíveis/Restritos"};
-        Button quickFilter=button(search,"Sinais · "+options[quick],()->{});
-        quickFilter.setOnClickListener(v->new AlertDialog.Builder(this).setItems(options,(dialog,i)->{
-            quick=i;quickFilter.setText("Sinais · "+options[i]);
-            tab=1;frozen=false;
-        }).show());
-        filter=new EditText(this);filter.setSingleLine();filter.setTextColor(palette.text);
-        filter.setHintTextColor(palette.muted);filter.setHint("Sinal, método ou @domínio");
-        search.addView(filter,new LinearLayout.LayoutParams(0,dp(48),3));
-        String[] domains={"Todos","ac","bodywork","light","audio","energy","charging","gearbox","setting","doorlock","radio","statistic","radar","tyre","speed","android","multimedia"};
-        button(search,"Domínio",()->new AlertDialog.Builder(this).setItems(domains,(d,i)->{
-            filter.setText(i==0?"":"@"+domains[i]);tab=0;frozen=false;
-        }).show());
-        onlyNew=saved!=null && saved.getBoolean("onlyNew");
-        mode=button(search,onlyNew?"Só novos":"Todos",()->{});
-        mode.setOnClickListener(v->{
-            onlyNew=!onlyNew;
-            mode.setText(onlyNew?"Só novos":"Todos");
-            tab=0;frozen=false;
-        });
         ScrollView scroll=new ScrollView(this);body=new TextView(this);
         body.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         body.setTextColor(palette.text);body.setTypeface(Typeface.MONOSPACE);body.setTextSize(14);
         body.setPadding(dp(5),dp(8),dp(5),dp(80));body.setLineSpacing(dp(3),1);
         scroll.addView(body,-1,-2);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        if(saved!=null){requestedStart=saved.getLong("requestedStart");tab=saved.getInt("tab");exportWhenStopped=saved.getBoolean("export");filter.setText(saved.getString("filter"));}
-        root.setFocusableInTouchMode(true);root.requestFocus();
+        if(saved!=null){
+            requestedStart=saved.getLong("requestedStart");
+            tab=saved.getInt("tab")==2?2:0;
+            exportWhenStopped=saved.getBoolean("export");
+        }
     }
     @Override protected void onSaveInstanceState(Bundle out){
-        super.onSaveInstanceState(out);out.putBoolean("search",search.getVisibility()==View.VISIBLE);out.putInt("quick",quick);out.putBoolean("onlyNew",onlyNew);out.putInt("tab",tab);out.putBoolean("export",exportWhenStopped);out.putLong("requestedStart",requestedStart);out.putString("filter",filter.getText().toString());
+        super.onSaveInstanceState(out);
+        out.putInt("tab",tab);
+        out.putBoolean("export",exportWhenStopped);
+        out.putLong("requestedStart",requestedStart);
     }
     @Override protected void onResume(){super.onResume();refresh.run();}
     @Override protected void onPause(){main.removeCallbacks(refresh);super.onPause();}
@@ -151,29 +130,17 @@ public final class EngineeringActivity extends Activity {
     }
     private void showPage(int page){
         tab=page;
-        frozen=false;
-        search.setVisibility(page==1?View.VISIBLE:View.GONE);
         body.setText("");
         ((ScrollView)body.getParent()).scrollTo(0,0);
     }
     private void more(){
         String[] items={live!=null && live.data.paused?"Retomar":"Pausar",
-                live!=null && live.floating?"Ocultar":"Flutuante",frozen?"Atualizar":"Congelar",
-                "Comparar A/B","Resumo ao vivo","Catálogo de sinais","Dispositivos",
-                search.getVisibility()==View.VISIBLE?"Ocultar filtros":"Filtros","Testes","A/C +1 °C","Lab ADB (127.0.0.1:5555)"};
+                live!=null && live.floating?"Ocultar":"Flutuante","Comparar A/B"};
         new AlertDialog.Builder(this).setTitle("Engenharia").setItems(items,(d,i)->{
             switch(i){
                 case 0: if(active())live.togglePause(); break;
                 case 1: if(active())live.floating=!live.floating; break;
-                case 2: frozen=!frozen; break;
-                case 3: compare(); break;
-                case 4: filter.setText("");onlyNew=false;mode.setText("Todos");showPage(0);break;
-                case 5: showPage(1);break;
-                case 6: showPage(3);break;
-                case 7: search.setVisibility(search.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);break;
-                case 8: showPage(4);break;
-                case 9: probe();break;
-                case 10: startActivity(new Intent(this, AdbLabActivity.class));break;
+                case 2: compare(); break;
             }
         }).show();
     }
@@ -185,16 +152,6 @@ public final class EngineeringActivity extends Activity {
             if(last!=null)last.liveComparison(i==2);
             showPage(i==2?2:0);
         }).show();
-    }
-    private void probe(){
-        if(!active() || live.data.paused){toast("Inicie ou retome a coleta");return;}
-        EngineeringSession session=live.data;
-        new AlertDialog.Builder(this).setTitle("Alterar o A/C real em +1 °C?")
-            .setMessage("Uma tentativa no motorista. Com SYNC, o passageiro também pode mudar. Estacione em P e mantenha o A/C ligado. Não há reversão automática.")
-            .setNegativeButton("Cancelar",null).setPositiveButton("Aplicar uma vez",(d,i)->{
-                if(!active() || live.data!=session || session.paused || session.stopping)return;
-                if(!session.probe.request(android.os.SystemClock.elapsedRealtime()))toast("Solicitação em andamento ou tentativa já utilizada");
-            }).show();
     }
     private void marker(){
         if(!active())return;

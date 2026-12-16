@@ -93,20 +93,34 @@ public class EngineeringTest {
             }
         }
     }
+    private static void assertOptions(android.app.AlertDialog dialog,String... labels){
+        android.widget.ListView list=dialog.getListView();
+        assertEquals(labels.length,list.getCount());
+        for(int i=0;i<labels.length;i++)assertEquals(labels[i],list.getItemAtPosition(i));
+    }
+
     @Test public void screenOpensWithoutStartingHardware(){
         try(org.robolectric.android.controller.ActivityController<EngineeringActivity> activity=Robolectric.buildActivity(EngineeringActivity.class).setup()){
             android.view.ViewGroup content=activity.get().findViewById(android.R.id.content);
             android.view.ViewGroup root=(android.view.ViewGroup)content.getChildAt(0);
             android.view.ViewGroup bar=(android.view.ViewGroup)root.getChildAt(0);
-            String[] labels={"Voltar","Iniciar","Marcar","Exportar ZIP","Mais ▾"};
+            String[] labels={"Voltar","Iniciar","Marcar","Exportar ZIP","Lab ADB","Mais ▾"};
             assertEquals(labels.length,bar.getChildCount());
             for(int i=0;i<labels.length;i++)
                 assertEquals(labels[i],((android.widget.Button)bar.getChildAt(i)).getText().toString());
-            assertEquals(android.view.View.GONE,root.getChildAt(2).getVisibility());
+            assertEquals(3,root.getChildCount());
+            assertTrue(root.getChildAt(2) instanceof android.widget.ScrollView);
             bar.getChildAt(4).performClick();
+            android.content.Intent intent=org.robolectric.Shadows.shadowOf(activity.get()).getNextStartedActivity();
+            assertEquals(new android.content.ComponentName(activity.get(),AdbLabActivity.class),intent.getComponent());
+
+            bar.getChildAt(5).performClick();
             android.app.AlertDialog menu=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
-            assertEquals("Comparar A/B",menu.getListView().getItemAtPosition(3));
-            menu.dismiss();
+            assertOptions(menu,"Pausar","Flutuante","Comparar A/B");
+            menu.getListView().performItemClick(null,2,2);
+            android.app.AlertDialog compare=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            assertOptions(compare,"Capturar A","Capturar B","Ao vivo","Limpar");
+            compare.dismiss();
             assertFalse(EngineeringService.busy());
         }
     }
