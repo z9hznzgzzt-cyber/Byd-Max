@@ -28,7 +28,9 @@ final class AdbLabProbe {
         "(?:screen_brightness(?:_mode)?|auto_brightness_adj|accelerometer_rotation|user_rotation|"
         + "adb_(?:enabled|wifi_enabled)|wifi_(?:on|scan_always_enabled|sleep_policy|watchdog_on)|"
         + "bluetooth_(?:on|disabled_profiles|a2dp_offload_disabled)|"
-        + "(?:audio|volume|byd)_[a-z0-9_]+)");
+        + "volume_(?:music|ring|alarm|system|voice|notification|bluetooth_sco)|"
+        + "audio_(?:safe_volume_state|safe_volume_enabled|mode|volume|mute|output_mode)|"
+        + "byd_(?:[a-z0-9]+_)*(?:brightness|volume|rotation|mode|enabled|level|mute|state|switch|on))");
     private static final Pattern DISPLAY_LINE = Pattern.compile(
         "(?i)DisplayDeviceInfo|DisplayInfo|physical\\s*display|physicalId|localdisplaydevice|"
         + "mPhysical|DisplayDevice\\{|supportedModes|activeModeId|mDisplayId");
@@ -96,6 +98,77 @@ final class AdbLabProbe {
             if (process != null) process.destroy();
         }
         return "indisponível";
+    }
+
+    interface Brightness {
+        int read() throws Exception;
+        void write(int value) throws Exception;
+        int recover(int original) throws Exception;
+    }
+
+    interface Delay { void waitMs(long millis) throws InterruptedException; }
+
+    static String brightness(File files) {
+        boolean handshake = false;
+        try (AdbLabClient client = new AdbLabClient("127.0.0.1", files)) {
+            handshake = true;
+            client.connect();
+            handshake = false;
+            return client.testBrightness(files);
+        } catch (Exception e) {
+            return failure(e, handshake) + "\nBrilho • antes=— • durante=— • depois=—";
+        }
+    }
+
+    static String checkBrightness(Brightness screen, Delay delay) {
+        int before;
+        try {
+            before = screen.read();
+            if (before < 0 || before > 255) throw new IllegalArgumentException();
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            return "ERRO • Leitura inicial inválida. Nenhuma escrita (" + e.getClass().getSimpleName()
+                + ").\nBrilho • antes=— • durante=— • depois=—";
+        }
+
+        int target = before <= 240 ? before + 10 : before - 10;
+        Integer during = null, after = null;
+        String error = null;
+        boolean interrupted = false;
+        try {
+            screen.write(target);
+            during = screen.read();
+            if (during != target) error = "Alvo não confirmado";
+            delay.waitMs(1500);
+        } catch (Exception e) {
+            interrupted = e instanceof InterruptedException;
+            error = "Teste interrompido (" + e.getClass().getSimpleName() + ")";
+        } finally {
+            // Even a failed put may have reached the device. Restore before propagating cancellation.
+            interrupted |= Thread.interrupted();
+            try {
+                screen.write(before);
+                after = screen.read();
+            } catch (Exception e) {
+                interrupted |= e instanceof InterruptedException;
+                error = "Falha na restauração (" + e.getClass().getSimpleName() + ")";
+            }
+            if (after == null || after != before) {
+                interrupted |= Thread.interrupted();
+                try {
+                    after = screen.recover(before);
+                } catch (Exception e) {
+                    interrupted |= e instanceof InterruptedException;
+                    after = null;
+                }
+            }
+            if (interrupted) Thread.currentThread().interrupt();
+        }
+        String status = after == null || after != before
+            ? "ERRO • Restauração não confirmada. Confira o brilho e ajuste para " + before + "."
+            : error == null ? "CONFIRMADO • Valor do sistema restaurado" : "ERRO • " + error + ". Brilho restaurado.";
+        return status + "\nBrilho • antes=" + before + " • alvo=" + target
+            + " • durante=" + (during == null ? "—" : during) + " • depois=" + (after == null ? "—" : after);
     }
 
     static String run(File files, Consumer<String> progress) {

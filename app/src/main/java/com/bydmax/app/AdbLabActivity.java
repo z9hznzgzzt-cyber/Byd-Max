@@ -18,7 +18,10 @@ public final class AdbLabActivity extends Activity {
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private ThemeManager.Palette colors;
     private TextView status, report;
-    private Button test, clear, export;
+    private ScrollView resultPanel;
+    private Button back, test, brightness, clear, export;
+    private CompletableFuture<String> writing;
+    private String previousReport;
     private Future<?> pending;
 
     @Override protected void onCreate(Bundle state) {
@@ -32,7 +35,7 @@ public final class AdbLabActivity extends Activity {
         setContentView(root);
 
         LinearLayout guide = panel(root, landscape, 3);
-        button(guide, "Voltar", this::finish);
+        back = button(guide, "Voltar", this::finish);
         line(guide, "Passo 1 — Ativar ADB sem fio na central DiLink 3.0", true);
         line(guide, "Com o carro parado, abra Configurações → Sistema → Versão. No menu oculto de desenvolvedor ou no menu de testes, ative Wireless ADB / Depuração ADB. Alguns firmwares bloqueiam a porta 5555.", false);
         line(guide, "Use uma rede de confiança e desative a depuração ao terminar.", false);
@@ -48,9 +51,16 @@ public final class AdbLabActivity extends Activity {
         });
         status = line(guide, "Pronto • 127.0.0.1:5555", false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        line(guide, "Com o carro parado, teste uma mudança de 10 níveis por 1,5 s. Mantenha o ADB conectado até confirmar a restauração.", false);
+        brightness = button(guide, "Testar escrita segura (Brilho)", () -> {
+            File files = getFilesDir();
+            followBrightness(report.getText().toString(),
+                CompletableFuture.supplyAsync(() -> AdbLabProbe.brightness(files), IO));
+        });
         clear = button(guide, "Limpar chave RSA", this::confirmClear);
 
         LinearLayout results = panel(root, landscape, 2);
+        resultPanel = (ScrollView) results.getParent();
         line(results, "Passo 3 — Resultado e exportação", true);
         export = button(results, "Exportar relatório TXT", () -> {
             String snapshot = report.getText().toString();
@@ -60,8 +70,47 @@ public final class AdbLabActivity extends Activity {
         report = line(results, "", false);
         report.setTypeface(Typeface.MONOSPACE);
         report.setTextIsSelectable(true);
-        report.setHint("O relatório somente leitura aparecerá aqui.");
+        report.setHint("Os resultados dos testes aparecerão aqui.");
         report.setHintTextColor(colors.text);
+        Object retained = getLastNonConfigurationInstance();
+        if (retained instanceof WriteState) {
+            WriteState stateBeforeRotation = (WriteState) retained;
+            followBrightness(stateBeforeRotation.report, stateBeforeRotation.task);
+        } else if (retained instanceof String) {
+            report.setText((String) retained);
+            busy(false);
+        }
+    }
+
+    // Rotation must not cancel the finally block or launch a second write.
+    private static final class WriteState {
+        final String report;
+        final CompletableFuture<String> task;
+        WriteState(String report, CompletableFuture<String> task) {
+            this.report = report;
+            this.task = task;
+        }
+    }
+
+    @Override public Object onRetainNonConfigurationInstance() {
+        return writing == null ? report.getText().toString() : new WriteState(previousReport, writing);
+    }
+
+    private void followBrightness(String previous, CompletableFuture<String> task) {
+        previousReport = previous;
+        writing = task;
+        busy(true);
+        report.setText(previous);
+        status.setText("Testando brilho • aguarde a restauração…");
+        task.whenComplete((result, error) -> ui(() -> {
+            String message = error == null ? result : "ERRO • Confira o brilho na central.";
+            report.setText(previous.isEmpty() ? message : previous + "\n\n" + message);
+            status.setText(message.split("\n", 2)[0]);
+            resultPanel.post(() -> resultPanel.smoothScrollTo(0, report.getBottom()));
+            writing = null;
+            previousReport = null;
+            busy(false);
+        }));
     }
 
     private LinearLayout panel(LinearLayout root, boolean wide, int weight) {
@@ -141,6 +190,8 @@ public final class AdbLabActivity extends Activity {
     }
 
     private void busy(boolean active) {
+        back.setEnabled(writing == null);
+        brightness.setEnabled(!active);
         test.setEnabled(!active);
         clear.setEnabled(!active);
         export.setEnabled(!active && report.length() > 0);

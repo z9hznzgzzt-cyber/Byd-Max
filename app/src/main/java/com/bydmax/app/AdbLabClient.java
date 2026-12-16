@@ -52,6 +52,41 @@ final class AdbLabClient implements AutoCloseable {
         return response.getExitCode() == 0 ? output : "Saída " + response.getExitCode() + "\n" + output;
     }
 
+    private static String checked(AdbShellResponse response) throws IOException {
+        if (response.getExitCode() != 0 || !response.getErrorOutput().trim().isEmpty())
+            throw new IOException("Falha em settings");
+        return response.getOutput().trim();
+    }
+
+    private int getBrightness() throws Exception {
+        String text = checked(timed(() -> device.shell("settings get system screen_brightness")));
+        if (!text.matches("[0-9]{1,3}")) throw new IOException("Brilho inválido");
+        int value = Integer.parseInt(text);
+        if (value > 255) throw new IOException("Brilho fora da faixa");
+        return value;
+    }
+
+    private void putBrightness(int value) throws Exception {
+        if (value < 0 || value > 255) throw new IllegalArgumentException("Brilho fora da faixa");
+        if (!checked(timed(() -> device.shell("settings put system screen_brightness " + value))).isEmpty())
+            throw new IOException("Resposta inesperada");
+    }
+
+    String testBrightness(File files) {
+        return AdbLabProbe.checkBrightness(new AdbLabProbe.Brightness() {
+            public int read() throws Exception { return getBrightness(); }
+            public void write(int value) throws Exception { putBrightness(value); }
+            public int recover(int original) throws Exception {
+                // A timed-out shell may still occupy the original worker.
+                try (AdbLabClient retry = new AdbLabClient("127.0.0.1", files)) {
+                    retry.connect();
+                    retry.putBrightness(original);
+                    return retry.getBrightness();
+                }
+            }
+        }, Thread::sleep);
+    }
+
     private <T> T timed(Callable<T> operation) throws Exception {
         Future<T> task = worker.submit(operation);
         try {
