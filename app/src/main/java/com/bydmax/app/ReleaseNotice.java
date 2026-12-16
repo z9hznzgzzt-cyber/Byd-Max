@@ -42,7 +42,7 @@ final class ReleaseNotice {
         line(box,manual?"VERSÃO INSTALADA":updated>installed?"ATUALIZAÇÃO INSTALADA":"BYD MAX INSTALADO",14,p.accent,true);
         line(box,header(activity),23,p.text,true);
         line(box,"O que mudou",20,p.text,true);
-        line(box,"Vidros com Abrir, Meio, Fechar e Parar. Rotação com Horizontal e Vertical. Em Configurações, prefira ADB local.",16,p.text,false);
+        line(box,"Correção de crash ao girar a tela. Vidros com Abrir, Meio, Fechar e Parar (em validação). Rotação com Horizontal e Vertical.",16,p.text,false);
         line(box,"Com o carro estacionado",20,p.text,true);
         line(box,"Carroceria exige P e 0 km/h. Os códigos ainda estão em teste. Confira cada efeito e exporte o ZIP com o resumo de Engenharia.",16,p.text,false);
         line(box,"Engenharia → Mais ▾ contém uma sonda opcional que pode alterar o A/C real em +1 °C. Com SYNC, as duas zonas podem mudar.",16,p.accent,true);

@@ -1,5 +1,10 @@
 # Histórico do BYD Max
 
+## 0.6.4-fix.3 · código 35
+
+- Corrigido crash (`ClassCastException`) ao girar a tela adicionando `android:saveEnabled="false"` em `@+id/driver_rail` nos layouts retrato (`HorizontalScrollView`) e paisagem (`ScrollView`).
+- Botão **Parar** dos vidros em Controles alterado para `3` para validação física em movimento no Song Pro 2025 (após `0` retornar `bruto=0` sem interromper o curso); envio bruto `0–4` mantido na Sonda.
+
 ## 0.6.4-fix.2 · código 34
 
 - Vidros em Controles atualizados para o mapeamento físico validado: Abrir (1), Meio (4, ~48%), Fechar (2) e Parar (0); envio bruto 0–4 mantido apenas na Sonda.
