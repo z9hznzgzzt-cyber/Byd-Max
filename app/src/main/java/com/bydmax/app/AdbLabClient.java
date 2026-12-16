@@ -13,7 +13,9 @@ final class AdbLabClient implements AutoCloseable {
         ID("id"), KERNEL("uname -a"), BUILD("getprop ro.build.fingerprint"),
         PORT("getprop service.adb.tcp.port"), USB("getprop persist.sys.usb.config"),
         STATE("getprop sys.usb.state"), SERVICES("dumpsys -l"),
-        BYD("dumpsys activity services com.byd"), PACKAGES("pm list packages byd");
+        BYD("dumpsys activity services com.byd"), PACKAGES("pm list packages byd"),
+        DISPLAY("dumpsys display"), CDR("dumpsys IBYDCDRService"),
+        CAR("dumpsys byd_car_service"), SYSTEM("settings list system"), GLOBAL("settings list global");
 
         final String command;
         Query(String command) { this.command = command; }

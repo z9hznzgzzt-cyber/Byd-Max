@@ -40,21 +40,45 @@ public class AdbLabTest {
         assertEquals(0, dir.list().length);
     }
 
-    @Test public void exactlyNineReadOnlyCommands() {
+    @Test public void exactReadOnlyCommands() {
         List<String> actual = new ArrayList<>();
         for (AdbLabClient.Query q : AdbLabClient.Query.values()) actual.add(q.command);
         assertEquals(Arrays.asList("id", "uname -a", "getprop ro.build.fingerprint",
             "getprop service.adb.tcp.port", "getprop persist.sys.usb.config", "getprop sys.usb.state",
-            "dumpsys -l", "dumpsys activity services com.byd", "pm list packages byd"), actual);
+            "dumpsys -l", "dumpsys activity services com.byd", "pm list packages byd",
+            "dumpsys display", "dumpsys IBYDCDRService", "dumpsys byd_car_service",
+            "settings list system", "settings list global"), actual);
     }
 
     @Test public void removesIdentifiers() {
         for (String secret : new String[]{"serialno=AB12", "IMEI: 123456789012345", "VIN: XYZ123",
                 "BSSID=aa:bb:cc:dd:ee:ff", "01-23-45-67-89-AB", "aabb.ccdd.eeff",
-                "ABC123456789012", "1234567890123456", "LGX12345678901234"}) {
+                "12345678901234", "s/n: 4321", "ABC123456789012", "1234567890123456", "LGX12345678901234"}) {
             assertEquals("[oculto]", AdbLabProbe.sanitize(secret));
         }
         assertEquals("uid=2000 gid=2000", AdbLabProbe.sanitize("uid=2000 gid=2000"));
+    }
+
+    @Test public void preservesPackageAndServiceNames() {
+        String names = "com.byd.cameramanager\nandroid.hardware.bydauto.panorama.PanoramaService";
+        assertEquals(names, AdbLabProbe.sanitize(names));
+    }
+
+    @Test public void filtersBeforeLimiting() {
+        String globals = "android_id=123\nwifi_password=123\nbyd_token=123\nbyd_credentials=456\n"
+            + "wifi_ssid=123\nbyd_audio=secret\nother=1\nbluetooth_on=1\nadb_enabled=0\nuser_rotation=1";
+        assertEquals("bluetooth_on=1\nadb_enabled=0\nuser_rotation=1",
+            AdbLabProbe.format(AdbLabClient.Query.GLOBAL, globals));
+        String rows = String.join("\n", Collections.nCopies(90, "wifi_on=1"));
+        for (AdbLabClient.Query q : Arrays.asList(AdbLabClient.Query.GLOBAL, AdbLabClient.Query.SYSTEM))
+            assertEquals(80, AdbLabProbe.format(q, rows).split("\n").length);
+        for (AdbLabClient.Query q : Arrays.asList(AdbLabClient.Query.CDR, AdbLabClient.Query.CAR))
+            assertEquals(40, AdbLabProbe.format(q, rows).split("\n").length);
+        String display = AdbLabProbe.format(AdbLabClient.Query.DISPLAY, rows + "\n"
+            + String.join("\n", Collections.nCopies(70, "DisplayDeviceInfo{serial=AB123}")));
+        assertEquals(60, display.split("\n").length);
+        assertFalse(display.contains("wifi_on"));
+        assertFalse(display.contains("AB123"));
     }
 
     @Test public void distinguishesHandshakeAndCommand() {

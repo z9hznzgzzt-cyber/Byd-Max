@@ -13,11 +13,58 @@ final class AdbLabProbe {
         "(?i)(?:serial(?:no|number)?|imei\\d?|vin|bssid|mac(?:[ _-]?address)?|\\bs/n\\b)"
         + "(?=[\\s:=.\\]\"_-])[^\\r\\n]*"
         + "|(?:[a-f0-9]{2}[:-]){5}[a-f0-9]{2}|(?:[a-f0-9]{4}\\.){2}[a-f0-9]{4}"
-        + "|\\b[a-f0-9]{12}\\b|[a-z0-9]{15,}|(?:\\d[ -]?){14,16}\\d");
+        + "|\\b[a-f0-9]{12}\\b|(?-i:\\b(?=[A-Z0-9]*\\d)[A-Z0-9]{15,17}\\b)|(?:\\d[ -]?){13,}\\d");
     private static final Pattern ID = Pattern.compile("uid=\\d+(?:\\([^)]*\\))?\\s+gid=\\d+(?:\\([^)]*\\))?");
 
     static String sanitize(String value) {
         return SENSITIVE.matcher(value).replaceAll("[oculto]");
+    }
+
+    private static final Pattern PRIVATE_KEY = Pattern.compile(
+        "(?i)android_?id|token|password|passwd|secret|credential|account|ssid|address|"
+        + "auth|cookie|passphrase|psk|pairing|serial|imei|bssid|mac|vin|"
+        + "(?:^|_)(?:id|key|pin|uuid|name|user|url)(?:_|$)");
+    private static final Pattern GLOBAL_KEY = Pattern.compile(
+        "(?:screen_brightness(?:_mode)?|auto_brightness_adj|accelerometer_rotation|user_rotation|"
+        + "adb_(?:enabled|wifi_enabled)|wifi_(?:on|scan_always_enabled|sleep_policy|watchdog_on)|"
+        + "bluetooth_(?:on|disabled_profiles|a2dp_offload_disabled)|"
+        + "(?:audio|volume|byd)_[a-z0-9_]+)");
+    private static final Pattern DISPLAY_LINE = Pattern.compile(
+        "(?i)DisplayDeviceInfo|DisplayInfo|physical\\s*display|physicalId|localdisplaydevice|"
+        + "mPhysical|DisplayDevice\\{|supportedModes|activeModeId|mDisplayId");
+
+    private static boolean safeSetting(String line, boolean global) {
+        int split = line.indexOf('=');
+        if (split <= 0) return false;
+        String key = line.substring(0, split);
+        if (PRIVATE_KEY.matcher(key).find() && !key.equals("user_rotation")) return false;
+        if (!global) return true;
+        return GLOBAL_KEY.matcher(key).matches()
+            && line.substring(split + 1).matches("-?[0-9]{1,10}(?:\\.[0-9]{1,6})?|true|false");
+    }
+
+    static String format(Query query, String raw) {
+        int limit;
+        switch (query) {
+            case BYD: limit = 20; break;
+            case DISPLAY: limit = 60; break;
+            case CDR: case CAR: limit = 40; break;
+            case SYSTEM: case GLOBAL: limit = 80; break;
+            default: return sanitize(raw).trim();
+        }
+        StringBuilder result = new StringBuilder();
+        int count = 0;
+        for (String line : raw.split("\\r?\\n")) {
+            line = line.trim();
+            if (line.isEmpty()) continue;
+            if (query == Query.DISPLAY && !DISPLAY_LINE.matcher(line).find()) continue;
+            if ((query == Query.SYSTEM || query == Query.GLOBAL)
+                    && !safeSetting(line, query == Query.GLOBAL)) continue;
+            if (count++ > 0) result.append('\n');
+            result.append(sanitize(line));
+            if (count == limit) break;
+        }
+        return result.toString();
     }
 
     static String failure(Exception e, boolean handshake) {
@@ -63,17 +110,10 @@ final class AdbLabProbe {
             for (Query q : Query.values()) {
                 if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
                 progress.accept(status + " • " + q.command);
-                String value = sanitize(client.read(q)).trim();
+                String value = format(q, client.read(q));
                 if (q == Query.ID) {
                     Matcher id = ID.matcher(value);
                     status += id.find() ? " • " + id.group() : " • uid/gid indisponíveis";
-                }
-                if (q == Query.BYD) {
-                    String[] lines = value.split("\\r?\\n", 21);
-                    if (lines.length > 20) {
-                        lines[20] = "… (primeiras 20 linhas)";
-                        value = String.join("\n", lines);
-                    }
                 }
                 report.append("\n$ ").append(q.command).append('\n')
                       .append(value.isEmpty() ? "(sem saída)" : value).append('\n');
