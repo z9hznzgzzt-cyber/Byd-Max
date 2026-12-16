@@ -35,10 +35,10 @@ final class LocalAdbPermissions {
         status.setText(status(a));
         card.addView(status);
         Button enable=new Button(a);
-        enable.setText("Permissões automáticas (ADB local)");
+        enable.setText(R.string.adb_permissions);
         card.addView(enable);
         Button brightness=new Button(a);
-        brightness.setText("Brilho da tela · consultar e ajustar");
+        brightness.setText(R.string.adb_brightness);
         card.addView(brightness);
         enable.setOnClickListener(v->run(a,status,-1));
         brightness.setOnClickListener(v->run(a,status,-2));
@@ -51,7 +51,7 @@ final class LocalAdbPermissions {
         return "Mídia "+mark(has(media,MEDIA))+" · Acessibilidade "+
                 mark(has(access,ACCESS) && Settings.Secure.getInt(r,"accessibility_enabled",0)==1)+
                 " · Sobreposição "+mark(Settings.canDrawOverlays(a))+" · Escrita segura "+
-                mark(a.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS")==0);
+                mark(a.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS")==android.content.pm.PackageManager.PERMISSION_GRANTED);
     }
 
     private static boolean has(String list,String component){
@@ -63,7 +63,7 @@ final class LocalAdbPermissions {
 
     private static void run(Activity a,TextView status,int action){
         if(VehicleCommandController.shared.demo){BodyPanel.toast(a,"Simular · bloqueado");return;}
-        status.setText("Conectando ao ADB local…");
+        status.setText(R.string.adb_connecting);
         long epoch=VehicleCommandController.shared.epoch();
         queue.execute(()->{
             String result="ADB local";
@@ -93,7 +93,7 @@ final class LocalAdbPermissions {
                 }
             }catch(Exception | LinkageError e){result="Verifique o ADB local · "+e.getClass().getSimpleName();}
             String message=result;
-            a.runOnUiThread(()->status.setText(message+"\n"+status(a)));
+            a.runOnUiThread(()->status.setText(a.getString(R.string.adb_state,message,status(a))));
         });
     }
 }

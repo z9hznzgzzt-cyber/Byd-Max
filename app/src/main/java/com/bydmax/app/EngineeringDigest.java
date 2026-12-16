@@ -15,7 +15,6 @@ final class EngineeringDigest {
         }
         EngineeringService service=EngineeringService.live;
         if(service!=null && service.data!=null)service.data.info("comando."+now,line);
-        if(service!=null)android.util.Log.i("BYDMaxEngineering",line);
     }
 
     static String compact(String... parts){
@@ -49,7 +48,6 @@ final class EngineeringDigest {
 
     static void save(android.content.Context context,File file)throws IOException{
         String snapshot=VehicleCapabilities.detect(context,new BydVehicleRepository(context)).snapshot();
-        android.util.Log.i("BYDMaxEngineering",snapshot);
         String history;
         synchronized(EngineeringDigest.class){history=String.join("\n",recent);}
         try(ZipFile zip=new ZipFile(file)){

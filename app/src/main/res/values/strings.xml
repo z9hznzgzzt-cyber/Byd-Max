@@ -73,4 +73,8 @@
 
     <string name="symbol_chevron">›</string>
     <string name="controls_title">Controles</string>
+    <string name="adb_permissions">Permissões automáticas (ADB local)</string>
+    <string name="adb_brightness">Brilho da tela · consultar e ajustar</string>
+    <string name="adb_connecting">Conectando ao ADB local…</string>
+    <string name="adb_state">%1$s\n%2$s</string>
 </resources>
