@@ -112,6 +112,9 @@ public final class EngineeringActivity extends Activity {
             tab=saved.getInt("tab")==2?2:0;
             exportWhenStopped=saved.getBoolean("export");
         }
+        if(ValetManager.shared(this).isActive()){
+            ValetUi.requireUnlock(this,ValetManager.shared(this),()->{},this::finish);
+        }
     }
     @Override protected void onSaveInstanceState(Bundle out){
         super.onSaveInstanceState(out);

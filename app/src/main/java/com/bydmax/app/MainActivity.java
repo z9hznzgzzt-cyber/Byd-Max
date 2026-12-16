@@ -71,9 +71,16 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     private final VehicleRepository mockRepository = new MockVehicleRepository(() -> shownSpeed);
     private VehicleSnapshot latestVehicle;
+    private Location lastLocation;
     private final java.util.function.Consumer<VehicleSnapshot> reading = snapshot -> {
         if(!resumed || demo)return;
         latestVehicle=snapshot;
+        LocalAutomationEngine.shared(this).dispatchVehicleSnapshot(snapshot, false);
+        if(ValetManager.shared(this).isActive() && snapshot != null){
+            Double spd = snapshot.speed;
+            Double odo = snapshot.odometer;
+            BydMaxDatabase.IO.execute(() -> ValetManager.shared(this).recordTelemetry(spd, odo));
+        }
         if(this.detail==8 && this.customization!=null) this.customization.signalLabels();
         refreshGauge();
     };
@@ -155,16 +162,20 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     private static final int[] SECTIONS = {0, R.id.personalize, R.id.hidden_apps, R.id.gauge_settings,
             R.id.rail_settings, R.id.global_dock, R.id.about, R.id.open_diagnostics,
-            R.id.signals,R.id.trip_options,R.id.units,R.id.connections,R.id.privacy};
+            R.id.signals,R.id.trip_options,R.id.units,R.id.connections,R.id.privacy,
+            R.id.automation,R.id.valet_mode};
     private static final String[] TITLES = {"", "Tela e Tema", "Aplicativos", "Painel e Velocímetro",
             "Barra de Status", "Barra de Tarefas", "Sobre", "Diagnóstico",
-            "Telemetria","Viagens e Consumo","Unidades","Conectividade","Privacidade"};
+            "Telemetria","Viagens e Consumo","Unidades","Conectividade","Privacidade",
+            "Automação e Zonas","Modo Valet"};
     private static final String[] HINTS = {"", "Aparência, cor e fundo", "Apps ocultos", "Prévia e estilo",
             "Relógio e transparência", "Navegação, clima e mídia", "BYD Max", "Teste DiLink",
-            "Sinais e cards","Gravação, tarifas e marcos","Medidas e consumo","Redes, GPS e Bluetooth","Trajetos e mapas"};
+            "Sinais e cards","Gravação, tarifas e marcos","Medidas e consumo","Redes, GPS e Bluetooth","Trajetos e mapas",
+            "Regras offline e safe_zones","PIN local e bloqueio"};
     private static final int[] ICONS = {0,R.drawable.dock_theme,R.drawable.rail_apps,R.drawable.rail_panel,
             R.drawable.dock_rail,R.drawable.dock_bar,R.drawable.dock_info,R.drawable.rail_settings,
-            R.drawable.rail_panel,R.drawable.rail_trips,R.drawable.dock_rail,R.drawable.rail_wifi,R.drawable.dock_info};
+            R.drawable.rail_panel,R.drawable.rail_trips,R.drawable.dock_rail,R.drawable.rail_wifi,R.drawable.dock_info,
+            R.drawable.rail_controls,R.drawable.rail_settings};
 
     private void paintCategories(ThemeManager.Palette p) {
         for (int i=1; i<SECTIONS.length; i++) {
@@ -202,10 +213,20 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     }
 
     void enterSettings() {
-        if (splitSettings() && detail == 0) showDetail(1);
+        if (splitSettings() && detail == 0) {
+            showDetail(ValetManager.shared(this).isActive() ? 14 : 1);
+        }
     }
 
     private void showDetail(int page) {
+        if (page != 0 && page != 14 && ValetManager.shared(this).isActive()) {
+            ValetUi.requireUnlock(this, ValetManager.shared(this), () -> showDetailUnlocked(page));
+            return;
+        }
+        showDetailUnlocked(page);
+    }
+
+    private void showDetailUnlocked(int page) {
         boolean split = splitSettings();
         detail = page;
         backDetail.setEnabled(!split && page != 0);
@@ -413,10 +434,33 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         dashboard.updateLiveSpeed(shownSpeed, demo ? mockRepository.read() : latestVehicle, demo);
     }
 
+    void refreshValetBanner() {
+        if (dashboard == null) return;
+        boolean active = ValetManager.shared(this).isActive();
+        dashboard.showValetBanner(active, () -> ValetUi.promptDeactivate(this, ValetManager.shared(this), () -> {
+            refreshValetBanner();
+            refreshSection();
+        }));
+    }
+
+    Location lastKnownLocation() {
+        if (lastLocation != null) return lastLocation;
+        if (locationManager != null && hasLocation()) {
+            try { return locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER); }
+            catch (SecurityException ignored) { return null; }
+        }
+        return null;
+    }
+
+    Double currentOdometerKm() {
+        return latestVehicle == null ? null : latestVehicle.odometer;
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         refreshTheme();
+        refreshValetBanner();
         if (!DockOverlayService.active) DockOverlayService.recoverNavigationPolicy(this);
         resumed = true;
         VehicleFeed.from(this).subscribe(reading);
@@ -528,6 +572,16 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     public void onLocationChanged(@androidx.annotation.NonNull Location location) {
         if (!listening) return;
+        lastLocation = location;
+        if (!demo) {
+            double lat = location.getLatitude();
+            double lng = location.getLongitude();
+            LocalAutomationEngine.shared(this).dispatchGpsFix(lat, lng);
+            if (ValetManager.shared(this).isActive()) {
+                BydMaxDatabase.IO.execute(() -> ValetManager.shared(this).recordLocation(
+                        lat, lng, LocalAutomationEngine.shared(this).store().activeZones()));
+            }
+        }
 
         if (!location.hasSpeed()) return;
         long ageMs = (SystemClock.elapsedRealtimeNanos() - location.getElapsedRealtimeNanos())
@@ -742,6 +796,14 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     }
 
     private void showDisplays() {
+        if (ValetManager.shared(this).isActive()) {
+            ValetUi.requireUnlock(this, ValetManager.shared(this), this::showDisplaysUnlocked);
+            return;
+        }
+        showDisplaysUnlocked();
+    }
+
+    private void showDisplaysUnlocked() {
         String summary = fullDiagnostic();
         new AlertDialog.Builder(this).setTitle("Diagnóstico da central")
                 .setMessage(summary)

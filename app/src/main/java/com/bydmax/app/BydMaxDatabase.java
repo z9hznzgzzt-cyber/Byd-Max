@@ -13,7 +13,7 @@ final class BydMaxDatabase extends SQLiteOpenHelper {
     private final Context context;
 
     BydMaxDatabase(Context context) {
-        super(context, "bydmax.db", null, 3);
+        super(context, "bydmax.db", null, 4);
         this.context = context.getApplicationContext();
     }
 
@@ -31,6 +31,7 @@ final class BydMaxDatabase extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE legacy_import (done INTEGER NOT NULL)");
         addTripMetrics(db);
         addJournal(db);
+        addAutomationAndValet(db);
     }
 
     private static void addJournal(SQLiteDatabase db) {
@@ -56,9 +57,48 @@ final class BydMaxDatabase extends SQLiteOpenHelper {
         }
     }
 
+    private static void addAutomationAndValet(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS safe_zones("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "name TEXT NOT NULL, "
+                + "lat REAL NOT NULL CHECK(lat BETWEEN -90 AND 90), "
+                + "lng REAL NOT NULL CHECK(lng BETWEEN -180 AND 180), "
+                + "radius_m REAL NOT NULL CHECK(radius_m > 0), "
+                + "enabled INTEGER NOT NULL DEFAULT 1, "
+                + "created_at INTEGER NOT NULL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS automation_rules("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "name TEXT NOT NULL, "
+                + "trigger_type TEXT NOT NULL, "
+                + "zone_id INTEGER REFERENCES safe_zones(id) ON DELETE SET NULL, "
+                + "action_type TEXT NOT NULL, "
+                + "action_value INTEGER NOT NULL, "
+                + "dry_run INTEGER NOT NULL DEFAULT 1, "
+                + "enabled INTEGER NOT NULL DEFAULT 0, "
+                + "cooldown_sec INTEGER NOT NULL DEFAULT 60 CHECK(cooldown_sec >= 60), "
+                + "last_triggered_at INTEGER NOT NULL DEFAULT 0)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS automation_log("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "ts INTEGER NOT NULL, "
+                + "rule_id INTEGER REFERENCES automation_rules(id) ON DELETE SET NULL, "
+                + "trigger_summary TEXT NOT NULL, "
+                + "action_summary TEXT NOT NULL, "
+                + "result TEXT NOT NULL)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS automation_log_ts ON automation_log(ts DESC)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS valet_sessions("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "started_at INTEGER NOT NULL, "
+                + "ended_at INTEGER, "
+                + "max_speed_kmh REAL NOT NULL DEFAULT 0, "
+                + "start_odo_km REAL, "
+                + "end_odo_km REAL, "
+                + "left_safe_zone INTEGER NOT NULL DEFAULT 0)");
+    }
+
     @Override public void onUpgrade(SQLiteDatabase db, int from, int to) {
         if (from < 2 && to >= 2) addTripMetrics(db);
         if (from < 3 && to >= 3) addJournal(db);
+        if (from < 4 && to >= 4) addAutomationAndValet(db);
     }
 
     void checkpoint(long id, long started, long duration, double meters, int top, boolean pending) {

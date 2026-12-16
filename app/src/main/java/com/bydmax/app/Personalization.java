@@ -131,6 +131,12 @@ final class Personalization {
             note("Mapa offline · O trajeto é desenhado localmente.");
             select("days","Guardar coordenadas",new int[]{0,30,90,180,365},"Até apagar","30 dias","90 dias","180 dias","365 dias");
             fullButton("Apagar trajetos",()->owner.journal.erase(-1));
+        } else if(page==13) {
+            ThemeManager.Palette resolved = theme.resolve(owner.getResources().getConfiguration().uiMode);
+            AutomationUi.render(owner, options, resolved);
+        } else if(page==14) {
+            ThemeManager.Palette resolved = theme.resolve(owner.getResources().getConfiguration().uiMode);
+            ValetUi.render(owner, options, resolved);
         }
     }
 

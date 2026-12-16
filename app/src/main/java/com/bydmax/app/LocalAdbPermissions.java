@@ -68,6 +68,14 @@ final class LocalAdbPermissions {
     private static String mark(boolean enabled){return enabled?"✓":"—";}
 
     private static void run(Activity a,TextView status,int action){
+        if(ValetManager.shared(a).isActive()){
+            ValetUi.requireUnlock(a,ValetManager.shared(a),()->runUnlocked(a,status,action));
+            return;
+        }
+        runUnlocked(a,status,action);
+    }
+
+    private static void runUnlocked(Activity a,TextView status,int action){
         if(VehicleCommandController.shared.demo){BodyPanel.toast(a,"Simular · bloqueado");return;}
         status.setText(R.string.adb_connecting);
         long epoch=VehicleCommandController.shared.epoch();

@@ -39,6 +39,8 @@ final class DashboardView {
     private final android.widget.Switch immersiveToggle;
     private final boolean hasEnergyPane;
     final VehiclePages vehicle;
+    private boolean valetActive;
+    private Runnable valetClick;
     private int selectedTab;
     private ThemeManager.Palette palette;
     private boolean simulated;
@@ -187,12 +189,22 @@ final class DashboardView {
         }
     }
 
+    void showValetBanner(boolean active, Runnable onClick) {
+        valetActive = active;
+        valetClick = onClick;
+        mode.setOnClickListener(active && onClick != null ? v -> onClick.run() : null);
+        if (active) {
+            mode.setText("Modo Valet ativo");
+            if (palette != null) mode.setTextColor(palette.demo);
+        }
+    }
+
     void showMode(boolean demo) {
-        mode.setText(demo ? "DEMONSTRAÇÃO" : "GPS");
+        mode.setText(valetActive ? "Modo Valet ativo" : (demo ? "DEMONSTRAÇÃO" : "GPS"));
         simulated = demo;
         rail.demo = demo;
         if (palette != null) rail.refreshStatus();
-        if (palette != null) mode.setTextColor(demo ? palette.demo : palette.accent);
+        if (palette != null) mode.setTextColor((valetActive || demo) ? palette.demo : palette.accent);
         demoButton.setText(demo ? "Sair da simulação" : "Simular");
         demoSpeed.setVisibility(demo ? View.VISIBLE : View.GONE);
         soundButton.setVisibility(demo ? View.VISIBLE : View.GONE);
@@ -226,12 +238,13 @@ final class DashboardView {
         int speed = bydSpeed == null ? gps : (int) Math.round(bydSpeed);
         if (demo) {
             updateSpeed(speed, true);
-            String simMode = "SIMULAÇÃO";
+            String simMode = valetActive ? "Modo Valet ativo · SIMULAÇÃO" : "SIMULAÇÃO";
             if (!simMode.contentEquals(mode.getText())) mode.setText(simMode);
             return;
         }
         gauge.setSpeed(speed);
-        String nextMode = bydSpeed != null ? "BYD · HAL" : gps >= 0 ? "GPS" : "SEM VELOCIDADE";
+        String baseMode = bydSpeed != null ? "BYD · HAL" : gps >= 0 ? "GPS" : "SEM VELOCIDADE";
+        String nextMode = valetActive ? "Modo Valet ativo · " + baseMode : baseMode;
         if (!nextMode.contentEquals(mode.getText())) mode.setText(nextMode);
         gauge.setContentDescription(speed < 0 ? "Velocidade indisponível"
                 : units.speed(speed) + " , " + (bydSpeed != null ? "BYD" : "GPS"));
