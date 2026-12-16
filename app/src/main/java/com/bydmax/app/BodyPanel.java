@@ -10,13 +10,32 @@ final class BodyPanel {
     private static final java.util.concurrent.atomic.AtomicBoolean busy=new java.util.concurrent.atomic.AtomicBoolean();
     private static final VehicleCommandController controller=VehicleCommandController.shared;
 
+    static java.util.List<BydCommandPort.BodyCommand> visibleCommands(
+            java.util.List<BydCommandPort.BodyCommand> commands,boolean probe){
+        java.util.List<BydCommandPort.BodyCommand> out=new java.util.ArrayList<>();
+        for(BydCommandPort.BodyCommand cmd:commands){
+            if(!probe && cmd.hiddenInControls())continue;
+            out.add(cmd);
+        }
+        return out;
+    }
+
     static void open(Activity a,boolean probe) {
+        if(ValetManager.shared(a).isActive()){
+            ValetUi.requireUnlock(a,ValetManager.shared(a),()->openUnlocked(a,probe));
+            return;
+        }
+        openUnlocked(a,probe);
+    }
+
+    private static void openUnlocked(Activity a,boolean probe) {
         long epoch=controller.epoch();
         if(controller.demo){toast(a,"Simular · bloqueado");return;}
         worker.execute(()->{
             BydVehicleRepository repo=new BydVehicleRepository(a.getApplicationContext());
             VehicleCapabilities caps=detect(a,repo);
             caps.discover(repo);
+            java.util.List<BydCommandPort.BodyCommand> visible=visibleCommands(caps.commands,probe);
             StringBuilder extra=new StringBuilder();
             show(extra,"Aquecimento passageiro",caps.optional("PASSENGER_SEAT_HEATING",SEATS,"getSeatHeatingState",2));
             show(extra,"Aquecimento",caps.optional("DRIVER_SEAT_HEATING",SEATS,"getSeatHeatingState",1));
@@ -26,14 +45,14 @@ final class BodyPanel {
             show(extra,"Multicolor",caps.optional("MULTICOLOR_LIGHT",SET,"getMulticolorLight"));
             a.runOnUiThread(()->{
                 if(a.isDestroyed() || a.isFinishing() || epoch!=controller.epoch())return;
-                String[] labels=new String[caps.commands.size()];
+                String[] labels=new String[visible.size()];
                 for(int i=0;i<labels.length;i++){
-                    BydCommandPort.BodyCommand cmd=caps.commands.get(i);
+                    BydCommandPort.BodyCommand cmd=visible.get(i);
                     labels[i]=cmd.label+(cmd.preview.isEmpty()?"":" · "+cmd.preview);
                 }
                 new AlertDialog.Builder(a).setTitle((probe?"Sonda":"Carroceria e energia")+
                         " · P + 0 km/h"+extra+(labels.length==0?"\nSem comandos disponíveis":""))
-                        .setItems(labels,(d,i)->prompt(a,caps.commands.get(i),epoch,probe))
+                        .setItems(labels,(d,i)->prompt(a,visible.get(i),epoch,probe))
                         .setNegativeButton("Fechar",null).show();
             });
         });
@@ -59,8 +78,15 @@ final class BodyPanel {
         RotationAction(String label,int value){this.label=label;this.value=value;}
     }
 
+    enum EnergyFeedbackAction {
+        STANDARD("Padrão",2), HIGH("Alta",3);
+        final String label;
+        final int value;
+        EnergyFeedbackAction(String label,int value){this.label=label;this.value=value;}
+    }
+
     private static void prompt(Activity a,BydCommandPort.BodyCommand cmd,long epoch,boolean probe){
-        if(!probe && (cmd.window() || cmd.rotation())){
+        if(!probe && (cmd.window() || cmd.rotation() || cmd.energyFeedback())){
             LinearLayout buttons=new LinearLayout(a);
             TextView state=new TextView(a);
             state.setText(cmd.preview);
@@ -72,8 +98,12 @@ final class BodyPanel {
                 for(WindowAction action:WindowAction.values()){
                     addActionButton(a,buttons,cmd,epoch,state,action.label,action.value);
                 }
-            } else {
+            } else if(cmd.rotation()){
                 for(RotationAction action:RotationAction.values()){
+                    addActionButton(a,buttons,cmd,epoch,state,action.label,action.value);
+                }
+            } else {
+                for(EnergyFeedbackAction action:EnergyFeedbackAction.values()){
                     addActionButton(a,buttons,cmd,epoch,state,action.label,action.value);
                 }
             }

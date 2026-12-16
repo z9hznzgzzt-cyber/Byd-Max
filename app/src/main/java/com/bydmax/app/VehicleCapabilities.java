@@ -69,7 +69,7 @@ final class VehicleCapabilities {
         add(repo,"Parar teto/persiana",shade?"SUNSHADE":roof,BODY,"MoonRoofAndSunshadeStop",
                 BODY,shade?"SunshadeState":"MoonRoofState",0,0,0,0);
         add(repo,"Rotação","ROTATION",SET,"PadRotation",SET,null,0,1,0,2);
-        add(repo,"Energia · regeneração","CAR_SETTINGS",SET,"EnergyFeedback",SET,"EnergyFeedback",0,1,1,2);
+        add(repo,"Energia · regeneração","CAR_SETTINGS",SET,"EnergyFeedback",SET,"EnergyFeedback",0,1,2,3);
         add(repo,"Energia · SOC (%)","CAR_SETTINGS",SET,"SOCTarget",SET,"SOCTarget",0,1,25,70);
         add(repo,"Condução · e-Pedal","CAR_SETTINGS",SET,"EPedalMode",SET,"EPedalMode",0,1,0,2);
     }
@@ -84,7 +84,7 @@ final class VehicleCapabilities {
                     label,writerDevice,"set"+set,sourceDevice,get==null?null:"get"+get,area,count,min,max);
             cmd.orientation=orientation;
             String current=cmd.state();
-            if(cmd.window() || set.equals("PadRotation"))cmd.preview=current;
+            if(cmd.window() || set.equals("PadRotation") || cmd.energyFeedback())cmd.preview=current;
             commands.add(cmd);
         } catch(Exception | LinkageError ignored) { /* assinatura ou leitura indisponível */ }
     }

@@ -42,9 +42,9 @@ final class ReleaseNotice {
         line(box,manual?"VERSÃO INSTALADA":updated>installed?"ATUALIZAÇÃO INSTALADA":"BYD MAX INSTALADO",14,p.accent,true);
         line(box,header(activity),23,p.text,true);
         line(box,"O que mudou",20,p.text,true);
-        line(box,"Correção de crash ao girar a tela. Vidros com Abrir, Meio, Fechar e Parar (em validação). Rotação com Horizontal e Vertical.",16,p.text,false);
+        line(box,"Vidros validados com Abrir (1), Meio (4), Fechar (2) e Parar (3). Regeneração com Padrão (2) e Alta (3), rotação com aviso (~3 s) e ocultação de e-Pedal sem suporte. Nova automação local segura com safe_zones e Modo Valet com PIN (SQLite v4).",16,p.text,false);
         line(box,"Com o carro estacionado",20,p.text,true);
-        line(box,"Carroceria exige P e 0 km/h. Os códigos ainda estão em teste. Confira cada efeito e exporte o ZIP com o resumo de Engenharia.",16,p.text,false);
+        line(box,"Carroceria e automações físicas exigem modo Real, P e 0 km/h (telemetria ≤ 1 s). O toggle mestre de automação começa desligado e regras novas iniciam em dry-run.",16,p.text,false);
         line(box,"Engenharia → Mais ▾ contém uma sonda opcional que pode alterar o A/C real em +1 °C. Com SYNC, as duas zonas podem mudar.",16,p.accent,true);
         line(box,"Reveja em Configurações › Sobre",14,p.muted,false);
         visible=new AlertDialog.Builder(activity).setView(scroll)

@@ -18,12 +18,25 @@ final class BydCommandPort implements VehicleCommandController.Port {
         String preview="";
         java.util.function.Supplier<String> orientation=()->"Orientação indisponível";
         private static final java.util.Set<Class<?>> unsupportedLocks=java.util.concurrent.ConcurrentHashMap.newKeySet();
+        private static final java.util.Set<Class<?>> unsupportedEPedal=java.util.concurrent.ConcurrentHashMap.newKeySet();
 
         boolean window(){
             return setter.getName().equals("setBodyWindowCtrlState") || setter.getName().equals("setAllWindowState");
         }
 
         boolean rotation(){return setter.getName().equals("setPadRotation");}
+
+        boolean energyFeedback(){return setter.getName().equals("setEnergyFeedback");}
+
+        boolean ePedal(){return setter.getName().equals("setEPedalMode");}
+
+        boolean hiddenInControls(){return ePedal() && unsupportedEPedal.contains(target.getClass());}
+
+        static String energyFeedbackLabel(String raw){
+            if("2".equals(raw))return "Padrão";
+            if("3".equals(raw))return "Alta";
+            return raw;
+        }
 
         private boolean lock(){return setter.getName().equals("setDoorLock");}
 
@@ -103,10 +116,11 @@ final class BydCommandPort implements VehicleCommandController.Port {
                     continue;
                 }
                 Number n=read(i);
-                if(n==null || (lock() && n.doubleValue()<0) || !Double.isFinite(n.doubleValue()) || VehicleCapabilities.absent(n.doubleValue()))
+                if(n==null || ((lock() || ePedal()) && n.doubleValue()<0) || !Double.isFinite(n.doubleValue()) || VehicleCapabilities.absent(n.doubleValue()))
                     throw new Blocked("Leitura inválida "+n);
                 if(i>area)s.append('/');
-                s.append(n);
+                String text=String.valueOf(n);
+                s.append(energyFeedback()?energyFeedbackLabel(text):text);
             }
             return s.toString();
         }
@@ -131,16 +145,28 @@ final class BydCommandPort implements VehicleCommandController.Port {
                     SystemClock.elapsedRealtimeNanos()-start);
             if(gate!=SafetyGate.Decision.ALLOWED)return gate.message;
             String result;
+            long rawNumber=Long.MIN_VALUE;
+            boolean hasRawNumber=false;
             try {
                 Object raw=setter.invoke(target,args);
                 result=String.valueOf(raw);
-                if(lock() && raw instanceof Number && ((Number)raw).longValue()==-2147482648L)
-                    unsupportedLocks.add(target.getClass());
+                if(raw instanceof Number){
+                    rawNumber=((Number)raw).longValue();
+                    hasRawNumber=true;
+                    if(lock() && rawNumber==-2147482648L)unsupportedLocks.add(target.getClass());
+                    if(ePedal() && rawNumber==-2147482648L)unsupportedEPedal.add(target.getClass());
+                }
             }
             catch(Exception e){result="erro "+e.getClass().getSimpleName();}
+            if(rotation()){
+                String targetLabel=value==1?"Horizontal":value==2?"Vertical":String.valueOf(value);
+                return setter.getName()+Arrays.toString(args)+" bruto="+result+" · "+before+" → "+targetLabel+" (~3 s)";
+            }
             SystemClock.sleep(450);
             String after;
             try {after=readback();} catch(Exception e){after="indisponível "+e.getMessage();}
+            if(ePedal() && hasRawNumber && rawNumber==0L && !before.equals(String.valueOf(value)) && after.equals(before))
+                unsupportedEPedal.add(target.getClass());
             return setter.getName()+Arrays.toString(args)+" bruto="+result+" · "+before+" → "+after;
         }
     }
