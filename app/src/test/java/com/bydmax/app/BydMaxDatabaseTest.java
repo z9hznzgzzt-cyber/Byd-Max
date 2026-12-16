@@ -57,7 +57,7 @@ public class BydMaxDatabaseTest {
         }
         try (BydMaxDatabase database = new BydMaxDatabase(context)) {
             android.database.sqlite.SQLiteDatabase db = database.getWritableDatabase();
-            assertEquals(3, db.getVersion());
+            assertEquals(4, db.getVersion());
             try (Cursor row = db.rawQuery("SELECT pending,start_soc,end_soc,start_fuel,end_fuel,"
                     + "odometer_delta FROM trips WHERE id=7", null)) {
                 assertTrue(row.moveToFirst());

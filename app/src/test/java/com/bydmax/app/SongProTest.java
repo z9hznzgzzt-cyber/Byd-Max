@@ -211,9 +211,9 @@ public class SongProTest {
         cmd.orientation=()->{device.reads++;return String.valueOf(device.position);};
         VehicleCommandController c=new VehicleCommandController();
         String result=c.bodywork(cmd,1,true,c.epoch(),()->true);
-        assertTrue(result,result.contains("bruto=37") && result.contains("0 → 1"));
+        assertTrue(result,result.contains("bruto=37") && result.contains("0 → Horizontal (~3 s)"));
         assertEquals(1,device.calls);
-        assertEquals(2,device.reads);
+        assertEquals(1,device.reads);
         device.speed=1;
         assertEquals(SafetyGate.Decision.STOP_REQUIRED.message,c.bodywork(cmd,0,true,c.epoch(),()->true));
         device.speed=0;

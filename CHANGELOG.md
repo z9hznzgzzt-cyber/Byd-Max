@@ -1,5 +1,12 @@
 # Histórico do BYD Max
 
+## 0.6.5 · código 36
+
+- Fechamento de controles físicos da 0.6.4: regeneração (`setEnergyFeedback`) ajustada para faixa `2–3` com botões **Padrão** (2) e **Alta** (3) em Controles e prévia legível; e-Pedal oculto em Controles quando indisponível ou sem alteração após retorno `0` (mantido na Sonda multi-veículo); feedback de rotação informando destino solicitado com transição `(~3 s)`; `Parar (3)` dos vidros consolidado como validado em `ReleaseNotice` e docs.
+- Migração aditiva SQLite v3 → v4 preservando integralmente os dados v3 e criando `safe_zones`, `automation_rules`, `automation_log` e `valet_sessions`.
+- Motor de automação local 100% offline (`LocalAutomationEngine` + UI) subordinado ao `SafetyGate` (Real, P, 0 km/h, leitura ≤ 1 s), com gatilhos de P, início de sessão em P e entrada/saída de `safe_zones` (com histerese), ações de vidros, rotação, regeneração, meta SOC e brilho via ADB local, toggle mestre desligado por padrão, `dry_run = 1`, cooldown ≥ 60 s e log auditável.
+- Modo Valet (`ValetManager` + UI) com PIN local (4–6 dígitos em SHA-256 + salt), banner **Modo Valet ativo**, bloqueio por PIN em Engenharia/Sonda, Configurações/ADB local, Automações e Controles de Carroceria/Energia, e resumo de sessão ao desativar.
+
 ## 0.6.4-fix.3 · código 35
 
 - Corrigido crash (`ClassCastException`) ao girar a tela adicionando `android:saveEnabled="false"` em `@+id/driver_rail` nos layouts retrato (`HorizontalScrollView`) e paisagem (`ScrollView`).
