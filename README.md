@@ -1,4 +1,4 @@
-# BYD Max · 0.6.4-fix.1 (33)
+# BYD Max · 0.6.4-fix.2 (34)
 
 Aplicativo independente para BYD com DiLink 3.0+. Referência Song Pro DM-i 2025, Android 10 ARM64. A/C integralmente validado no veículo na 0.6.3. Dados locais em SQLite v3.
 
@@ -6,9 +6,9 @@ Aplicativo independente para BYD com DiLink 3.0+. Referência Song Pro DM-i 2025
 
 Em modo Real, entre em Controles e abra Carroceria e energia em **Carroceria e acesso**. A lista depende das flags EXIST_*, da API disponível e de leitura válida. Uma chave desconhecida pode ocultar equipamento presente. Travas, vidros individuais ou em conjunto, teto, persiana, rotação, regeneração, meta de SOC e e-Pedal dependem da central. Bancos e iluminação ambiente têm apenas detecção e leitura quando disponíveis.
 
-Escolha um vidro ou todos e toque em **Abrir**, **Fechar** ou **Parar**. Confira percentual e estado (0 fechado, 1 aberto), quando disponíveis. O envio bruto 0–4 dos vidros fica só na Sonda. Mantenha os vãos livres. Cada gesto exige P, 0 km/h e leituras HAL de até 1 s. Simular bloqueia a escrita. Compare retorno e releitura com o efeito físico.
+Escolha um vidro ou todos e toque em **Abrir** (1), **Meio** (4, ~48%), **Fechar** (2) ou **Parar** (0). Confira percentual e estado (0 fechado, 1 aberto), quando disponíveis. O envio bruto 0–4 dos vidros fica só na Sonda (3 sem efeito observado com vidros parados). Mantenha os vãos livres. Cada gesto exige P, 0 km/h e leituras HAL de até 1 s. Simular bloqueia a escrita. Compare retorno e releitura com o efeito físico.
 
-Rotação usa a orientação do Android, mesmo sem getPadRotation(). Travas ficam ocultas com leitura negativa ou sentinela e, após NOT_SUPPORT, até o processo reiniciar. No Song Pro 2025, 1267728400 colide entre BODYWORK_WINDOW_RIGHT_FRONT_PERCENT e SET_CAR_R_VIEW. A leitura setting.getRightViewMirrorFlipAngle() reflete o percentual do vidro dianteiro direito, sem indicar o ângulo do retrovisor.
+Rotação usa a orientação do Android, mesmo sem getPadRotation(), e oferece **Horizontal** (1) e **Vertical** (2) em Controles (envio bruto 0–2 só na Sonda). No Song Pro 2025, `setPadRotation` (1=Horizontal, 2=Vertical) é invertido em relação à telemetria `setting.push.1106247692` (1=Vertical, 2=Horizontal, 0=Parado). Travas ficam ocultas com leitura negativa ou sentinela e, após NOT_SUPPORT, até o processo reiniciar. No Song Pro 2025, 1267728400 colide entre BODYWORK_WINDOW_RIGHT_FRONT_PERCENT e SET_CAR_R_VIEW. A leitura setting.getRightViewMirrorFlipAngle() reflete o percentual do vidro dianteiro direito, sem indicar o ângulo do retrovisor.
 
 ## Configurações e ADB local
 

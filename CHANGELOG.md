@@ -1,5 +1,11 @@
 # Histórico do BYD Max
 
+## 0.6.4-fix.2 · código 34
+
+- Vidros em Controles atualizados para o mapeamento físico validado: Abrir (1), Meio (4, ~48%), Fechar (2) e Parar (0); envio bruto 0–4 mantido apenas na Sonda.
+- Rotação da tela em Controles com botões Horizontal (1) e Vertical (2), exibição da orientação atual e retorno no diálogo (invertido em relação à telemetria `setting.push.1106247692`); envio bruto 0–2 apenas na Sonda.
+- Atalho "Alternativa Android · Permitir sobreposição" ocultado quando a sobreposição já está concedida.
+
 ## 0.6.4-fix.1 · código 33
 
 - Vidros individuais e em conjunto com Abrir (1), Fechar (4) e Parar (0). Percentual e estado binário. Rotação sem getter HAL e ocultação de travas incompatíveis.
