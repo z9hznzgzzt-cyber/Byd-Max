@@ -168,7 +168,7 @@ public class Version065Test {
 
         try (BydMaxDatabase helper = new BydMaxDatabase(context)) {
             SQLiteDatabase db = helper.getWritableDatabase();
-            assertEquals(4, db.getVersion());
+            assertEquals(BydMaxDatabase.DB_VERSION, db.getVersion());
 
             // Dados antigos da v3 100% preservados
             try (Cursor c = db.rawQuery("SELECT distance_m, start_soc FROM trips WHERE id=42", null)) {

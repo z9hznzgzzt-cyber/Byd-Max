@@ -2,11 +2,20 @@ package com.bydmax.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.location.Location;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.text.SimpleDateFormat;
@@ -14,8 +23,147 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-/** Diálogos de PIN e tela do Modo Valet. */
+/** Diálogos de PIN, configuração de limites e tela ativa minimalista do Modo Valet. */
 final class ValetUi {
+    private static final int SPEED_STEP_KMH = 5;
+
+    static final class ActiveTheme {
+        final boolean light;
+        final int background;
+        final int titleColor;
+        final int detailsColor;
+        final int noticeColor;
+        final int buttonBackground;
+        final int buttonText;
+
+        ActiveTheme(boolean light, int background, int titleColor, int detailsColor,
+                    int noticeColor, int buttonBackground, int buttonText) {
+            this.light = light;
+            this.background = background;
+            this.titleColor = titleColor;
+            this.detailsColor = detailsColor;
+            this.noticeColor = noticeColor;
+            this.buttonBackground = buttonBackground;
+            this.buttonText = buttonText;
+        }
+    }
+
+    static ActiveTheme resolveActiveTheme(ThemeManager.Palette palette) {
+        boolean light = palette != null && palette.light;
+        if (light) {
+            return new ActiveTheme(
+                    true,
+                    Color.WHITE,
+                    0xFF111111,
+                    0xFF333333,
+                    0xFF5A6570,
+                    0xFF111111,
+                    Color.WHITE);
+        }
+        return new ActiveTheme(
+                false,
+                Color.BLACK,
+                Color.WHITE,
+                0xFFD4DCE4,
+                0xFF9AA5B1,
+                Color.WHITE,
+                Color.BLACK);
+    }
+
+    /** Tela ativa minimalista exibida em tela cheia enquanto o Modo Valet está ativo. */
+    static final class ActiveScreen {
+        final LinearLayout root;
+        final TextView title;
+        final TextView limits;
+        final TextView launcherNotice;
+        final Button exitButton;
+        private ActiveTheme currentTheme;
+
+        ActiveScreen(Context context, Runnable onExitClick) {
+            root = new LinearLayout(context);
+            root.setOrientation(LinearLayout.VERTICAL);
+            root.setGravity(Gravity.CENTER_HORIZONTAL);
+            root.setClickable(true);
+            root.setFocusable(true);
+            root.setVisibility(View.GONE);
+            int pad = ThemeViews.dp(root, 32);
+            root.setPadding(pad, pad, pad, pad);
+
+            LinearLayout center = new LinearLayout(context);
+            center.setOrientation(LinearLayout.VERTICAL);
+            center.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams centerLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+            root.addView(center, centerLp);
+
+            title = new TextView(context);
+            title.setText("Modo Valet");
+            title.setTextSize(42);
+            title.setTypeface(Typeface.DEFAULT_BOLD);
+            title.setGravity(Gravity.CENTER);
+            center.addView(title, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            limits = new TextView(context);
+            limits.setTextSize(18);
+            limits.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams limitsLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            limitsLp.topMargin = ThemeViews.dp(root, 18);
+            center.addView(limits, limitsLp);
+
+            launcherNotice = new TextView(context);
+            launcherNotice.setText("Para funcionamento ideal e proteção contínua, configure o BYD Max como launcher principal da central.");
+            launcherNotice.setTextSize(14);
+            launcherNotice.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams noticeLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            noticeLp.topMargin = ThemeViews.dp(root, 20);
+            center.addView(launcherNotice, noticeLp);
+
+            exitButton = new Button(context);
+            exitButton.setText("Sair do Modo Valet");
+            exitButton.setAllCaps(false);
+            exitButton.setTextSize(18);
+            exitButton.setTypeface(Typeface.DEFAULT_BOLD);
+            exitButton.setMinHeight(ThemeViews.dp(root, 64));
+            exitButton.setOnClickListener(v -> {
+                if (onExitClick != null) onExitClick.run();
+            });
+            LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            btnLp.topMargin = ThemeViews.dp(root, 16);
+            root.addView(exitButton, btnLp);
+        }
+
+        void bind(ValetManager valet) {
+            int radiusKm = valet.getSafeZoneRadiusKm();
+            int speedLimitKmh = valet.getSpeedLimitKmh();
+            limits.setText(String.format(Locale.ROOT,
+                    "Raio da zona segura: %d km\nVelocidade máxima permitida: %s",
+                    radiusKm, ValetManager.speedLimitLabel(speedLimitKmh)));
+        }
+
+        void applyTheme(ThemeManager.Palette palette) {
+            ActiveTheme t = resolveActiveTheme(palette);
+            currentTheme = t;
+            root.setBackgroundColor(t.background);
+            title.setTextColor(t.titleColor);
+            limits.setTextColor(t.detailsColor);
+            launcherNotice.setTextColor(t.noticeColor);
+
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(t.buttonBackground);
+            bg.setCornerRadius(ThemeViews.dp(root, 16));
+            exitButton.setBackground(bg);
+            exitButton.setTextColor(t.buttonText);
+        }
+
+        ActiveTheme theme() {
+            return currentTheme;
+        }
+    }
+
     private ValetUi() {}
 
     static void requireUnlock(Activity activity, ValetManager valet, Runnable onUnlocked) {
@@ -82,17 +230,21 @@ final class ValetUi {
         TextView status = new TextView(activity);
         status.setText(active ? "Modo Valet ativo" : "Modo Valet inativo");
         status.setTextSize(18);
+        status.setTypeface(Typeface.DEFAULT_BOLD);
         status.setTextColor(active ? palette.accent : palette.text);
         status.setPadding(ThemeViews.dp(parent, 6), ThemeViews.dp(parent, 8),
                 ThemeViews.dp(parent, 6), ThemeViews.dp(parent, 8));
         parent.addView(status);
 
         TextView note = new TextView(activity);
-        note.setText("Quando ativo, bloqueia Engenharia/Sonda, Configurações/ADB local, Automações e Controles de Carroceria/Energia com PIN local (SHA-256 + salt) e registra velocidade máxima, odômetro e saída de zona segura.");
+        note.setText("Quando ativo, exibe tela minimalista dedicada, bloqueia Engenharia/Sonda, Configurações/ADB local, Automações e Controles de Carroceria/Energia com PIN local (SHA-256 + salt) e registra velocidade máxima, excedentes, odômetro e saída de zona segura.");
         note.setTextSize(13);
         note.setTextColor(palette.muted);
         note.setPadding(ThemeViews.dp(parent, 6), 0, ThemeViews.dp(parent, 6), ThemeViews.dp(parent, 12));
         parent.addView(note);
+
+        renderSafeZoneRadiusSection(activity, parent, valet, palette, !active);
+        renderSpeedLimitSection(activity, parent, valet, palette, !active);
 
         if (active) {
             addButton(parent, "Desativar Modo Valet (exige PIN)", palette,
@@ -109,7 +261,10 @@ final class ValetUi {
                     configurePinDialog(activity, valet);
                     return;
                 }
-                valet.activate(System.currentTimeMillis(), activity.currentOdometerKm());
+                Location anchor = activity.lastKnownLocation();
+                Double anchorLat = anchor == null ? null : anchor.getLatitude();
+                Double anchorLng = anchor == null ? null : anchor.getLongitude();
+                valet.activate(System.currentTimeMillis(), activity.currentOdometerKm(), anchorLat, anchorLng);
                 activity.refreshValetBanner();
                 activity.refreshSection();
                 Toast.makeText(activity, "Modo Valet ativo", Toast.LENGTH_SHORT).show();
@@ -117,6 +272,108 @@ final class ValetUi {
         }
 
         addButton(parent, "Histórico de sessões Valet", palette, () -> showSessionsDialog(activity, valet));
+    }
+
+    private static void renderSafeZoneRadiusSection(
+            Activity activity, LinearLayout parent, ValetManager valet,
+            ThemeManager.Palette palette, boolean enabled) {
+        int currentRadius = valet.getSafeZoneRadiusKm();
+        int padH = ThemeViews.dp(parent, 6);
+
+        TextView label = new TextView(activity);
+        label.setTextSize(15);
+        label.setTypeface(Typeface.DEFAULT_BOLD);
+        label.setTextColor(palette.text);
+        label.setPadding(padH, ThemeViews.dp(parent, 8), padH, ThemeViews.dp(parent, 2));
+        parent.addView(label);
+
+        TextView alertView = new TextView(activity);
+        alertView.setTextSize(13);
+        alertView.setPadding(padH, 0, padH, ThemeViews.dp(parent, 6));
+        parent.addView(alertView);
+
+        SeekBar slider = new SeekBar(activity);
+        slider.setMax(ValetManager.MAX_SAFE_RADIUS_KM - ValetManager.MIN_SAFE_RADIUS_KM);
+        slider.setProgress(currentRadius - ValetManager.MIN_SAFE_RADIUS_KM);
+        slider.setEnabled(enabled);
+        LinearLayout.LayoutParams sliderLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sliderLp.setMargins(0, 0, 0, ThemeViews.dp(parent, 10));
+        parent.addView(slider, sliderLp);
+
+        updateRadiusLabels(label, alertView, currentRadius, palette);
+
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                int km = ValetManager.MIN_SAFE_RADIUS_KM + progress;
+                valet.setSafeZoneRadiusKm(km);
+                updateRadiusLabels(label, alertView, km, palette);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+    }
+
+    private static void updateRadiusLabels(
+            TextView label, TextView alertView, int radiusKm, ThemeManager.Palette palette) {
+        label.setText(String.format(Locale.ROOT, "Raio da Safe Zone: %d km (1–10 km)", radiusKm));
+        ValetManager.RadiusAlert alert = ValetManager.radiusAlert(radiusKm);
+        alertView.setText(ValetManager.radiusAlertMessage(radiusKm));
+        alertView.setTextColor(alert == ValetManager.RadiusAlert.BALANCED ? palette.muted : palette.demo);
+    }
+
+    private static void renderSpeedLimitSection(
+            Activity activity, LinearLayout parent, ValetManager valet,
+            ThemeManager.Palette palette, boolean enabled) {
+        int currentLimit = valet.getSpeedLimitKmh();
+        int padH = ThemeViews.dp(parent, 6);
+
+        TextView label = new TextView(activity);
+        label.setTextSize(15);
+        label.setTypeface(Typeface.DEFAULT_BOLD);
+        label.setTextColor(palette.text);
+        label.setPadding(padH, ThemeViews.dp(parent, 8), padH, ThemeViews.dp(parent, 2));
+        parent.addView(label);
+
+        TextView hint = new TextView(activity);
+        hint.setTextSize(13);
+        hint.setPadding(padH, 0, padH, ThemeViews.dp(parent, 6));
+        parent.addView(hint);
+
+        int steps = (ValetManager.MAX_SPEED_LIMIT_KMH - ValetManager.MIN_SPEED_LIMIT_KMH) / SPEED_STEP_KMH;
+        SeekBar slider = new SeekBar(activity);
+        slider.setMax(steps);
+        slider.setProgress((currentLimit - ValetManager.MIN_SPEED_LIMIT_KMH) / SPEED_STEP_KMH);
+        slider.setEnabled(enabled);
+        LinearLayout.LayoutParams sliderLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sliderLp.setMargins(0, 0, 0, ThemeViews.dp(parent, 12));
+        parent.addView(slider, sliderLp);
+
+        updateSpeedLabels(label, hint, currentLimit, palette);
+
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                int kmh = ValetManager.MIN_SPEED_LIMIT_KMH + (progress * SPEED_STEP_KMH);
+                valet.setSpeedLimitKmh(kmh);
+                updateSpeedLabels(label, hint, kmh, palette);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+    }
+
+    private static void updateSpeedLabels(
+            TextView label, TextView hint, int speedLimitKmh, ThemeManager.Palette palette) {
+        label.setText(String.format(Locale.ROOT, "Limite de velocidade: %s (40–80 km/h)",
+                ValetManager.speedLimitLabel(speedLimitKmh)));
+        if (ValetManager.isRecommendedSpeedLimit(speedLimitKmh)) {
+            hint.setText("60 km/h é o valor recomendado para manobras e deslocamentos urbanos.");
+            hint.setTextColor(palette.accent);
+        } else {
+            hint.setText("Valor recomendado: 60 km/h. Picos e excedentes acima do limite são registrados na sessão.");
+            hint.setTextColor(palette.muted);
+        }
     }
 
     private static void configurePinDialog(MainActivity activity, ValetManager valet) {

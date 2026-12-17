@@ -12,8 +12,10 @@ import org.json.JSONObject;
 final class BydMaxDatabase extends SQLiteOpenHelper {
     private final Context context;
 
+    static final int DB_VERSION = 5;
+
     BydMaxDatabase(Context context) {
-        super(context, "bydmax.db", null, 4);
+        super(context, "bydmax.db", null, DB_VERSION);
         this.context = context.getApplicationContext();
     }
 
@@ -32,6 +34,7 @@ final class BydMaxDatabase extends SQLiteOpenHelper {
         addTripMetrics(db);
         addJournal(db);
         addAutomationAndValet(db);
+        addValetLimitsAndExceedances(db);
     }
 
     private static void addJournal(SQLiteDatabase db) {
@@ -95,10 +98,27 @@ final class BydMaxDatabase extends SQLiteOpenHelper {
                 + "left_safe_zone INTEGER NOT NULL DEFAULT 0)");
     }
 
+    private static void addValetLimitsAndExceedances(SQLiteDatabase db) {
+        addColumnIfMissing(db, "valet_sessions", "safe_radius_km", "INTEGER NOT NULL DEFAULT 3");
+        addColumnIfMissing(db, "valet_sessions", "speed_limit_kmh", "INTEGER NOT NULL DEFAULT 60");
+        addColumnIfMissing(db, "valet_sessions", "speed_exceed_count", "INTEGER NOT NULL DEFAULT 0");
+        addColumnIfMissing(db, "valet_sessions", "max_speed_excess_kmh", "REAL NOT NULL DEFAULT 0");
+    }
+
+    private static void addColumnIfMissing(SQLiteDatabase db, String table, String column, String definition) {
+        try (Cursor c = db.rawQuery("PRAGMA table_info(" + table + ")", null)) {
+            while (c.moveToNext()) {
+                if (column.equalsIgnoreCase(c.getString(1))) return;
+            }
+        }
+        db.execSQL("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
+    }
+
     @Override public void onUpgrade(SQLiteDatabase db, int from, int to) {
         if (from < 2 && to >= 2) addTripMetrics(db);
         if (from < 3 && to >= 3) addJournal(db);
         if (from < 4 && to >= 4) addAutomationAndValet(db);
+        if (from < 5 && to >= 5) addValetLimitsAndExceedances(db);
     }
 
     void checkpoint(long id, long started, long duration, double meters, int top, boolean pending) {

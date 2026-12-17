@@ -39,7 +39,7 @@ public class Version57Test {
             old.setVersion(2);
         }
         SQLiteDatabase db=helper.getWritableDatabase();
-        assertEquals(4,db.getVersion());
+        assertEquals(BydMaxDatabase.DB_VERSION,db.getVersion());
         assertEquals(34,DatabaseUtils.longForQuery(db,"SELECT end_soc FROM trips WHERE pending=1",null));
         assertEquals(1,DatabaseUtils.queryNumEntries(db,"legacy_import"));
         assertEquals(0,DatabaseUtils.queryNumEntries(db,"consumption_markers"));
@@ -47,7 +47,7 @@ public class Version57Test {
 
     @Test public void cleanCascadeEraseAndRetention() {
         SQLiteDatabase db=helper.getWritableDatabase();
-        assertEquals(4,db.getVersion());
+        assertEquals(BydMaxDatabase.DB_VERSION,db.getVersion());
         for(int i=1;i<=3;i++) {
             helper.checkpoint(i,1,10,500,36,i==1);
             db.execSQL("INSERT INTO trip_points(trip_id,recorded_at,lat,lng) VALUES(?,?,0,0)",new Object[]{i,i*86400000L});

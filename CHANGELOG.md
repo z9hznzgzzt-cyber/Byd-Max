@@ -1,5 +1,11 @@
 # Histórico do BYD Max
 
+## 0.6.7 · código 38
+
+- Expansão enxuta do Modo Valet: controle deslizante de raio da Safe Zone (1–10 km) com alertas visuais claros para raio muito pequeno (≤ 2 km: risco de oscilação de GPS) e muito grande (≥ 8 km: área ampla), além de ajuste de limite de velocidade máxima permitida (40–80 km/h, com 60 km/h marcado como padrão/recomendado).
+- Migração aditiva SQLite v4 → v5 preservando 100% dos dados existentes e adicionando `safe_radius_km`, `speed_limit_kmh`, `speed_exceed_count` e `max_speed_excess_kmh` em `valet_sessions`, registrando picos e excedentes de velocidade na sessão ativa e no resumo final.
+- Tela ativa minimalista dedicada para o Modo Valet respeitando o tema escolhido pelo usuário (preto ou branco), exibindo apenas título centralizado ("Modo Valet"), raio e velocidade máxima configurados, aviso sobre uso ideal como launcher principal e botão grande inferior para saída com validação de PIN (SHA-256 + salt) e resumo da sessão.
+
 ## 0.6.6 · código 37
 
 - Pipeline HAL e polling otimizados com base nos logs reais do Song Pro: listener único (`onDataEventChanged`) por padrão com escuta dual atrás de flag de auditoria; assinatura seletiva `registerListener(listener, int[])` excluindo `setting.push.-1728052840` fora da Engenharia; coalescing/deadband pré-fila (`HotPushFilter`) em `bodywork.push.300941320` (Δ ≥ 1,0° / 10 Hz), `bodywork.push.300941336` (Δ ≥ 4 / 10 Hz) e `charging.push.1145045016` (Δ ≥ 1,0 A / 10 Hz, preservando fidelidade no cálculo de potência).

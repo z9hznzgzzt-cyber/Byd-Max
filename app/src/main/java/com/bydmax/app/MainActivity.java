@@ -115,6 +115,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     private final ReleaseNotice notice=new ReleaseNotice();
     void releaseNotes(){notice.show(this,theme,true);}
     private ThemeManager theme;
+    ValetUi.ActiveScreen valetActiveScreen;
     private Personalization customization;
     private WallpaperModel photos;
     private final androidx.activity.result.ActivityResultLauncher<Intent> document =
@@ -200,6 +201,11 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     }
 
     private long gpsMovingUntil;
+    private final OnBackPressedCallback valetBack = new OnBackPressedCallback(false) {
+        @Override public void handleOnBackPressed() {
+            // Bloqueia saída acidental enquanto a tela ativa do Modo Valet estiver visível.
+        }
+    };
     private final OnBackPressedCallback backDetail = new OnBackPressedCallback(false) {
         @Override public void handleOnBackPressed() { settingsHome(); }
     };
@@ -288,8 +294,11 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         dashboard.applyTheme(p, theme.gauge());
         paintCategories(p);
         if (resumed) dashboard.rail.refreshStatus();
-        getWindow().setStatusBarColor(p.base);
-        getWindow().setNavigationBarColor(p.base);
+        boolean valetActive = ValetManager.shared(this).isActive();
+        int barColor = valetActive ? ValetUi.resolveActiveTheme(p).background : p.base;
+        if (valetActiveScreen != null) valetActiveScreen.applyTheme(p);
+        getWindow().setStatusBarColor(barColor);
+        getWindow().setNavigationBarColor(barColor);
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         bars.setAppearanceLightStatusBars(p.light);
         bars.setAppearanceLightNavigationBars(p.light);
@@ -325,15 +334,30 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         // Manter os mesmos limites úteis ao ocultar as barras do Android.
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         android.view.View content = dashboard.root;
+        valetActiveScreen = new ValetUi.ActiveScreen(this,
+                () -> ValetUi.promptDeactivate(this, ValetManager.shared(this), () -> {
+                    refreshValetBanner();
+                    refreshSection();
+                }));
+        android.widget.FrameLayout host = new android.widget.FrameLayout(this);
+        host.addView(content, new android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+        host.addView(valetActiveScreen.root, new android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT));
         int margin = content.getPaddingLeft();
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(content, (view, insets) -> {
+        int valetPad = ThemeViews.dp(valetActiveScreen.root, 32);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(host, (view, insets) -> {
             androidx.core.graphics.Insets stable = insets.getInsetsIgnoringVisibility(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-            view.setPadding(margin + stable.left, margin + stable.top,
+            content.setPadding(margin + stable.left, margin + stable.top,
                     margin + stable.right, margin + stable.bottom);
+            valetActiveScreen.root.setPadding(valetPad + stable.left, valetPad + stable.top,
+                    valetPad + stable.right, valetPad + stable.bottom);
             return insets;
         });
-        setContentView(content);
+        setContentView(host);
         journal = new Journal(this);
         for (int i=1; i<SECTIONS.length; i++) {
             if(i==7) continue;
@@ -349,6 +373,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         homeBack.setEnabled(HomeMode.launched(getIntent()));
         getOnBackPressedDispatcher().addCallback(this, exitImmersive);
         getOnBackPressedDispatcher().addCallback(this, backDetail);
+        getOnBackPressedDispatcher().addCallback(this, valetBack);
 
         if (state != null) {
             demo = state.getBoolean("demo");
@@ -436,11 +461,25 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
     void refreshValetBanner() {
         if (dashboard == null) return;
-        boolean active = ValetManager.shared(this).isActive();
-        dashboard.showValetBanner(active, () -> ValetUi.promptDeactivate(this, ValetManager.shared(this), () -> {
+        ValetManager valet = ValetManager.shared(this);
+        boolean active = valet.isActive();
+        dashboard.showValetBanner(active, () -> ValetUi.promptDeactivate(this, valet, () -> {
             refreshValetBanner();
             refreshSection();
         }));
+        valetBack.setEnabled(active);
+        if (valetActiveScreen != null) {
+            if (active) {
+                valetActiveScreen.bind(valet);
+                valetActiveScreen.applyTheme(theme.resolve(getResources().getConfiguration().uiMode));
+                valetActiveScreen.root.setVisibility(View.VISIBLE);
+                dashboard.root.setVisibility(View.GONE);
+            } else {
+                valetActiveScreen.root.setVisibility(View.GONE);
+                dashboard.root.setVisibility(View.VISIBLE);
+            }
+        }
+        paintTheme();
     }
 
     Location lastKnownLocation() {
@@ -471,7 +510,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         updateTrips();
         if (demo) showDemo();
         else { startGps(); arm(); }
-        notice.show(this,theme,false);
+        if (!ValetManager.shared(this).isActive()) notice.show(this,theme,false);
     }
 
     @Override
