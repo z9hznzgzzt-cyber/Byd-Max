@@ -316,7 +316,7 @@ final class ValetUi {
 
     private static void updateRadiusLabels(
             TextView label, TextView alertView, int radiusKm, ThemeManager.Palette palette) {
-        label.setText(String.format(Locale.ROOT, "Raio da Safe Zone: %d km (1–10 km)", radiusKm));
+        label.setText(String.format(Locale.ROOT, "Raio da Safe Zone: %d km", radiusKm));
         ValetManager.RadiusAlert alert = ValetManager.radiusAlert(radiusKm);
         alertView.setText(ValetManager.radiusAlertMessage(radiusKm));
         alertView.setTextColor(alert == ValetManager.RadiusAlert.BALANCED ? palette.muted : palette.demo);
@@ -365,7 +365,7 @@ final class ValetUi {
 
     private static void updateSpeedLabels(
             TextView label, TextView hint, int speedLimitKmh, ThemeManager.Palette palette) {
-        label.setText(String.format(Locale.ROOT, "Limite de velocidade: %s (40–80 km/h)",
+        label.setText(String.format(Locale.ROOT, "Limite de velocidade: %s",
                 ValetManager.speedLimitLabel(speedLimitKmh)));
         if (ValetManager.isRecommendedSpeedLimit(speedLimitKmh)) {
             hint.setText("60 km/h é o valor recomendado para manobras e deslocamentos urbanos.");

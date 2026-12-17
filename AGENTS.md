@@ -6,7 +6,9 @@ Este arquivo define apenas o **contrato vigente e as regras permanentes** do pro
 
 ## 1. Stack, Branches e Limites Arquiteturais
 
-- **Stack:** Android em **Java + XML**, **zero GMS** (sem Google Play Services) e **offline-first** para todas as funções essenciais.
+- **Stack e Fronteira XML vs. Jetpack Compose (Opção A):**
+  - **Zero GMS** (sem Google Play Services) e **offline-first** para todas as funções essenciais (Android 10 / API 29 / DiLink 3.0).
+  - **Opção A (fronteira oficial):** manter telas e fluxos legados em **Java + XML** até o redesign dedicado; construir **novos módulos e telas isoladas em Kotlin + Jetpack Compose** (com tema `DashboardTheme` compartilhado e sem misturar reescrita de telas legadas).
 - **Isolamento de branches:**
   - `feature/*`: código limpo, multi-veículo e testável em modo Simular. **Nunca** adicionar `BydPermissionContext` em `feature/*`, **nunca** tocar em branches `car/*` e **não** gerar APK por padrão.
   - `car/*`: reservada para integração específica do veículo (`BydPermissionContext`, deploy e coleta em campo via `car-deploy.ps1`).
@@ -66,5 +68,5 @@ Este arquivo define apenas o **contrato vigente e as regras permanentes** do pro
 - **`README.md`:** manter focado na usabilidade atual, recursos ativos e uso de `android-dev.ps1` / `car-deploy.ps1`.
 - **`AGENTS.md`:** manter enxuto; atualizar apenas quando mudar uma regra permanente ou contrato de arquitetura.
 - **Validação obrigatória antes de concluir qualquer tarefa:**
-  - Executar `.\android-dev.ps1 -Validate` e garantir **testes unitários + Lint 100% verdes**.
+  - Executar `.\android-dev.ps1 -Release` (sem `-Apk`) como fechamento padrão pré-commit, garantindo verificação de branch/versão, `git diff --check`, ausência de `BydPermissionContext` em `feature/*`, **testes unitários + Lint 100% verdes**.
   - Entregar commits limpos, resumo objetivo dos arquivos alterados e comando de push.

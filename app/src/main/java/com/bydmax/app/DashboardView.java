@@ -271,15 +271,9 @@ final class DashboardView {
             setTextIfChanged(dmiIcePower, "—");
             return;
         }
-        setTextIfChanged(dmiModeBadge, dmi.mode.label);
-        setTextIfChanged(dmiTotalPower, dmi.totalPowerKw == null ? "—"
-                : String.format(ptBr, "%.1f kW", dmi.totalPowerKw));
-        if (dmi.batteryPowerKw == null) {
-            setTextIfChanged(dmiBatteryPower, "—");
-        } else {
-            String dir = dmi.batteryPowerKw < -0.1 ? " · Regen" : dmi.batteryPowerKw > 0.1 ? " · Descarga" : "";
-            setTextIfChanged(dmiBatteryPower, String.format(ptBr, "%.1f kW%s", dmi.batteryPowerKw, dir));
-        }
+        setTextIfChanged(dmiModeBadge, dmi.modeBadgeLabel());
+        setTextIfChanged(dmiTotalPower, dmi.formatTotalPower(ptBr));
+        setTextIfChanged(dmiBatteryPower, dmi.formatBatteryPower(ptBr));
         if (dmi.engineRpm == null) {
             setTextIfChanged(dmiIcePower, "—");
         } else if (dmi.clutchCoupled && dmi.iceWheelPowerKw != null) {

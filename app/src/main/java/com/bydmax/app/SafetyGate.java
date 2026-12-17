@@ -65,6 +65,12 @@ final class SafetyGate {
         return speed==0 ? Decision.ALLOWED : Decision.STOP_REQUIRED;
     }
 
+    static Decision adbBootstrap(boolean demo, Double speed) {
+        if (demo) return Decision.SIMULATION;
+        if (speed != null && Double.isFinite(speed) && speed > 0) return Decision.STOP_REQUIRED;
+        return Decision.ALLOWED;
+    }
+
     static boolean acProbe(boolean demo,double gear,double speed,double power,double temp,long elapsedMs){
         return !demo && gear==1 && speed==0 && power==1 && temp>=17 && temp<=32
                 && temp==Math.rint(temp) && elapsedMs>=0 && elapsedMs<=1000;

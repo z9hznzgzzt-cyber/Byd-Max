@@ -1,11 +1,13 @@
 package com.bydmax.app;
 
 import java.util.ArrayDeque;
+import java.util.Locale;
 
 /** Camada de domínio DM-i: suavização de potência HV (~1 s), detecção de acoplamento e debounce de modo (750 ms). */
 final class DmiPowertrainMapper {
     static final long POWER_WINDOW_MS = 1000L;
     static final long MODE_DEBOUNCE_MS = 750L;
+    static final double POWER_DEADBAND_KW = 0.1;
     static final double CLUTCH_MIN_SPEED_KMH = 55.0;
     static final double CLUTCH_MIN_RATIO = 22.5;
     static final double CLUTCH_MAX_RATIO = 25.0;
@@ -58,10 +60,12 @@ final class DmiPowertrainMapper {
         final boolean evRpmMode;
         final boolean clutchCoupled;
         final boolean clutchCrossValidated;
+        final boolean acCharging;
 
         State(Mode mode, Mode rawMode, Integer energyStateCode, Double totalPowerKw,
               Double batteryPowerKw, Double iceWheelPowerKw, Double engineRpm,
-              boolean evRpmMode, boolean clutchCoupled, boolean clutchCrossValidated) {
+              boolean evRpmMode, boolean clutchCoupled, boolean clutchCrossValidated,
+              boolean acCharging) {
             this.mode = mode;
             this.rawMode = rawMode;
             this.energyStateCode = energyStateCode;
@@ -72,6 +76,39 @@ final class DmiPowertrainMapper {
             this.evRpmMode = evRpmMode;
             this.clutchCoupled = clutchCoupled;
             this.clutchCrossValidated = clutchCrossValidated;
+            this.acCharging = acCharging;
+        }
+
+        String modeBadgeLabel() {
+            if (acCharging && (mode == Mode.UNKNOWN || mode == Mode.REGEN_EV || mode == Mode.REGEN_HEV)) {
+                return "Recarga AC";
+            }
+            return mode.label;
+        }
+
+        String totalPowerSuffix() {
+            return negativePowerSuffix(totalPowerKw, acCharging);
+        }
+
+        String batteryPowerSuffix() {
+            if (batteryPowerKw == null || !Double.isFinite(batteryPowerKw)) return "";
+            if (batteryPowerKw < -POWER_DEADBAND_KW) {
+                return acCharging ? " · Carga" : " · Regen";
+            }
+            if (batteryPowerKw > POWER_DEADBAND_KW) {
+                return " · Descarga";
+            }
+            return "";
+        }
+
+        String formatTotalPower(Locale locale) {
+            if (totalPowerKw == null || !Double.isFinite(totalPowerKw)) return "—";
+            return String.format(locale, "%.1f kW%s", totalPowerKw, totalPowerSuffix());
+        }
+
+        String formatBatteryPower(Locale locale) {
+            if (batteryPowerKw == null || !Double.isFinite(batteryPowerKw)) return "—";
+            return String.format(locale, "%.1f kW%s", batteryPowerKw, batteryPowerSuffix());
         }
     }
 
@@ -153,9 +190,31 @@ final class DmiPowertrainMapper {
         return displayedMode;
     }
 
+    static boolean isActiveCharging(Double bmsState, Double chargingState, Double gunState, Double plugState) {
+        if (bmsState != null && bmsState == 1.0) return true;
+        if (chargingState != null && chargingState == 1.0) return true;
+        if (bmsState == null && chargingState == null) {
+            if (gunState != null && gunState == 2.0) return true;
+            if (plugState != null && plugState == 1.0) return true;
+        }
+        return false;
+    }
+
+    static String negativePowerSuffix(Double powerKw, boolean acCharging) {
+        if (powerKw == null || !Double.isFinite(powerKw) || powerKw >= -POWER_DEADBAND_KW) return "";
+        return acCharging ? " · Carga" : " · Regen";
+    }
+
     synchronized State evaluate(Integer energyStateCode, Double enginePowerKw, Double hvVolt,
                                 Double hvCurrent, Double engineRpm, Double speedKmh,
                                 boolean evRpmMode, long nowMs) {
+        return evaluate(energyStateCode, enginePowerKw, hvVolt, hvCurrent,
+                engineRpm, speedKmh, evRpmMode, false, nowMs);
+    }
+
+    synchronized State evaluate(Integer energyStateCode, Double enginePowerKw, Double hvVolt,
+                                Double hvCurrent, Double engineRpm, Double speedKmh,
+                                boolean evRpmMode, boolean acCharging, long nowMs) {
         Mode rawMode = Mode.fromCode(energyStateCode);
         Mode stableMode = updateMode(energyStateCode, nowMs);
         Double batteryKw = (hvVolt != null && hvCurrent != null)
@@ -163,7 +222,7 @@ final class DmiPowertrainMapper {
                 : smoothedBatteryPowerKw(nowMs);
         Double normalizedRpm = engineRpm == null ? null : SongProSignalCatalog.normalizeEngineSpeed(engineRpm);
         boolean evFlag = evRpmMode || (engineRpm != null && engineRpm == 8191.0);
-        boolean coupled = rawMode.clutchCoupled();
+        boolean coupled = !acCharging && rawMode.clutchCoupled();
         boolean crossValidated = coupled && isClutchCrossValidated(normalizedRpm, speedKmh);
         Double iceWheelKw;
         if (coupled) {
@@ -176,6 +235,6 @@ final class DmiPowertrainMapper {
             iceWheelKw = (enginePowerKw != null || batteryKw != null || rawMode != Mode.UNKNOWN) ? 0.0 : null;
         }
         return new State(stableMode, rawMode, energyStateCode, enginePowerKw, batteryKw,
-                iceWheelKw, normalizedRpm, evFlag, coupled, crossValidated);
+                iceWheelKw, normalizedRpm, evFlag, coupled, crossValidated, acCharging);
     }
 }

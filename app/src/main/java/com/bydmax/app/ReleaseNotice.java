@@ -42,7 +42,7 @@ final class ReleaseNotice {
         line(box,manual?"VERSÃO INSTALADA":updated>installed?"ATUALIZAÇÃO INSTALADA":"BYD MAX INSTALADO",14,p.accent,true);
         line(box,header(activity),23,p.text,true);
         line(box,"O que mudou",20,p.text,true);
-        line(box,"Expansão enxuta do Modo Valet: controle deslizante de raio da Safe Zone (1–10 km) com alertas visuais (≤ 2 km e ≥ 8 km), ajuste de velocidade máxima (40–80 km/h, 60 km/h recomendado) com registro de picos e excedentes na sessão (SQLite v5 aditivo), e tela ativa minimalista dedicada respeitando o tema preto ou branco com saída protegida por PIN.",16,p.text,false);
+        line(box,"Fundação de ADB Bootstrap Local (127.0.0.1:5555) em Jetpack Compose com chave RSA local, máquina de estados e recuperação automática pós-reboot/sleep com backoff limitado; correção do card DM-i em recarga AC (\"· Carga\" em vez de \"· Regen\") e rótulos limpos no Modo Valet.",16,p.text,false);
         line(box,"Com o carro estacionado",20,p.text,true);
         line(box,"Carroceria e automações físicas exigem modo Real, P e 0 km/h (telemetria ≤ 1 s). O toggle mestre de automação começa desligado e regras novas iniciam em dry-run.",16,p.text,false);
         line(box,"Engenharia → Mais ▾ contém uma sonda opcional que pode alterar o A/C real em +1 °C. Com SYNC, as duas zonas podem mudar.",16,p.accent,true);

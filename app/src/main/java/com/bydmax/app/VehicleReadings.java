@@ -90,8 +90,9 @@ final class VehicleReadings {
                 get(ODO),get(CHARGE),get(GEAR),get(AC),get(ENERGY),null);
         v.evRpmMode=evRpmMode;
         Double es=get(ENERGY_STATE);
+        boolean acCharging=DmiPowertrainMapper.isActiveCharging(get(BMS),get(CHARGE),get(GUN),get(PLUG));
         v.dmi=dmiMapper.evaluate(es==null?null:es.intValue(),get(POWER),get(HV),get(AMPS),
-                get(RPM),get(SPEED),evRpmMode,now/1_000_000L);
+                get(RPM),get(SPEED),evRpmMode,acCharging,now/1_000_000L);
         v.readings=Collections.unmodifiableMap(new EnumMap<>(data));
         v.signals=new Signals();
         v.signals.standard(v);

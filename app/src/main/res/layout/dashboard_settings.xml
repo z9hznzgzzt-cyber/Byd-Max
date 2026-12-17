@@ -30,6 +30,7 @@
                 <include android:id="@+id/privacy" layout="@layout/settings_row"/>
                 <Switch android:id="@+id/enter_immersive" android:layout_width="match_parent"
                     android:layout_height="56dp" android:paddingHorizontal="10dp" android:text="@string/enter_immersive"/>
+                <include android:id="@+id/adb_bootstrap" layout="@layout/settings_row"/>
                 <include android:id="@+id/open_diagnostics" layout="@layout/settings_row"/>
                 <include android:id="@+id/about" layout="@layout/settings_row"/>
             </LinearLayout>
