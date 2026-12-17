@@ -58,7 +58,8 @@ final class Signals {
         double v=demo?SAMPLE[i]:values[i];
         String prefix=!demo && states[i]==State.EXPERIMENTAL?"≈ ":"";
         switch(i) {
-            case 0: case 1: return Math.round(v)+"%";
+            case 0: return String.format(java.util.Locale.forLanguageTag("pt-BR"),"%.1f%%",v);
+            case 1: return Math.round(v)+"%";
             case 2: case 3: case 4: return u.format(v);
             case 5: return prefix+Math.round(v)+" rpm";
             case 6: return prefix+UnitManager.decimal(v)+" kW";

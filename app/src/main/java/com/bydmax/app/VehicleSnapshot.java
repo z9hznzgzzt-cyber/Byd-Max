@@ -45,6 +45,8 @@ final class VehicleSnapshot {
             new java.util.EnumMap<>(VehicleCapabilities.Operation.class);
     int minTemp, maxTemp, windLevel;
     Double engineVoiceSource, operationMode;
+    boolean evRpmMode;
+    DmiPowertrainMapper.State dmi;
     final Double speed, battery, fuel, electricRange, fuelRange, odometer, charging, gear, ac, energy, generation;
 
     VehicleSnapshot(long capturedAt, Double speed, Double battery, Double fuel, Double electricRange,

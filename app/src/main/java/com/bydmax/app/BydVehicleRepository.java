@@ -33,7 +33,9 @@ final class BydVehicleRepository implements VehicleRepository {
         Object energy = resolve.apply("energy.BYDAutoEnergyDevice");
         Object ac = resolve.apply("ac.BYDAutoAcDevice");
         Object charging = resolve.apply("charging.BYDAutoChargingDevice");
-        Double battery = number(stats, "getSOCBatteryPercentage");
+        Double preciseBattery = number(stats, "getRemainingBatteryPower");
+        Double battery = (preciseBattery != null && preciseBattery >= 0 && preciseBattery <= 1000)
+                ? Double.valueOf(preciseBattery / 10.0) : number(stats, "getSOCBatteryPercentage");
         if(battery==null)battery=number(stats,"getElecPercentageValue");
         Double fuel = number(stats, "getFuelPercentageValue");
         VehicleSnapshot v = new VehicleSnapshot(SystemClock.elapsedRealtime(), number(speed, "getCurrentSpeed"),
@@ -45,8 +47,12 @@ final class BydVehicleRepository implements VehicleRepository {
                 number(energy, "getEnergyMode"), number(energy, "getPowerGenerationValue"));
         sample.standard(v);
         Object engine = resolve.apply("engine.BYDAutoEngineDevice");
-        sample.probe(5, engine, "getEngineSpeed", 0, 8190);
-        sample.probe(6, engine, "getEnginePower", 0, 600);
+        sample.probe(5, engine, "getEngineSpeed", 0, 8191);
+        if (sample.values[5] != null && sample.values[5] == 8191.0) {
+            sample.values[5] = 0.0;
+            v.evRpmMode = true;
+        }
+        sample.probe(6, engine, "getEnginePower", -600, 600);
         sample.probe(7, ac, "getTemprature", 14, 34, 1);
         Object body = resolve.apply("bodywork.BYDAutoBodyworkDevice");
         sample.probe(8, ac, "getTemprature", -50, 70, 4);
@@ -214,8 +220,15 @@ final class BydVehicleRepository implements VehicleRepository {
             }
             Object raw=key.area==0?m.invoke(device):m.invoke(device,key.area);
             if(raw instanceof Boolean)return (Boolean)raw?1d:0d;
-            if(raw instanceof Number && (key!=VehicleSignalCatalog.GEAR || key.valid(((Number)raw).doubleValue())))
-                return ((Number)raw).doubleValue();
+            if(raw instanceof Number){
+                double val=((Number)raw).doubleValue();
+                if(key==VehicleSignalCatalog.SOC_PRECISE){
+                    if(Double.isFinite(val) && val>=0 && val<=1000) return val/10.0;
+                    return val;
+                }
+                if(key!=VehicleSignalCatalog.GEAR || key.valid(val))
+                    return val;
+            }
         }catch(NoSuchMethodException missing){
             if(key!=VehicleSignalCatalog.GEAR)throw missing;
         }

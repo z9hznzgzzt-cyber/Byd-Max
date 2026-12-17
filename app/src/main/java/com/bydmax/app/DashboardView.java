@@ -31,6 +31,14 @@ final class DashboardView {
     private final UnitManager units;
     private final TextView mode;
     private final TextView telemetrySubtitle;
+    private final TextView dmiModeBadge;
+    private final TextView dmiTotalPower;
+    private final TextView dmiBatteryPower;
+    private final TextView dmiIcePower;
+    private final Button tpmsUnitToggle;
+    private final TextView[] tpmsWheels;
+    private VehicleSnapshot lastSnapshot;
+    private boolean lastDemo;
     private final SpeedGaugeView gauge;
     private final TextView tripStatus;
     private final LinearLayout trips;
@@ -56,6 +64,8 @@ final class DashboardView {
         launcher.applyPalette(colors);
         gauge.apply(colors, style);
         mode.setTextColor(simulated ? colors.demo : colors.accent);
+        dmiModeBadge.setTextColor(colors.accent);
+        dmiModeBadge.setBackground(ThemeViews.shape(dmiModeBadge, colors.button, colors.border, 12));
         android.content.res.ColorStateList tint = android.content.res.ColorStateList.valueOf(colors.accent);
         demoSpeed.setThumbTintList(tint);
         demoSpeed.setProgressTintList(tint);
@@ -103,6 +113,15 @@ final class DashboardView {
         soundButton = root.findViewById(R.id.play_engine);
         mode = root.findViewById(R.id.source_mode);
         telemetrySubtitle = root.findViewById(R.id.telemetry_status);
+        dmiModeBadge = root.findViewById(R.id.dmi_mode_badge);
+        dmiTotalPower = root.findViewById(R.id.dmi_total_power);
+        dmiBatteryPower = root.findViewById(R.id.dmi_battery_power);
+        dmiIcePower = root.findViewById(R.id.dmi_ice_power);
+        tpmsUnitToggle = root.findViewById(R.id.tpms_unit_toggle);
+        tpmsWheels = new TextView[]{
+                root.findViewById(R.id.tpms_fl), root.findViewById(R.id.tpms_fr),
+                root.findViewById(R.id.tpms_rl), root.findViewById(R.id.tpms_rr)
+        };
         gauge = root.findViewById(R.id.speed_gauge);
         tripStatus = root.findViewById(R.id.trip_status);
         trips = root.findViewById(R.id.trip_rows);
@@ -135,6 +154,11 @@ final class DashboardView {
         pages = new View[]{root.findViewById(R.id.page_panel), root.findViewById(R.id.page_trips),
                 appsPage, root.findViewById(R.id.page_settings), vehicle};
         units=new UnitManager(activity);
+        tpmsUnitToggle.setOnClickListener(v -> {
+            boolean psi = !units.prefs.getBoolean("tpms_psi", false);
+            units.prefs.edit().putBoolean("tpms_psi", psi).apply();
+            updateTpmsCard(lastSnapshot, lastDemo);
+        });
         android.widget.GridLayout grid=root.findViewById(R.id.signal_grid);
         for(int i=0;i<readings.length;i++) {
             LinearLayout cell=new LinearLayout(activity);
@@ -213,11 +237,77 @@ final class DashboardView {
     }
 
     void updateSpeed(int speed, boolean demo) {
+        lastDemo = demo;
         gauge.setContentDescription(speed < 0 ? "Velocidade GPS indisponível"
                 : units.speed(speed) + (demo ? ", simulação" : ", GPS"));
         gauge.setSpeed(speed);
         telemetrySubtitle.setText(demo ? R.string.telemetry_simulated : R.string.telemetry_unavailable);
         displaySignals(EMPTY_SIGNALS, demo);
+        updateDmiCard(null, demo);
+        updateTpmsCard(null, demo);
+    }
+
+    static String formatTpmsPressure(Double kpa, boolean psi) {
+        if (kpa == null || !Double.isFinite(kpa) || kpa < 0) return "—";
+        java.util.Locale ptBr = java.util.Locale.forLanguageTag("pt-BR");
+        if (psi) return String.format(ptBr, "%.1f PSI", kpa * 0.145038);
+        return String.format(ptBr, "%.0f kPa", kpa);
+    }
+
+    private void updateDmiCard(VehicleSnapshot snapshot, boolean demo) {
+        java.util.Locale ptBr = java.util.Locale.forLanguageTag("pt-BR");
+        if (demo) {
+            setTextIfChanged(dmiModeBadge, "HEV Paralelo");
+            setTextIfChanged(dmiTotalPower, "36,0 kW");
+            setTextIfChanged(dmiBatteryPower, "14,5 kW · Descarga");
+            setTextIfChanged(dmiIcePower, "1800 rpm · 21,5 kW");
+            return;
+        }
+        DmiPowertrainMapper.State dmi = snapshot == null ? null : snapshot.dmi;
+        if (dmi == null) {
+            setTextIfChanged(dmiModeBadge, "—");
+            setTextIfChanged(dmiTotalPower, "—");
+            setTextIfChanged(dmiBatteryPower, "—");
+            setTextIfChanged(dmiIcePower, "—");
+            return;
+        }
+        setTextIfChanged(dmiModeBadge, dmi.mode.label);
+        setTextIfChanged(dmiTotalPower, dmi.totalPowerKw == null ? "—"
+                : String.format(ptBr, "%.1f kW", dmi.totalPowerKw));
+        if (dmi.batteryPowerKw == null) {
+            setTextIfChanged(dmiBatteryPower, "—");
+        } else {
+            String dir = dmi.batteryPowerKw < -0.1 ? " · Regen" : dmi.batteryPowerKw > 0.1 ? " · Descarga" : "";
+            setTextIfChanged(dmiBatteryPower, String.format(ptBr, "%.1f kW%s", dmi.batteryPowerKw, dir));
+        }
+        if (dmi.engineRpm == null) {
+            setTextIfChanged(dmiIcePower, "—");
+        } else if (dmi.clutchCoupled && dmi.iceWheelPowerKw != null) {
+            setTextIfChanged(dmiIcePower, String.format(ptBr, "%d rpm · %.1f kW",
+                    Math.round(dmi.engineRpm), dmi.iceWheelPowerKw));
+        } else if (dmi.evRpmMode || dmi.engineRpm == 0.0) {
+            setTextIfChanged(dmiIcePower, "0 rpm (EV)");
+        } else {
+            setTextIfChanged(dmiIcePower, String.format(ptBr, "%d rpm", Math.round(dmi.engineRpm)));
+        }
+    }
+
+    private void updateTpmsCard(VehicleSnapshot snapshot, boolean demo) {
+        boolean psi = units.prefs.getBoolean("tpms_psi", false);
+        setTextIfChanged(tpmsUnitToggle, psi ? "PSI" : "kPa");
+        VehicleSignalCatalog[] keys = {
+                VehicleSignalCatalog.TYRE1, VehicleSignalCatalog.TYRE2,
+                VehicleSignalCatalog.TYRE3, VehicleSignalCatalog.TYRE4
+        };
+        double[] sampleKpa = {240.0, 240.0, 238.0, 238.0};
+        for (int i = 0; i < tpmsWheels.length; i++) {
+            Double kpa = demo ? Double.valueOf(sampleKpa[i]) : (snapshot == null ? null : snapshot.value(keys[i]));
+            setTextIfChanged(tpmsWheels[i], formatTpmsPressure(kpa, psi));
+        }
+    }
+
+    private static void setTextIfChanged(TextView view, String text) {
+        if (!text.contentEquals(view.getText())) view.setText(text);
     }
 
     private void displaySignals(Signals signals, boolean demo) {
@@ -249,15 +339,23 @@ final class DashboardView {
         gauge.setContentDescription(speed < 0 ? "Velocidade indisponível"
                 : units.speed(speed) + " , " + (bydSpeed != null ? "BYD" : "GPS"));
         if (!fresh) {
+            lastSnapshot = null;
+            lastDemo = false;
             telemetrySubtitle.setText(snapshot != null ? R.string.telemetry_byd_stale : R.string.telemetry_unavailable);
             displaySignals(EMPTY_SIGNALS, false);
+            updateDmiCard(null, false);
+            updateTpmsCard(null, false);
             return;
         }
+        lastSnapshot = snapshot;
+        lastDemo = false;
         String info=snapshot.summary(VehicleSignalCatalog.EPB,VehicleSignalCatalog.DRIVE,VehicleSignalCatalog.ENERGY,
                 VehicleSignalCatalog.MEDIA,VehicleSignalCatalog.REGEN,VehicleSignalCatalog.SAVE,VehicleSignalCatalog.TURN,
                 VehicleSignalCatalog.HIGH,VehicleSignalCatalog.FOG,VehicleSignalCatalog.REVERSE);
         telemetrySubtitle.setText(info.isEmpty()?context.getString(R.string.telemetry_byd_reading, age / 1000):info);
         displaySignals(snapshot.signals != null ? snapshot.signals : EMPTY_SIGNALS, false);
+        updateDmiCard(snapshot, false);
+        updateTpmsCard(snapshot, false);
     }
 
     void showImmersiveControls(boolean immersive) {

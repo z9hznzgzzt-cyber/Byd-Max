@@ -10,6 +10,8 @@ import com.bydmax.app.VehicleCapabilities.Operation;
 final class VehicleReadings {
     private final EnumMap<VehicleSignalCatalog,SignalValue> data=new EnumMap<>(VehicleSignalCatalog.class);
     private final EnumMap<VehicleSignalCatalog,Long> modern=new EnumMap<>(VehicleSignalCatalog.class);
+    private final DmiPowertrainMapper dmiMapper=new DmiPowertrainMapper();
+    private boolean evRpmMode;
     private long voiceUntil;
     private Double savedPreset;
     private long generation;
@@ -18,9 +20,14 @@ final class VehicleReadings {
     synchronized long reset(){
         data.replaceAll((key,s)->s.stale());
         cached=null;
-        voiceUntil=0; savedPreset=null;
+        voiceUntil=0; savedPreset=null; evRpmMode=false;
+        dmiMapper.reset();
         modern.clear();
         return ++generation;
+    }
+    synchronized void recordBatteryCurrentSample(double amps,long nowMs){
+        Double volts=get(HV);
+        if(volts!=null)dmiMapper.recordBatterySample(volts,amps,nowMs);
     }
     synchronized boolean accept(VehicleSignalCatalog key,Double value,SignalValue.Source source,
                                 long start,long end,long epoch,boolean restricted){
@@ -33,6 +40,19 @@ final class VehicleReadings {
         boolean valid=value!=null && key.valid(value);
         if(!valid && source!=POLL)return false;
         if(!valid && key!=SPEED && key!=GEAR && !restricted && previous!=null && previous.status==VALID && end-previous.endNanos<key.ttl)return false;
+        if(valid && key==RPM){
+            if(value==8191.0){
+                evRpmMode=true;
+                value=0.0;
+            }else{
+                evRpmMode=false;
+            }
+        }
+        if(valid && (key==HV || key==AMPS)){
+            Double volts=key==HV?value:get(HV);
+            Double amps=key==AMPS?value:get(AMPS);
+            if(volts!=null && amps!=null)dmiMapper.recordBatterySample(volts,amps,end/1_000_000L);
+        }
         if(valid && key==VOICE && value!=0){
             if(end>=voiceUntil) savedPreset=get(EQ);
             voiceUntil=end+15_000_000_000L;
@@ -58,22 +78,28 @@ final class VehicleReadings {
         if(cached!=null && now<=nextExpiry)return cached;
         nextExpiry=Long.MAX_VALUE;
         data.replaceAll((k,s)->{
-            if(s.status!=VALID || k.pushOnly())return s;
+            if(s.status!=VALID || k.eventDriven())return s;
             long deadline=s.endNanos+k.ttl;
             if(now>deadline)return s.stale();
             nextExpiry=Math.min(nextExpiry,deadline);
             return s;
         });
-        VehicleSnapshot v=new VehicleSnapshot(now/1000000,get(SPEED),get(SOC),get(FUEL),get(EV),get(RANGE),
+        Double soc=get(SOC_PRECISE);
+        if(soc==null)soc=get(SOC);
+        VehicleSnapshot v=new VehicleSnapshot(now/1000000,get(SPEED),soc,get(FUEL),get(EV),get(RANGE),
                 get(ODO),get(CHARGE),get(GEAR),get(AC),get(ENERGY),null);
+        v.evRpmMode=evRpmMode;
+        Double es=get(ENERGY_STATE);
+        v.dmi=dmiMapper.evaluate(es==null?null:es.intValue(),get(POWER),get(HV),get(AMPS),
+                get(RPM),get(SPEED),evRpmMode,now/1_000_000L);
         v.readings=Collections.unmodifiableMap(new EnumMap<>(data));
         v.signals=new Signals();
         v.signals.standard(v);
         int i=0;
         for(VehicleSignalCatalog k:new VehicleSignalCatalog[]{SOC,FUEL,EV,RANGE,ODO,RPM,POWER,LEFT,OUTSIDE,AUX,GEAR,CHARGE}){
-            Double val = get(k);
+            Double val = k==SOC ? soc : get(k);
             v.signals.values[i]=val;
-            SignalValue sv = data.get(k);
+            SignalValue sv = (k==SOC && get(SOC_PRECISE)!=null) ? data.get(SOC_PRECISE) : data.get(k);
             v.signals.states[i++]=val!=null?VehicleCapabilities.State.VALIDATED:
                     sv!=null&&sv.status==RESTRICTED?VehicleCapabilities.State.RESTRICTED:VehicleCapabilities.State.UNAVAILABLE;
         }

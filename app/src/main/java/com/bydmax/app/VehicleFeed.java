@@ -33,6 +33,9 @@ final class VehicleFeed {
     private final List<Runnable> detach=new ArrayList<>();
     private final Map<VehicleSignalCatalog,Long> due=new EnumMap<>(VehicleSignalCatalog.class);
     private final Map<VehicleSignalCatalog,Integer> failures=new EnumMap<>(VehicleSignalCatalog.class);
+    private final Map<VehicleSignalCatalog,Integer> deadSentinelFailures=new EnumMap<>(VehicleSignalCatalog.class);
+    private final HotPushFilter hotFilter=new HotPushFilter();
+    static volatile boolean dualCallbackAudit=false;
     private volatile long epoch;
     private volatile boolean running;
     private volatile boolean broken;
@@ -156,7 +159,11 @@ final class VehicleFeed {
     private void disconnect(){
         for(Runnable r:detach)r.run();
         observedGroups.clear();attachAfter.clear();
-        detach.clear();devices.clear();due.clear();failures.clear();
+        detach.clear();devices.clear();due.clear();failures.clear();deadSentinelFailures.clear();
+        hotFilter.clear();
+    }
+    static boolean isDeadSentinelValue(Double value){
+        return value!=null && (value==65535.0 || value==-10011.0 || value==-10013.0);
     }
     static long delay(int failures){
         return failures<=1?30000:failures==2?300000:1800000;
@@ -235,6 +242,14 @@ final class VehicleFeed {
         if(value!=null && value==-10013)restricted=true;
         long end=SystemClock.elapsedRealtimeNanos();
         readings.accept(k,value,POLL,start,end,token,restricted);
+        if(isDeadSentinelValue(value)){
+            if(deadSentinelFailures.merge(k,1,Integer::sum)>=3){
+                due.put(k,Long.MAX_VALUE);
+                return;
+            }
+        }else{
+            deadSentinelFailures.remove(k);
+        }
         long interval=k.period;
         if(missing || restricted || end-start>250000000L || (value!=null && !k.valid(value) && k!=FM)){
             interval=delay(failures.merge(k,1,Integer::sum));
@@ -245,7 +260,6 @@ final class VehicleFeed {
     private void attach(String group,Object d,long token){
         try{
             Class<?> api=Class.forName("android.hardware.IBYDAutoListener",false,app.getClassLoader());
-            Method add=d.getClass().getMethod("registerListener",api);
             Method remove=d.getClass().getMethod("unregisterListener",api);
             Binder identity=new Binder();
             Object listener=Proxy.newProxyInstance(api.getClassLoader(),new Class<?>[]{api},(proxy,m,args)->{
@@ -261,18 +275,51 @@ final class VehicleFeed {
                 long ns=SystemClock.elapsedRealtimeNanos();
                 if(m.getName().equals("onDataEventChanged") && args.length==2 && args[0] instanceof Integer){
                     int id=(Integer)args[0];
-                    if(resolve(group,id,0)!=null)events.execute(()->decode(group,id,args[1],false,ns,token));
-                }else if(m.getName().equals("onDataChanged") && args.length==1){
+                    if(group.equals("setting") && id==HotPushFilter.TIMESTAMP_FEATURE_ID)return null;
+                    if(resolve(group,id,0)!=null){
+                        if(HotPushFilter.deadband(group,id)>0){
+                            Double rawVal=extractNumeric(args[1]);
+                            if(rawVal!=null){
+                                if(group.equals("charging") && id==1145045016){
+                                    readings.recordBatteryCurrentSample(rawVal,ns/1_000_000L);
+                                }
+                                if(!hotFilter.shouldEnqueue(group+".push."+id,rawVal,ns))return null;
+                            }
+                        }
+                        events.execute(()->decode(group,id,args[1],false,ns,token));
+                    }
+                }else if(m.getName().equals("onDataChanged") && args.length==1 && dualCallbackAudit){
                     events.execute(()->decode(group,0,args[0],true,ns,token));
                 }
                 return null;
             });
-            add.invoke(d,listener);
+            int[] selectiveIds=VehicleSignalCatalog.selectiveFeatureIds(group);
+            boolean registeredSelective=false;
+            if(selectiveIds.length>0){
+                try{
+                    Method addSelective=d.getClass().getMethod("registerListener",api,int[].class);
+                    addSelective.invoke(d,listener,selectiveIds);
+                    registeredSelective=true;
+                }catch(NoSuchMethodException ignored){}
+            }
+            if(!registeredSelective){
+                Method add=d.getClass().getMethod("registerListener",api);
+                add.invoke(d,listener);
+            }
             observedGroups.add(group);
             detach.add(()->{
                 try{remove.invoke(d,listener);}catch(ReflectiveOperationException|RuntimeException|LinkageError ignored){}
             });
         }catch(ReflectiveOperationException|RuntimeException|LinkageError ignored){ /* polling remains active */ }
+    }
+    private Double extractNumeric(Object raw){
+        if(raw==null)return null;
+        if(raw instanceof Number)return ((Number)raw).doubleValue();
+        try{
+            EngineeringDecoder.Payload payload=decoder.decode(raw,null);
+            if(payload.value!=null)return Double.parseDouble(payload.value);
+        }catch(RuntimeException|LinkageError ignored){}
+        return null;
     }
     private void decode(String group,int id,Object raw,boolean legacy,long ns,long token){
         if(epoch!=token || raw==null)return;

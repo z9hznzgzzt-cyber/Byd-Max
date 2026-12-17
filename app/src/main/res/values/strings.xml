@@ -83,4 +83,16 @@
     <string name="vehicle_signal_row_format">%1$s    %2$s</string>
     <string name="vehicle_charge_power_format">Potência estimada · %1$s</string>
     <string name="vehicle_schedule_format">Agendamento · %1$s · %2$s</string>
+    <string name="dmi_flow_title">Fluxo DM-i</string>
+    <string name="dmi_total_label">Potência total</string>
+    <string name="dmi_battery_label">Bateria</string>
+    <string name="dmi_ice_label">Motor térmico</string>
+    <string name="tpms_title">TPMS · Pneus</string>
+    <string name="tpms_unit_kpa">kPa</string>
+    <string name="tpms_unit_psi">PSI</string>
+    <string name="tpms_fl">Diant. Esq.</string>
+    <string name="tpms_fr">Diant. Dir.</string>
+    <string name="tpms_rl">Tras. Esq.</string>
+    <string name="tpms_rr">Tras. Dir.</string>
+    <string name="dash_placeholder">—</string>
 </resources>
