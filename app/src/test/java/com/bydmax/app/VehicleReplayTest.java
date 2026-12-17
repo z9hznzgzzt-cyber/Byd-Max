@@ -91,7 +91,7 @@ public class VehicleReplayTest {
         emit(SEPARATE,880233,0);
         assertEquals(Integer.valueOf(1),store.snapshot(ms(880234)).controls.get(VehicleCapabilities.Operation.SYNC));
         assertEquals("Jazz",EQ.format(2d));assertEquals("Personalizado",EQ.format(11d));
-        assertTrue(OUTSIDE.valid(-12));assertTrue(SPEED.valid(0));assertFalse(RPM.valid(8191));
+        assertTrue(OUTSIDE.valid(-12));assertTrue(SPEED.valid(0));assertTrue(RPM.valid(8191));
         assertFalse(FM.valid(65535));assertFalse(SOC.valid(-10011));
     }
     @Test public void noisyChangesAndDiscreteEdges(){

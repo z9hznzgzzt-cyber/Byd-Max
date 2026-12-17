@@ -71,6 +71,7 @@ public class Engineering512Test {
         assertTrue(Objects.requireNonNull(s.features.names.get(-11)).contains("Another.ALIAS"));
         Engineering511Test.Device device=new Engineering511Test.Device();
         EngineeringEvents adapter=new EngineeringEvents();
+        adapter.dualCallbackAudit=true;
         assertTrue(adapter.attach("light",device,device.getClass().getMethod("registerListener",android.hardware.IBYDAutoListener.class),s));
         device.listener.onDataChanged(new Wrapper());
         device.listener.onDataEventChanged(20,4);
@@ -181,12 +182,12 @@ public class Engineering512Test {
         EngineeringSession s=new EngineeringSession();
         String angle="bodywork.push.300941320@1", speed="bodywork.push.300941336", amps="charging.push.1145045016";
         for(String v:new String[]{"7.2","7.3","8.1","8.2"})s.push(10,angle,v);
-        for(String v:new String[]{"0","4","8","-10"})s.push(20,speed,v);
-        for(String v:new String[]{"1.1","1.2","1.59","1.6"})s.push(30,amps,v);
+        for(String v:new String[]{"0","2","3.9","-10"})s.push(20,speed,v);
+        for(String v:new String[]{"1.1","1.2","2.0","2.1"})s.push(30,amps,v);
         s.push(40,"setting.push.-1728052840","42");
         assertEquals(6,s.events.size());
         assertTrue(s.display(0,"",10).contains("7.2 → 8.2"));
-        assertTrue(s.display(0,"",10).contains("1.1 → 1.6"));
+        assertTrue(s.display(0,"",10).contains("1.1 → 2.1"));
         assertTrue(s.display(0,"",10).contains("0 → -10"));
         try(ZipFile z=new ZipFile(s.save(tmp.getRoot(),"test"))){
             JSONObject stats=new JSONObject(read(z,"desempenho.json"));

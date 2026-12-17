@@ -1,6 +1,6 @@
-# BYD Max · contrato 0.6.5 (36)
+# BYD Max · contrato 0.6.6 (37)
 
-Base feature/0.6.4 em a189346. Song Pro DM-i 2025, DiLink 3.0+, Android 10 API 29 ARM64, tela rotativa. SQLite v4 (migração aditiva v3 → v4 com `safe_zones`, `automation_rules`, `automation_log` e `valet_sessions`). Preservar checkouts, arquivos locais e car/*. Nunca incluir BydPermissionContext em feature/*.
+Base feature/0.6.5 em a76bff8. Song Pro DM-i 2025, DiLink 3.0+, Android 10 API 29 ARM64, tela rotativa. SQLite v4 preservado (`safe_zones`, `automation_rules`, `automation_log`, `valet_sessions`). Preservar checkouts, arquivos locais e car/*. Nunca incluir BydPermissionContext em feature/*.
 
 - A/C validado na 0.6.3. SafetyGate.climate exige gesto, modo Real, HAL da mesma geração com até 1 s e limites do firmware. Preservar restrições adicionais da AcProbe.
 - VehicleCapabilities cruza EXIST_* com instância, métodos e leitura HAL. Chave desconhecida, zero e sentinelas 65535, -10011 e -10013 bloqueiam a oferta. Rotação exige EXIST_ROTATION=1 e setPadRotation(int), com orientação Android. Travas ficam ocultas com leitura negativa ou NOT_SUPPORT (-2147482648). Bancos e iluminação ambiente ficam em leitura.
@@ -8,7 +8,8 @@ Base feature/0.6.4 em a189346. Song Pro DM-i 2025, DiLink 3.0+, Android 10 API 2
 - Automação local (`LocalAutomationEngine`) é 100% offline, subordinada ao `SafetyGate` (Real, P, velocidade HAL == 0 e leitura ≤ 1 s), com toggle mestre desligado por padrão, `dry_run = 1` em regras novas, `cooldown_sec >= 60` e histerese na saída de `safe_zones`. Modo Valet (`ValetManager`) armazena PIN (4–6 dígitos) com SHA-256 + salt, bloqueia Engenharia/Sonda, Configurações/ADB local, Automações e Controles de Carroceria/Energia quando ativo e registra métricas em `valet_sessions`.
 - SafetyGate.bodywork exige Real, gesto explícito, P e velocidade HAL exatamente zero em até 1 s. Uma chamada, retorno bruto e releitura. Sonda com a mesma lista. Sem GPS substituto.
 - INTERNET autorizada para ADB local 127.0.0.1:5555 via dadb. Sem tráfego externo, cleartext desativado. Permissões e brilho só sob solicitação. Preservar listeners e serviços. car-deploy.ps1 usa ADB externo no PC.
-- Engenharia mantém oito entradas do ZIP e resumo-ia.txt separado. Preservar callbacks brutos, geração, validade e ordem dos sinais. Descartar resultados antigos.
+- Engenharia mantém oito entradas do ZIP e resumo-ia.txt separado. Preservar callbacks brutos, geração, validade e ordem dos sinais. Descartar resultados antigos. Listener único (`onDataEventChanged`) por padrão; escuta dual apenas atrás de flag de auditoria desligada por padrão. Assinatura seletiva `registerListener(listener, int[])` fora da Engenharia exclui `setting.push.-1728052840`. Deadband/10 Hz pré-fila em `300941320`, `300941336` e `1145045016`; auto-suspensão após 3 falhas consecutivas (`65535`, `-10011`, `-10013`); `engine.getEngineSpeed()` normaliza `8191` para `0 RPM` (modo EV). Pushes orientados a evento (`eventDriven = true`) não expiram como `DESATUALIZADO`; `sinais.csv`/`falhas.csv` garantem `flush()`/`sync()` antes do ZIP e `resumo-ia.txt` preserva linhas e JSON válido de `callbacks`.
+- Camada de domínio DM-i (`DmiPowertrainMapper`) calcula `batteryPowerKw` suavizado (~1 s, isolado de `charging.push.1186988040`), detecta acoplamento em `ENERGY_STATE ∈ {8, 12}` com validação cruzada opcional e aplica debounce de 750 ms nos modos DM-i. UI exibe SOC com 1 casa decimal (`getRemainingBatteryPower() / 10.0`), card de Fluxo DM-i e TPMS reativo nas 4 rodas (`kPa`/`PSI`). `setting.push.877658160` e `energy.push.874512424` permanecem restritos ao modo Engenharia.
 
 ## Pedro, Gemini e Codex
 

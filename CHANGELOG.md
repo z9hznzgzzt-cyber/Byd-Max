@@ -1,5 +1,13 @@
 # Histórico do BYD Max
 
+## 0.6.6 · código 37
+
+- Pipeline HAL e polling otimizados com base nos logs reais do Song Pro: listener único (`onDataEventChanged`) por padrão com escuta dual atrás de flag de auditoria; assinatura seletiva `registerListener(listener, int[])` excluindo `setting.push.-1728052840` fora da Engenharia; coalescing/deadband pré-fila (`HotPushFilter`) em `bodywork.push.300941320` (Δ ≥ 1,0° / 10 Hz), `bodywork.push.300941336` (Δ ≥ 4 / 10 Hz) e `charging.push.1145045016` (Δ ≥ 1,0 A / 10 Hz, preservando fidelidade no cálculo de potência).
+- Auto-suspensão na sessão após 3 falhas consecutivas com `65535`, `-10011` ou `-10013`; remoção do polling de `speed.getFuelAccelerateDeepness()`; rebaixamento para ≤ 0,5 Hz de `audio.getVolume()`, `doorlock.getDoorLockStatus(1..4)`, `bodywork.getWindowOpenPercent(1..4)` e `ac.getAcWindMode()`; `gearbox.getCurrentGear()` restrito a fallback de `gearbox.getGearboxAutoModeType()`.
+- Normalização de `8191` (`0x1FFF`) em `engine.getEngineSpeed()` para `0 RPM` (modo EV) sem falha/indisponibilidade; promoções no catálogo (`speed`, `engine`, `energy`, `sensor.getSlope()`, `statistic.getRemainingBatteryPower()`, `charging.push.{1145045000,1145045016,1186988040}` e 4 pushes TPMS em `kPa`); `setting.push.877658160` e `energy.push.874512424` mantidos restritos à Engenharia.
+- Nova camada `DmiPowertrainMapper` (potência HV suavizada em ~1 s, detecção de acoplamento em `ENERGY_STATE ∈ {8, 12}` com validação cruzada e debounce de 750 ms nos 7 modos DM-i) integrada na UI com card de Fluxo DM-i, bateria precisa (`XX,X%`) e card TPMS reativo nas 4 rodas com alternância `kPa`/`PSI`.
+- Correções de Engenharia: marcação `eventDriven = true` evitando falso `DESATUALIZADO`, `flush()`/`sync()` antes da compactação eliminando `sinais.csv`/`falhas.csv` com `0 bytes`, e `resumo-ia.txt` com limite por seção preservando fins de linha e JSON de `callbacks` 100% válido.
+
 ## 0.6.5 · código 36
 
 - Fechamento de controles físicos da 0.6.4: regeneração (`setEnergyFeedback`) ajustada para faixa `2–3` com botões **Padrão** (2) e **Alta** (3) em Controles e prévia legível; e-Pedal oculto em Controles quando indisponível ou sem alteração após retorno `0` (mantido na Sonda multi-veículo); feedback de rotação informando destino solicitado com transição `(~3 s)`; `Parar (3)` dos vidros consolidado como validado em `ReleaseNotice` e docs.

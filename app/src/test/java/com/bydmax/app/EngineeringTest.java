@@ -48,7 +48,7 @@ public class EngineeringTest {
         Device d=new Device();
         EngineeringCollector.Reader r=new EngineeringCollector.Reader("bodywork",d,Device.class.getMethod("getWindowOpenPercent",int.class),1);
         assertEquals("98",r.read());
-        assertEquals(250,r.period());
+        assertEquals(2000,r.period());
 
         r.timing(151);assertNull(r.quarantine);r.timing(160);r.timing(170);assertNotNull(r.quarantine);
         r=new EngineeringCollector.Reader("setting",d,Device.class.getMethod("getRestricted"),null);

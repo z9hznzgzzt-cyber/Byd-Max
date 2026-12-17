@@ -31,6 +31,7 @@ public class Engineering511Test {
     @Test public void nativeRegistrationAndCleanup() throws Exception {
         Device d=new Device();
         EngineeringEvents events=new EngineeringEvents();
+        events.dualCallbackAudit=true;
         EngineeringSession session=new EngineeringSession();
         assertTrue(events.attach("bodywork",d,Device.class.getMethod("registerListener",IBYDAutoListener.class),session));
         android.os.IBinder identity=d.listener.asBinder();
@@ -65,6 +66,7 @@ public class Engineering511Test {
     @Test public void failedRegistrationDoesNotScheduleCleanup() throws Exception {
         DeniedDevice d=new DeniedDevice();
         EngineeringEvents events=new EngineeringEvents();
+        events.dualCallbackAudit=true;
         assertFalse(events.attach("light",d,DeniedDevice.class.getMethod("registerListener",IBYDAutoListener.class),
                 new EngineeringSession()));
         events.close();
@@ -95,6 +97,6 @@ public class Engineering511Test {
         for(String d:new String[]{"setting","audio","charging","statistic","radio","multimedia"})
             assertTrue(new EngineeringCollector.Reader(d,new Device(),Device.class.getMethod("getVolume"),null).period()>0);
         assertTrue(EngineeringLabels.label("ac.getAcWindMode()","6").contains("Todas"));
-        assertTrue(EngineeringLabels.label("engine.getEngineSpeed()","8191").contains("suspeita"));
+        assertTrue(EngineeringLabels.label("engine.getEngineSpeed()","8191").contains("0 (EV)"));
     }
 }

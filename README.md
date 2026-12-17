@@ -1,6 +1,6 @@
-# BYD Max · 0.6.5 (36)
+# BYD Max · 0.6.6 (37)
 
-Aplicativo independente para BYD com DiLink 3.0+. Referência Song Pro DM-i 2025, Android 10 ARM64. A/C integralmente validado no veículo na 0.6.3. Dados locais em SQLite v4 (migração aditiva de v3).
+Aplicativo independente para BYD com DiLink 3.0+. Referência Song Pro DM-i 2025, Android 10 ARM64. A/C integralmente validado no veículo na 0.6.3. Dados locais em SQLite v4 (preservando `safe_zones`, `automation_rules`, `automation_log` e `valet_sessions`). Pipeline HAL otimizado, camada DM-i (`DmiPowertrainMapper`), bateria com 1 casa decimal (`XX,X%`) e TPMS reativo (`kPa`/`PSI`).
 
 ## Controles adaptativos
 
@@ -15,6 +15,10 @@ Rotação usa a orientação do Android, mesmo sem getPadRotation(), e oferece *
 Em **Configurações → Veículo → Automação e Zonas**, cadastre `safe_zones` (GPS atual ou coordenadas manuais), regras offline e acompanhe o `automation_log`. O toggle mestre começa desligado, regras novas iniciam em `dry_run = 1` com cooldown mínimo de 60 s, a saída de zona aplica histerese e qualquer ação física segue subordinada ao `SafetyGate` (modo Real, `P`, 0 km/h e leitura HAL ≤ 1 s).
 
 Em **Configurações → Veículo → Modo Valet**, defina um PIN local (4–6 dígitos, armazenado com SHA-256 + salt). Quando ativo, o painel exibe **Modo Valet ativo** e exige o PIN para liberar Engenharia/Sonda, Configurações/ADB local, Automações e Controles de Carroceria/Energia. Ao desativar com o PIN, o app exibe o resumo da sessão (`valet_sessions`): duração, velocidade máxima HAL, distância pelo odômetro e saída de zona segura.
+
+## Fluxo DM-i, Bateria Precisa e TPMS
+
+O painel principal exibe a bateria com 1 casa decimal (`XX,X%`) via `statistic.getRemainingBatteryPower() / 10.0` (com fallback para `getSOCBatteryPercentage()`), o card **Fluxo DM-i** (`DmiPowertrainMapper` com debounce de 750 ms nos modos EV, Regen EV, HEV Série, Regen HEV, HEV Paralelo, HEV Direto + Carga e Transição, potência total, potência HV suavizada em ~1 s e motor térmico com RPM e kW mecânico quando acoplado) e o card **TPMS · Pneus** reativo via push nas 4 rodas com alternância `kPa` / `PSI`.
 
 ## Configurações e ADB local
 

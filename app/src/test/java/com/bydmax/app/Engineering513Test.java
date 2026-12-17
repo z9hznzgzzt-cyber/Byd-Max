@@ -54,6 +54,7 @@ public class Engineering513Test {
     @Test public void callbacksAndPrivacy()throws Exception{
         EngineeringSession s=new EngineeringSession();
         EngineeringEvents e=new EngineeringEvents();
+        e.dualCallbackAudit=true;
         Engineering511Test.Device d=attach(e,s);
         d.listener.onDataChanged(new Raw());
         d.listener.onError(1,"SEGREDO");
@@ -93,7 +94,7 @@ public class Engineering513Test {
         assertEquals("Farol alto",SongProSignalCatalog.lookup("light.push.950009868").title);
         assertEquals(SongProSignalCatalog.Kind.CONFIGURACAO,SongProSignalCatalog.lookup("setting.push.1074790408").kind);
         assertEquals(SongProSignalCatalog.Confidence.EXPERIMENTAL,SongProSignalCatalog.lookup("setting.push.877658160").confidence);
-        assertFalse(SongProSignalCatalog.lookup("charging.push.1145045016").title.contains("(A)"));
+        assertTrue(SongProSignalCatalog.lookup("charging.push.1145045016").title.contains("(A)"));
         assertEquals("Abrindo",SongProSignalCatalog.trunk("1","1","1"));
         assertEquals("Indeterminado",SongProSignalCatalog.trunk("1","1","2"));
         assertEquals("Fechando",SongProSignalCatalog.trunk("1","2","2"));
@@ -139,11 +140,13 @@ public class Engineering513Test {
         EngineeringSession s=new EngineeringSession();
         s.record(0,"engine.getEngineSpeed()","8191",0);s.record(1,"other","8191",0);
         assertEquals(8191,Objects.requireNonNull(s.signals.get("other")).max,0);
-        assertNull(Objects.requireNonNull(s.signals.get("engine.getEngineSpeed()")).max);
-        for(String value:new String[]{"65535","-1.0E9","8191"}){
+        assertEquals(0.0,Objects.requireNonNull(s.signals.get("engine.getEngineSpeed()")).max,0);
+        assertEquals(0,Objects.requireNonNull(s.signals.get("engine.getEngineSpeed()")).failures);
+        for(String value:new String[]{"65535","-1.0E9"}){
             String line=EngineeringLabels.change("engine.getEngineSpeed()","",value,s.features);
             assertFalse(line.contains(value));
         }
+        assertTrue(EngineeringLabels.change("engine.getEngineSpeed()","","8191",s.features).contains("0 (EV)"));
     }
     @Test public void consecutiveReportsAndVoiceDuration()throws Exception{
         File root=tmp.getRoot();
