@@ -37,6 +37,7 @@ final class EngineeringSession {
             value=raw; last=at; latency=ms;
             try {
                 double n=Double.parseDouble(raw);
+                if(SongProSignalCatalog.isEvRpmSentinel(key,raw)) n=0.0;
                 if(Double.isFinite(n) && !failure(key,raw)) {
                     min=min==null?n:Math.min(min,n);
                     max=max==null?n:Math.max(max,n);
@@ -55,8 +56,8 @@ final class EngineeringSession {
         String step;
         switch(EngineeringLabels.base(key)){
             case "bodywork.legacy.1001.300941320":case "bodywork.push.300941320":step="1";break;
-            case "bodywork.legacy.1001.300941336":case "bodywork.push.300941336":step="10";break;
-            case "charging.legacy.1009.1145045016":case "charging.push.1145045016":step="0.5";break;
+            case "bodywork.legacy.1001.300941336":case "bodywork.push.300941336":step="4";break;
+            case "charging.legacy.1009.1145045016":case "charging.push.1145045016":step="1";break;
             default:return false;
         }
         if(failure(key,previous) || failure(key,current))return false;
@@ -88,7 +89,7 @@ final class EngineeringSession {
     }
     final long start=System.currentTimeMillis();
     final Map<String,Signal> signals=new TreeMap<>();
-    final ArrayDeque<String> events=new ArrayDeque<>(), csv=new ArrayDeque<>(), changes=new ArrayDeque<>();
+    final ArrayDeque<String> events=new ArrayDeque<>(), csv=new ArrayDeque<>(), faultCsv=new ArrayDeque<>(), changes=new ArrayDeque<>();
     private final Map<String,String> details=new LinkedHashMap<>();
     synchronized String detail(String line){return details.get(line);}
     final ArrayDeque<Mark> marks=new ArrayDeque<>();
@@ -266,7 +267,10 @@ final class EngineeringSession {
                 journal.line("sinais.csv",line);
                 if(failure(key,raw))journal.line("falhas.csv",line);
             }catch(IOException e){throw new UncheckedIOException(e);}
-            else csv.add(line);
+            else {
+                csv.add(line);
+                if(failure(key,raw))faultCsv.add(line);
+            }
         }
         count++;
     }
@@ -299,6 +303,7 @@ final class EngineeringSession {
                 String row=at+";"+key+";"+raw+";0;indisponível";
                 if(journal!=null && Long.valueOf(1L).equals(unreadable.get(key)))try{journal.line("falhas.csv",row);}
                 catch(IOException ex){throw new UncheckedIOException(ex);}
+                else if(journal==null && Long.valueOf(1L).equals(unreadable.get(key)))faultCsv.add(row);
                 return;
             }
         }
@@ -414,7 +419,7 @@ final class EngineeringSession {
         Map<String,String> result=new LinkedHashMap<>();
         result.put("resumo.txt",build+"\nInício (Unix ms) "+start+"\n"+summary()+"\nColeta automática"+
                 "\nRemoções da prévia em memória "+previewRemoved+"\nEvicções de eventos em memória "+eventEvictions+"\nFalhas de gravação de marcas "+markerFailures+"\n"+markerIndex+"\nTempos relativos ao início em ms. Marcadores de −15 s a +10 s, conforme coleta disponível.");
-        if(journal==null)result.put("sinais.csv",EngineeringJournal.HEADER+"\n"+String.join("\n",csv));
+        if(journal==null)result.put("sinais.csv",EngineeringJournal.HEADER+"\n"+(csv.isEmpty()?"":String.join("\n",csv)+"\n"));
         if(journal==null)result.put("eventos.json","["+String.join(",\n",events)+"]");
         result.put("comparacoes.txt",comparison+"\n"+automatic);
         Map<String,Object> performance=new TreeMap<>();
@@ -448,7 +453,7 @@ final class EngineeringSession {
         long ticks=timestamps.get();
         if(ticks>0)performance.put("setting.push.-1728052840",Collections.singletonMap("leituras",ticks));
         result.put("desempenho.json",new JSONObject(performance).toString());
-        result.put("falhas.csv",EngineeringJournal.HEADER+"\n");
+        result.put("falhas.csv",EngineeringJournal.HEADER+"\n"+(faultCsv.isEmpty()?"":String.join("\n",faultCsv)+"\n"));
         Map<String,Object> capabilities=new TreeMap<>(inventory);
         Map<String,Object> counters=audit.snapshot();
         capabilities.put("callbacks",counters);capabilities.put("qualidade",quality);
@@ -467,7 +472,11 @@ final class EngineeringSession {
         return result;
     }
     File save(File folder,String build) throws IOException {
-        if(journal!=null)return EngineeringJournal.export(journal.dir,folder,build);
+        if(journal!=null){
+            flush(Long.MAX_VALUE,true);
+            journal.syncAll();
+            return EngineeringJournal.export(journal.dir,folder,build);
+        }
         if(folder==null) throw new IOException("Documentos indisponível");
         Files.createDirectories(folder.toPath());
         File tmp=File.createTempFile("engenharia-", ".tmp",folder);

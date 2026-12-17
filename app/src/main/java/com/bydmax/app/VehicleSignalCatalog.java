@@ -21,7 +21,8 @@ enum VehicleSignalCatalog {
     PLUG("Carregador", "charging", 89128973, 0, "getChargerState", 1000, "", "Desconectado", "Conectado"),
     BMS("Carga AC", "charging", 876609560, 0, "getBatteryManagementDeviceState", 1000, "", "Iniciando", "Carregando", "Encerrando", "", "", "", "", "", "", "", "", "", "", "Em espera", "", "Ocioso"),
     HV("Tensão HV", "charging", 1145045000, 0, "getChargeBatteryVolt", 1000, " V"),
-    AMPS("Corrente HV", "charging", 1145045016, 0, "getChargeCurrent", 1000, " A"),
+    AMPS("Corrente HV bateria", "charging", 1145045016, 0, "getChargeCurrent", 1000, " A"),
+    TRACTION_AMPS("Corrente motor de tração", "charging", 1186988040, 0, "", 1000, " A"),
     REST("Tempo restante", "charging", 0, 0, "getChargingRestTime", 1000, " min"),
     WIRELESS("Indução", "charging", 0, 0, "getWirelessChargingSwitchState", 1000, "", "", "Habilitada", "Desabilitada"),
     PHONE("Celular", "charging", 0, 0, "getWirelessChargingState", 1000, "", "Carregando", "", "", "Aguardando"),
@@ -54,25 +55,29 @@ enum VehicleSignalCatalog {
     BAND3("Banda 3", "audio", 1108344884, 0, "", 5000, ""),
     BAND4("Banda 4", "audio", 1108344889, 0, "", 5000, ""),
     BAND5("Banda 5", "audio", 1108344894, 0, "", 5000, ""),
-    TYRE1("Pressão 1", "tyre", -1728052956, 1, "getTyrePressureValue", 5000, " kPa"),
-    TYRE2("Pressão 2", "tyre", -1728052952, 2, "getTyrePressureValue", 5000, " kPa"),
-    TYRE3("Pressão 3","tyre",0,3,"getTyrePressureValue",5000," kPa"),
-    TYRE4("Pressão 4","tyre",0,4,"getTyrePressureValue",5000," kPa"),
+    TYRE1("Diant. Esq.", "tyre", -1728052956, 1, "getTyrePressureValue", 30000, " kPa"),
+    TYRE2("Diant. Dir.", "tyre", -1728052952, 2, "getTyrePressureValue", 30000, " kPa"),
+    TYRE3("Tras. Esq.", "tyre", -1728052948, 3, "getTyrePressureValue", 30000, " kPa"),
+    TYRE4("Tras. Dir.", "tyre", -1728052944, 4, "getTyrePressureValue", 30000, " kPa"),
     ODO_EV("Odômetro EV","statistic",0,0,"getEVMileageValue",10000," km"),
     ODO_HEV("Odômetro HEV","statistic",0,0,"getHEVMileageValue",10000," km"),
     SPEED("Velocidade", "speed",0,0,"getCurrentSpeed",250,"km/h"),
+    SOC_PRECISE("Bateria precisa","statistic",0,0,"getRemainingBatteryPower",5000,"%"),
     SOC("Bateria","statistic",0,0,"getSOCBatteryPercentage",5000,"%"),
     FUEL("Combustível","statistic",0,0,"getFuelPercentageValue",5000,"%"),
+    INSTANT_FUEL("Consumo instantâneo","statistic",0,0,"getInstantFuelConValue",2000,""),
     EV("Autonomia EV","statistic",0,0,"getElecDrivingRangeValue",5000,"km"),
     RANGE("Autonomia combustível","statistic",0,0,"getFuelDrivingRangeValue",5000,"km"),
     ODO("Odômetro","statistic",0,0,"getTotalMileageValue",10000,"km"),
     RPM("Rotação","engine",0,0,"getEngineSpeed",1000,"rpm"),
     POWER("Potência","engine",0,0,"getEnginePower",1000,"kW"),
+    SLOPE("Inclinação","sensor",0,0,"getSlope",2000,""),
     AUX("Bateria auxiliar","bodywork",0,0,"getBatteryVoltageLevel",5000,"V"),
     GEAR("Marcha","gearbox",555745336,0,"getGearboxAutoModeType",500,"","","P","R","N","D"),
     EPB("EPB","gearbox",562036753,0,"getEPBState",2000,"","","Liberado","","Ativo"),
     DRIVE("Condução","energy",555745294,0,"getOperationMode",5000,"","","ECO/Normal","Sport"),
     ENERGY("Energia","energy",874512420,0,"getEnergyMode",5000,"","Inicial","EV","Só EV","HEV"),
+    ENERGY_STATE("Estado DM-i","energy",873463832,0,"getEnergyState",1000,""),
     REGEN("Regeneração","setting",873463842,0,"getEnergyFeedback",5000,"","","","Padrão","Alta"),
     SAVE("Gestão SOC","charging",1186988086,0,"getSocSaveSwitch",5000,"","","AUTO","SAVE"),
     CHARGE("Recarga","charging",0,0,"getChargingState",5000,""),
@@ -126,6 +131,9 @@ enum VehicleSignalCatalog {
         ttl=(pushOnly()?30000:Math.max(1500,3*period))*1000000L;
         confidence=getter.equals("getTyrePressureValue") || getter.endsWith("MileageValue") ||
                 getter.equals("getFuelDrivingRangeValue") || getter.equals("getFuelPercentageValue") ||
+                getter.equals("getRemainingBatteryPower") || getter.equals("getCurrentSpeed") ||
+                getter.equals("getEnginePower") || getter.equals("getEngineSpeed") ||
+                getter.equals("getEnergyState") || id==873463832 || id==1145045000 || id==1145045016 ||
                 id==321912867 || id==1196425250 || device.equals("pm2p5") ||
                 getter.startsWith("getWirelessCharging") ? "CONFIRMADO_NO_VEICULO":
                 getter.isEmpty()?"Evento observado":"Leitura";
@@ -152,12 +160,32 @@ enum VehicleSignalCatalog {
         VehicleSignalCatalog exact=index.get(key(device,id,area));
         return exact!=null?exact:index.get(key(device,id,0));
     }
+    static int[] selectiveFeatureIds(String group){
+        if(group==null)return new int[0];
+        LinkedHashSet<Integer> ids=new LinkedHashSet<>();
+        Map<Integer,VehicleSignalCatalog> groupMap=byId.get(group);
+        if(groupMap!=null){
+            for(Integer featureId:groupMap.keySet()){
+                if(featureId==null || featureId==0 || featureId==1267728400
+                        || featureId==HotPushFilter.TIMESTAMP_FEATURE_ID)continue;
+                ids.add(featureId);
+            }
+        }
+        int[] out=new int[ids.size()];
+        int i=0;
+        for(Integer id:ids)out[i++]=id;
+        return out;
+    }
+    boolean eventDriven(){
+        return pushOnly() || this==TYRE1 || this==TYRE2 || this==TYRE3 || this==TYRE4;
+    }
     boolean valid(double n){
         if(!Double.isFinite(n)||VehicleCapabilities.absent(n)||n==-1e9||n==-2147482648d||n==-2147482645d)return false;
         if(states.length>0)return n==Math.rint(n)&&n>=0&&n<states.length&&!states[(int)n].isEmpty();
+        if(this==SOC_PRECISE)return n>=0&&n<=100;
         if(unit.equals("%"))return n>=0&&n<=100;
         switch(this){
-            case AMPS:return Math.abs(n)<1000;
+            case AMPS:case TRACTION_AMPS:return Math.abs(n)<1000;
             case PM_IN:case PM_OUT:return n>=0 && n<10000;
             case HV:return n>0 && n<1000;
             case REST:return n<255*60;
@@ -166,7 +194,10 @@ enum VehicleSignalCatalog {
             case SPEED:return n>=0&&n<=360;
             case AUX:return n>=6&&n<=18;
             case POWER:return n>=-600&&n<=600;
-            case RPM:return n>=0&&n<8191;
+            case RPM:return n>=0&&n<=8191;
+            case SLOPE:return Math.abs(n)<=90;
+            case INSTANT_FUEL:return n>=0&&n<=100;
+            case ENERGY_STATE:return n==Math.rint(n)&&n>=0&&n<=255;
             case WIND:return n>=0&&n<=7;
             case FLOW:return n>=1&&n<=7;
             case FM:return n>=76000&&n<=108000;
@@ -176,6 +207,8 @@ enum VehicleSignalCatalog {
     String format(Double n){
         if(n==null||!valid(n))return "—";
         if(states.length>0)return states[n.intValue()];
+        if(this==SOC_PRECISE)return String.format(Locale.forLanguageTag("pt-BR"),"%.1f%%",n);
+        if(this==ENERGY_STATE)return DmiPowertrainMapper.Mode.fromCode(n.intValue()).label;
         if(this==FM)return String.format(Locale.forLanguageTag("pt-BR"),"%.1f MHz",n/1000);
         return UnitManager.decimal(n)+unit;
     }

@@ -29,8 +29,9 @@ final class EngineeringCollector implements Runnable {
         int period() {
             String name=method.getName();
             if(name.equals("getType") || name.equals("getDevicetype") || name.contains("Config"))return 15000;
-            if(name.contains("WindowOpenPercent") || name.contains("DoorLockStatus") || name.equals("getCurrentSpeed")
-                    || name.equals("getAcWindMode") || name.equals("getGearboxAutoModeType") || name.equals("getVolume")) return 250;
+            if(name.equals("getCurrentSpeed") || name.equals("getGearboxAutoModeType")) return 250;
+            if(name.contains("WindowOpenPercent") || name.contains("DoorLockStatus")
+                    || name.equals("getAcWindMode") || name.equals("getVolume")) return 2000;
             if(name.contains("DoorState") || name.contains("LightState") || name.contains("WindLevel")
                     || name.contains("Temprature") || name.contains("EnergyMode") || name.contains("OperationMode")
                     || group.equals("gearbox") || group.equals("multimedia"))return 500;
@@ -39,18 +40,33 @@ final class EngineeringCollector implements Runnable {
         void timing(long ms) {
             if(ms>150 && ++slow>=3) quarantine="LENTIDÃO";
         }
+        static boolean isDeadSentinel(String text) {
+            if(text==null) return false;
+            if(text.equals("65535") || text.equals("-10011") || text.equals("-10013")
+                    || text.equals("65535.0") || text.equals("-10011.0") || text.equals("-10013.0")) return true;
+            return text.startsWith("[") && (text.contains("65535") || text.contains("-10011") || text.contains("-10013"));
+        }
         String read(){
             if(quarantine!=null) return quarantine;
             try {
                 Object raw=area==null?method.invoke(target):method.invoke(target,area);
-                errors=0;
                 if(raw==null) return "NULL";
-                if(raw instanceof Number || raw instanceof Boolean) return raw.toString();
-                int size=Array.getLength(raw);
-                if(size>16) return "ARRAY_EXTENSO";
-                StringJoiner values=new StringJoiner(", ","[","]");
-                for(int i=0;i<size;i++) values.add(String.valueOf(Array.get(raw,i)));
-                return values.toString();
+                String text;
+                if(raw instanceof Number || raw instanceof Boolean) {
+                    text=raw.toString();
+                } else {
+                    int size=Array.getLength(raw);
+                    if(size>16) return "ARRAY_EXTENSO";
+                    StringJoiner values=new StringJoiner(", ","[","]");
+                    for(int i=0;i<size;i++) values.add(String.valueOf(Array.get(raw,i)));
+                    text=values.toString();
+                }
+                if(isDeadSentinel(text)){
+                    if(++errors>=3) quarantine="SENTINELA "+text;
+                }else{
+                    errors=0;
+                }
+                return text;
             } catch(ReflectiveOperationException | RuntimeException | LinkageError ex){
                 Throwable cause=ex instanceof InvocationTargetException?ex.getCause():ex;
                 String fault=cause==null?"FALHA":cause.getClass().getSimpleName();
@@ -63,6 +79,7 @@ final class EngineeringCollector implements Runnable {
     static boolean eligible(Method method){
         String name=method.getName(), lower=name.toLowerCase(Locale.ROOT);
         if(!name.startsWith("get") || method.isSynthetic() || BydTelemetryProbe.sensitive(name)
+                || name.equals("getFuelAccelerateDeepness")
                 || lower.matches(".*(gps|address|macaddr|phone|account|password|token|coordinate|bluetoothaddr|deviceid|imsi|positiongps).*")) return false;
         Class<?> t=method.getReturnType();
         if(t.isArray()) t=t.getComponentType();
@@ -177,7 +194,7 @@ final class EngineeringCollector implements Runnable {
         discover();media();capture(3);
         PriorityQueue<Reader> due=new PriorityQueue<>(Comparator.comparingLong(r->r.next));
         for(Reader r:readers)if(r.quarantine==null){r.next=now()+r.period();due.add(r);}
-        long nextGear=0, checkpoint=now()+30000, mediaAt=now()+500;
+        long checkpoint=now()+30000, mediaAt=now()+500;
         while(!data.ended && !data.stopping){
             data.heartbeat=now();
             events.drain(data,now());
@@ -196,9 +213,8 @@ final class EngineeringCollector implements Runnable {
                     if(nextDue == null || nextDue.next>now() || now()-begin>=45)break;
                     Reader r=due.remove();
                     if(r.quarantine!=null)continue;
-                    if(!r.key.equals("gearbox.getCurrentGear()") || now()>=healthyGearUntil || now()>=nextGear){
+                    if(!r.key.equals("gearbox.getCurrentGear()") || now()>=healthyGearUntil){
                         collect(r);
-                        if(r.key.equals("gearbox.getCurrentGear()"))nextGear=now()+5000;
                     }
                     r.next=now()+(long)r.period()*(1+r.slow);
                     if(r.quarantine==null)due.add(r);

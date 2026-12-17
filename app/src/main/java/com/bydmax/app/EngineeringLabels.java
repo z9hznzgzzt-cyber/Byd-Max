@@ -11,7 +11,7 @@ final class EngineeringLabels {
         }
 
         if(key.contains("getDoorLockStatus"))return "Trava não confirmada · ";
-        if(key.contains("getEngineSpeed") && raw.equals("8191"))return "RPM suspeita · indisponível · ";
+        if(SongProSignalCatalog.isEvRpmSentinel(key,raw))return "Rotação do motor (RPM): 0 (EV) · ";
         String value=change(key,"",raw,null);
         return value.startsWith("[")?"":value+" · ";
     }

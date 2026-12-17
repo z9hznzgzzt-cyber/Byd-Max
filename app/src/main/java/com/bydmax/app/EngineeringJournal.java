@@ -8,9 +8,26 @@ import java.util.zip.*;
 
 /** Um único escritor. O ZIP pode ser recuperado sem carregar o histórico em memória. */
 final class EngineeringJournal {
+    private static final class Sink {
+        final FileOutputStream fos;
+        final BufferedWriter writer;
+        Sink(File file) throws IOException {
+            fos=new FileOutputStream(file,true);
+            writer=new BufferedWriter(new OutputStreamWriter(fos,StandardCharsets.UTF_8));
+        }
+        void flushAndSync() throws IOException {
+            writer.flush();
+            fos.flush();
+            fos.getFD().sync();
+        }
+        void close() throws IOException {
+            try{flushAndSync();}finally{writer.close();}
+        }
+    }
     final File dir;
-    private final Map<String,BufferedWriter> writers=new HashMap<>();
+    private final Map<String,Sink> writers=new HashMap<>();
     private long bytes, flushAt;
+    private boolean closed;
     static final String HEADER="ms;sinal;valor_bruto;latencia_ms;tipo";
     static final String[] STREAMS={"sinais.csv","eventos.json","falhas.csv"};
     static final String[] META={"resumo.txt","capacidades.json","comparacoes.txt","observacoes.txt","desempenho.json"};
@@ -24,25 +41,34 @@ final class EngineeringJournal {
         dir=fresh;
         if(dir.getUsableSpace()<32L*1024*1024)throw new IOException("Espaço insuficiente");
         line(STREAMS[0],HEADER);line(STREAMS[2],HEADER);
+        syncAll();
     }
-    void line(String name,String text) throws IOException {
-        BufferedWriter out=writers.get(name);
+    synchronized void line(String name,String text) throws IOException {
+        if(closed)return;
+        Sink out=writers.get(name);
         if(out==null){
-            out=Files.newBufferedWriter(new File(dir,name).toPath(),StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE,StandardOpenOption.APPEND);
+            out=new Sink(new File(dir,name));
             writers.put(name,out);
         }
         if(bytes>128L*1024*1024)throw new IOException("Limite de sessão");
-        out.write(text);out.newLine();bytes+=text.length()+1;
+        out.writer.write(text);out.writer.newLine();bytes+=text.length()+1;
     }
     @android.annotation.SuppressLint("UsableSpace")
-    void flush(long at) throws IOException {
-        if(at<flushAt)return;
-        for(BufferedWriter out:writers.values())out.flush();
+    synchronized void flush(long at) throws IOException {
+        if(closed)return;
+        if(at!=Long.MAX_VALUE && at<flushAt)return;
+        for(Sink out:writers.values())out.writer.flush();
+        if(at==Long.MAX_VALUE){
+            for(Sink out:writers.values())out.flushAndSync();
+        }
         if(dir.getUsableSpace()<16L*1024*1024)throw new IOException("Espaço insuficiente");
-        flushAt=at+1000;
+        if(at!=Long.MAX_VALUE)flushAt=at+1000;
     }
-    void checkpoint(Map<String,String> files) throws IOException {
+    synchronized void syncAll() throws IOException {
+        if(closed)return;
+        for(Sink out:writers.values())out.flushAndSync();
+    }
+    synchronized void checkpoint(Map<String,String> files) throws IOException {
         for(String name:META){
             String content=files.get(name);
             if(content==null)continue;
@@ -51,9 +77,12 @@ final class EngineeringJournal {
             Files.move(tmp,new File(dir,name).toPath(),StandardCopyOption.REPLACE_EXISTING);
         }
     }
-    void close() throws IOException {
+    synchronized void close() throws IOException {
+        if(closed)return;
+        closed=true;
         IOException failure=null;
-        for(Writer w:writers.values())try{w.close();}catch(IOException e){failure=e;}
+        for(Sink w:writers.values())try{w.close();}catch(IOException e){failure=e;}
+        writers.clear();
         if(failure!=null)throw failure;
     }
     static final class EmptySession extends IOException {}
@@ -73,9 +102,12 @@ final class EngineeringJournal {
     }
     private static void verify(File file)throws IOException{
         try(ZipFile check=new ZipFile(file)){
-            if(check.size()!=8 || check.getEntry("sinais.csv")==null)throw new IOException("ZIP incompleto");
+            ZipEntry signalsEntry=check.getEntry("sinais.csv");
+            ZipEntry faultsEntry=check.getEntry("falhas.csv");
+            if(check.size()!=8 || signalsEntry==null || faultsEntry==null || signalsEntry.getSize()==0 || faultsEntry.getSize()==0)
+                throw new IOException("ZIP incompleto");
             try(BufferedReader csv=new BufferedReader(new InputStreamReader(
-                    check.getInputStream(check.getEntry("sinais.csv")),StandardCharsets.UTF_8))){
+                    check.getInputStream(signalsEntry),StandardCharsets.UTF_8))){
                 if(!hasReadings(csv))throw new EmptySession();
             }
         }
@@ -123,7 +155,11 @@ final class EngineeringJournal {
                             }
                         }
                         zip.write(']');
-                    }else if(file.isFile())Files.copy(file.toPath(),zip);
+                    }else if(file.isFile() && file.length()>0){
+                        Files.copy(file.toPath(),zip);
+                    }else if(name.equals("falhas.csv")){
+                        zip.write((HEADER+"\n").getBytes(StandardCharsets.UTF_8));
+                    }
                     zip.closeEntry();
                 }
                 zip.finish();

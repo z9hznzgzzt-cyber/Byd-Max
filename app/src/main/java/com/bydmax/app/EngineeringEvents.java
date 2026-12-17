@@ -10,6 +10,9 @@ final class EngineeringEvents {
             "(?i)(^|[._])((AUTO_?)?VIN|MAC(_?ADDR(ESS)?)?|IMEI|IMSI|SERIAL_NUMBER|LOCATION|GPS|LATITUDE|LONGITUDE|PHONE_NUMBER|PASSWORD|TOKEN|ACCOUNT)([._ ]|$)");
     private final ArrayBlockingQueue<CallbackAudit.Sample> queue=new ArrayBlockingQueue<>(4096);
     private final List<Runnable> cleanup=new ArrayList<>();
+    private final HotPushFilter hotFilter=new HotPushFilter();
+    static volatile boolean defaultDualCallbackAudit=false;
+    boolean dualCallbackAudit=defaultDualCallbackAudit;
     private volatile boolean active=true;
 
 
@@ -65,8 +68,10 @@ final class EngineeringEvents {
                                     push(data,group,(Integer)args[0],args[1],m.getName(),ns,seq);
                                 else audit.missing.incrementAndGet();
                             }else if(m.getName().equals("onDataChanged")){
-                                audit.legacy.incrementAndGet();
-                                legacy(data,group,args[0],ns,seq);
+                                if(dualCallbackAudit){
+                                    audit.legacy.incrementAndGet();
+                                    legacy(data,group,args[0],ns,seq);
+                                }
                             }else if(m.getName().equals("onError"))audit.sdk.incrementAndGet();
                         }else{
                             String area=args.length==2?"("+args[0]+")":"";
@@ -119,7 +124,8 @@ final class EngineeringEvents {
         CallbackAudit.Sample sample=new CallbackAudit.Sample(group,key,payload.value==null?"FORMATO_RESTRITO":payload.value,
                 callback,payload.type,ns,seq);
         data.audit.observe(sample);
-        if(id==-1728052840 && group.equals("setting")){data.timestamps.incrementAndGet();return;}
+        if(id==HotPushFilter.TIMESTAMP_FEATURE_ID && group.equals("setting")){data.timestamps.incrementAndGet();return;}
+        if(!hotFilter.shouldEnqueue(key,sample.value,ns))return;
         enqueue(data,sample);
     }
     private void enqueue(EngineeringSession data,CallbackAudit.Sample sample){
@@ -140,6 +146,7 @@ final class EngineeringEvents {
     }
     void close(){
         active=false;
+        hotFilter.clear();
         for(Runnable release:cleanup)release.run();
         cleanup.clear();
     }
