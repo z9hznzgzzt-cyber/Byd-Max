@@ -9,16 +9,16 @@ import java.net.Socket
 import java.nio.charset.StandardCharsets
 
 /** Cliente IPC síncrono estritamente em `127.0.0.1` usando NDJSON + token efêmero de sessão. */
-class ClusterIpcClient(
+open class ClusterIpcClient(
     private val port: Int,
     private val token: String,
     private val timeoutMs: Int = DEFAULT_TIMEOUT_MS,
 ) {
-    fun send(request: ClusterIpcRequest): ClusterIpcResponse {
+    open fun send(request: ClusterIpcRequest, readTimeoutMs: Int = timeoutMs): ClusterIpcResponse {
         val authorizedRequest = if (request.token == null) request.copy(token = token) else request
         Socket().use { socket ->
             socket.connect(InetSocketAddress(ClusterDaemonSnapshot.LOCAL_HOST, port), timeoutMs)
-            socket.soTimeout = timeoutMs
+            socket.soTimeout = readTimeoutMs
             val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8))
             val reader = BufferedReader(InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))
             writer.write(ClusterIpcProtocol.encodeRequest(authorizedRequest))
@@ -31,13 +31,13 @@ class ClusterIpcClient(
         }
     }
 
-    fun heartbeat(): ClusterIpcResponse =
-        send(ClusterIpcRequest(token = token, cmd = ClusterIpcProtocol.CMD_HEARTBEAT))
+    open fun heartbeat(): ClusterIpcResponse =
+        send(ClusterIpcRequest(token = token, cmd = ClusterIpcProtocol.CMD_HEARTBEAT), timeoutMs)
 
-    fun status(): ClusterIpcResponse =
-        send(ClusterIpcRequest(token = token, cmd = ClusterIpcProtocol.CMD_STATUS))
+    open fun status(): ClusterIpcResponse =
+        send(ClusterIpcRequest(token = token, cmd = ClusterIpcProtocol.CMD_STATUS), timeoutMs)
 
-    fun setMode(mode: ClusterMode, step35: Boolean = false, force: Boolean = false): ClusterIpcResponse =
+    open fun setMode(mode: ClusterMode, step35: Boolean = false, force: Boolean = false): ClusterIpcResponse =
         send(
             ClusterIpcRequest(
                 token = token,
@@ -46,12 +46,17 @@ class ClusterIpcClient(
                 step35 = step35,
                 force = force,
             ),
+            readTimeoutMs = MODE_TIMEOUT_MS,
         )
 
-    fun shutdown(): ClusterIpcResponse =
-        send(ClusterIpcRequest(token = token, cmd = ClusterIpcProtocol.CMD_SHUTDOWN))
+    open fun shutdown(): ClusterIpcResponse =
+        send(
+            ClusterIpcRequest(token = token, cmd = ClusterIpcProtocol.CMD_SHUTDOWN),
+            readTimeoutMs = MODE_TIMEOUT_MS,
+        )
 
     companion object {
-        const val DEFAULT_TIMEOUT_MS = 2_000
+        const val DEFAULT_TIMEOUT_MS = 2_500
+        const val MODE_TIMEOUT_MS = 6_000
     }
 }

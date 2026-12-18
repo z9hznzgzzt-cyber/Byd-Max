@@ -186,6 +186,6 @@ class ClusterIpcServer(
     }
 
     companion object {
-        private const val CLIENT_TIMEOUT_MS = 2_000
+        private const val CLIENT_TIMEOUT_MS = 6_000
     }
 }

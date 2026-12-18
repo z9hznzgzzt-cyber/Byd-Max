@@ -47,6 +47,9 @@ class ClusterDaemonControllerClient(
     @Volatile
     private var forcedMoving: Boolean = false
 
+    @Volatile
+    private var consecutiveHeartbeatFailures: Int = 0
+
     fun snapshot(): ClusterDaemonSnapshot = currentSnapshot
 
     fun addListener(listener: (ClusterDaemonSnapshot) -> Unit) {
@@ -173,6 +176,7 @@ class ClusterDaemonControllerClient(
         }
 
         synchronized(lock) {
+            consecutiveHeartbeatFailures = 0
             activeClient = client
             startHeartbeatLocked()
         }
@@ -272,17 +276,28 @@ class ClusterDaemonControllerClient(
         heartbeatTask = null
     }
 
-    private fun sendHeartbeatTick() {
+    internal fun sendHeartbeatTick() {
         val client = activeClient ?: return
         try {
             val resp = client.heartbeat()
             if (resp.ok) {
+                consecutiveHeartbeatFailures = 0
                 applyIpcResponse(resp, ClusterDaemonStatus.ACTIVE)
             } else {
-                handleLostConnection(resp.detail ?: resp.error ?: "Heartbeat recusado")
+                onHeartbeatFailure(resp.detail ?: resp.error ?: "Heartbeat recusado")
             }
         } catch (t: Throwable) {
-            handleLostConnection("Conexão perdida com o daemon: ${t.message ?: t.javaClass.simpleName}")
+            onHeartbeatFailure("Conexão perdida com o daemon: ${t.message ?: t.javaClass.simpleName}")
+        }
+    }
+
+    private fun onHeartbeatFailure(reason: String) {
+        val failures = synchronized(lock) {
+            consecutiveHeartbeatFailures += 1
+            consecutiveHeartbeatFailures
+        }
+        if (failures > MAX_CONSECUTIVE_HEARTBEAT_FAILURES) {
+            handleLostConnection(reason)
         }
     }
 
@@ -290,6 +305,7 @@ class ClusterDaemonControllerClient(
         synchronized(lock) {
             stopHeartbeatLocked()
             activeClient = null
+            consecutiveHeartbeatFailures = 0
         }
         updateSnapshot {
             it.copy(
@@ -300,6 +316,9 @@ class ClusterDaemonControllerClient(
     }
 
     private fun applyIpcResponse(resp: ClusterIpcResponse, status: ClusterDaemonStatus) {
+        if (resp.ok) {
+            consecutiveHeartbeatFailures = 0
+        }
         val safety = AdbSafetyBridge.evaluate(latestSpeedKmh, forcedMoving)
         updateSnapshot {
             it.copy(
@@ -329,6 +348,7 @@ class ClusterDaemonControllerClient(
     companion object {
         private const val STARTUP_PROBE_ATTEMPTS = 12
         private const val STARTUP_PROBE_DELAY_MS = 250L
+        const val MAX_CONSECUTIVE_HEARTBEAT_FAILURES = 2
 
         private fun defaultExecutor(): ScheduledExecutorService =
             Executors.newSingleThreadScheduledExecutor { r ->

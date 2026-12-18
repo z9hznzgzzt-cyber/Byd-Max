@@ -42,6 +42,7 @@ final class ValetManager {
 
     static final float MAX_LOCATION_ACCURACY_METERS = 50.0f;
     static final long MAX_LAST_KNOWN_AGE_MS = 60_000L;
+    static final long MAX_FUTURE_CLOCK_SKEW_MS = 5_000L;
 
     enum LocationPrerequisite {
         READY,
@@ -179,7 +180,10 @@ final class ValetManager {
     static boolean isValidAnchorLocation(Location location, long nowMs) {
         if (!isValidFix(location)) return false;
         long timeMs = location.getTime();
-        if (timeMs <= 0L || nowMs < timeMs) return false;
+        if (timeMs <= 0L) return false;
+        if (timeMs > nowMs) {
+            return (timeMs - nowMs) <= MAX_FUTURE_CLOCK_SKEW_MS;
+        }
         return (nowMs - timeMs) <= MAX_LAST_KNOWN_AGE_MS;
     }
 

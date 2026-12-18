@@ -8,20 +8,27 @@ import android.location.LocationManager
 import android.view.View
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import com.bydmax.app.cluster.AdbShellCommandResult
 import com.bydmax.app.cluster.AndroidSecondaryDisplayInspector
 import com.bydmax.app.cluster.AutoContainerCallResult
 import com.bydmax.app.cluster.AutoContainerController
 import com.bydmax.app.cluster.AutoContainerTransport
+import com.bydmax.app.cluster.ClusterAdbExecutor
+import com.bydmax.app.cluster.ClusterDaemonControllerClient
 import com.bydmax.app.cluster.ClusterDaemonLauncher
+import com.bydmax.app.cluster.ClusterDaemonStatus
 import com.bydmax.app.cluster.ClusterIpcClient
 import com.bydmax.app.cluster.ClusterIpcProtocol
 import com.bydmax.app.cluster.ClusterIpcRequest
+import com.bydmax.app.cluster.ClusterIpcResponse
 import com.bydmax.app.cluster.ClusterIpcServer
 import com.bydmax.app.cluster.ClusterMode
 import com.bydmax.app.cluster.ClusterWatchdog
 import com.bydmax.app.cluster.EphemeralTokenGenerator
 import com.bydmax.app.cluster.SecondaryDisplayInfo
 import com.bydmax.app.cluster.SecondaryDisplayInspector
+import java.io.IOException
+import java.util.concurrent.Executors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -450,6 +457,10 @@ class Version071Test {
         assertEquals(160, parsed.dpi)
 
         // Comando de launch do daemon app_process64
+        val killCmd = ClusterDaemonLauncher.buildKillPreviousCommand()
+        assertTrue(killCmd, killCmd.startsWith("pkill -x bydmax_cluster_daemon"))
+        assertFalse("Não deve usar pkill -f", killCmd.contains("pkill -f"))
+
         val execCmd = ClusterDaemonLauncher.buildExecCommand(
             apkPath = "/data/app/com.bydmax.app/base.apk",
             port = 45718,
@@ -460,6 +471,105 @@ class Version071Test {
         assertTrue(execCmd.contains("exec /system/bin/app_process64 /system/bin"))
         assertTrue(execCmd.contains("--nice-name=bydmax_cluster_daemon"))
         assertTrue(execCmd.contains("com.bydmax.app.cluster.ClusterDaemonMain"))
+
+        val detachedCmd = ClusterDaemonLauncher.buildDetachedLaunchCommand(
+            apkPath = "/data/app/com.bydmax.app/base.apk",
+            port = 45718,
+            token = "abcdef123456",
+            watchdogMs = 6000L,
+        )
+        assertTrue(detachedCmd, detachedCmd.startsWith("nohup "))
+        assertTrue(detachedCmd, detachedCmd.contains(execCmd))
+    }
+
+    @Test
+    fun valetAnchorToleratesFutureClockSkewUpTo5sAndRejectsBeyond5s() {
+        val nowMs = 10_000_000L
+
+        val slightFuture = makeLocation(-23.5505, -46.6333, accuracy = 10f, timeMs = nowMs + 3_000L)
+        assertTrue(ValetManager.isValidAnchorLocation(slightFuture, nowMs))
+
+        val exactLimitFuture = makeLocation(-23.5505, -46.6333, accuracy = 10f, timeMs = nowMs + 5_000L)
+        assertTrue(ValetManager.isValidAnchorLocation(exactLimitFuture, nowMs))
+
+        val tooFarFuture = makeLocation(-23.5505, -46.6333, accuracy = 10f, timeMs = nowMs + 5_001L)
+        assertFalse(ValetManager.isValidAnchorLocation(tooFarFuture, nowMs))
+
+        val validPast = makeLocation(-23.5505, -46.6333, accuracy = 10f, timeMs = nowMs - 60_000L)
+        assertTrue(ValetManager.isValidAnchorLocation(validPast, nowMs))
+
+        val stalePast = makeLocation(-23.5505, -46.6333, accuracy = 10f, timeMs = nowMs - 60_001L)
+        assertFalse(ValetManager.isValidAnchorLocation(stalePast, nowMs))
+    }
+
+    @Test
+    fun daemonClientToleratesTwoConsecutiveHeartbeatFailuresAndResetsOnSuccess() {
+        assertEquals(6_000, ClusterIpcClient.MODE_TIMEOUT_MS)
+        assertTrue(ClusterIpcClient.DEFAULT_TIMEOUT_MS in 2_500..3_000)
+
+        val okResponse = ClusterIpcResponse(
+            ok = true,
+            mode = ClusterMode.FULLSCREEN,
+            serviceAvailable = true,
+            displayInfo = SecondaryDisplayInfo(available = true, displayId = 2, name = "fission_bg_xdjaVirtualSurface"),
+        )
+        var shouldFailHeartbeat = false
+        val fakeClient = object : ClusterIpcClient(port = 45718, token = "tok") {
+            override fun heartbeat(): ClusterIpcResponse {
+                if (shouldFailHeartbeat) throw IOException("socket busy during setMode(17)")
+                return okResponse
+            }
+
+            override fun setMode(mode: ClusterMode, step35: Boolean, force: Boolean): ClusterIpcResponse {
+                return okResponse.copy(mode = mode)
+            }
+
+            override fun shutdown(): ClusterIpcResponse = okResponse.copy(mode = ClusterMode.ORIGINAL_BYD)
+        }
+        val fakeAdb = object : ClusterAdbExecutor {
+            override fun runShell(command: String, timeoutMs: Int): AdbShellCommandResult =
+                AdbShellCommandResult(success = true)
+        }
+        val scheduler = Executors.newSingleThreadScheduledExecutor()
+        try {
+            val manager = ClusterDaemonControllerClient(
+                apkPathProvider = { "/data/app/com.bydmax.app/base.apk" },
+                adbExecutor = fakeAdb,
+                clientFactory = { _, _ -> fakeClient },
+                tokenGenerator = { "tok" },
+                heartbeatIntervalMs = 60_000L, // controle manual via sendHeartbeatTick()
+                sleeper = {},
+                scheduler = scheduler,
+            )
+
+            manager.startDaemonBlocking()
+            assertEquals(ClusterDaemonStatus.ACTIVE, manager.snapshot().status)
+
+            // 2 falhas consecutivas são toleradas mantendo status ACTIVE
+            shouldFailHeartbeat = true
+            manager.sendHeartbeatTick()
+            assertEquals(ClusterDaemonStatus.ACTIVE, manager.snapshot().status)
+            manager.sendHeartbeatTick()
+            assertEquals(ClusterDaemonStatus.ACTIVE, manager.snapshot().status)
+
+            // Uma resposta IPC bem-sucedida (ex.: setMode) zera o contador de falhas
+            manager.requestModeBlocking(ClusterMode.SPLIT_SCREEN)
+            assertEquals(ClusterDaemonStatus.ACTIVE, manager.snapshot().status)
+            assertEquals(ClusterMode.SPLIT_SCREEN, manager.snapshot().currentMode)
+
+            // Mais 2 falhas consecutivas ainda são toleradas após o reset
+            manager.sendHeartbeatTick()
+            assertEquals(ClusterDaemonStatus.ACTIVE, manager.snapshot().status)
+            manager.sendHeartbeatTick()
+            assertEquals(ClusterDaemonStatus.ACTIVE, manager.snapshot().status)
+
+            // 3ª falha consecutiva dispara handleLostConnection -> ERROR
+            manager.sendHeartbeatTick()
+            assertEquals(ClusterDaemonStatus.ERROR, manager.snapshot().status)
+            assertNotNull(manager.snapshot().lastError)
+        } finally {
+            scheduler.shutdownNow()
+        }
     }
 
     private fun makeLocation(lat: Double, lng: Double, accuracy: Float, timeMs: Long): Location {

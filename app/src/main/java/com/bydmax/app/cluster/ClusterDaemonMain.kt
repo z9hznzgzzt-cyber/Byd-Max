@@ -129,5 +129,6 @@ object ClusterDaemonMain {
             System.err.println("bydmax_cluster_daemon: erro fatal ${t.javaClass.simpleName}: ${t.message}")
             shutdownAndRestore("fatal_error")
         }
+        kotlin.system.exitProcess(0)
     }
 }

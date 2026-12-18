@@ -112,7 +112,7 @@ object ClusterDaemonLauncher {
     }
 
     fun buildKillPreviousCommand(): String =
-        "pkill -f ${ClusterDaemonSnapshot.DAEMON_NICE_NAME} 2>/dev/null || true"
+        "pkill -x ${ClusterDaemonSnapshot.DAEMON_NICE_NAME} 2>/dev/null || true"
 
     fun buildExecCommand(apkPath: String, port: Int, token: String, watchdogMs: Long): String {
         val safePath = sanitizeSingleArg(apkPath)
@@ -124,7 +124,7 @@ object ClusterDaemonLauncher {
 
     fun buildDetachedLaunchCommand(apkPath: String, port: Int, token: String, watchdogMs: Long): String {
         val execCmd = buildExecCommand(apkPath, port, token, watchdogMs)
-        return "( $execCmd ) </dev/null >/dev/null 2>&1 &"
+        return "nohup sh -c '$execCmd' </dev/null >/dev/null 2>&1 &"
     }
 
     private fun sanitizeSingleArg(value: String): String {
