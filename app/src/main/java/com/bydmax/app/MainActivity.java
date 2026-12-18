@@ -72,16 +72,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     private final VehicleRepository mockRepository = new MockVehicleRepository(() -> shownSpeed);
     private VehicleSnapshot latestVehicle;
     private Location lastLocation;
-    private boolean valetLocationListening;
-    private final LocationListener valetLocationListener = location -> {
-        lastLocation = location;
-        if (demo) return;
-        ValetManager valet = ValetManager.shared(this);
-        if (valet.isActive()) {
-            BydMaxDatabase.IO.execute(() -> valet.recordLocation(
-                    location, LocalAutomationEngine.shared(this).store().activeZones()));
-        }
-    };
     private final java.util.function.Consumer<VehicleSnapshot> reading = snapshot -> {
         if(!resumed || demo)return;
         latestVehicle=snapshot;
@@ -518,7 +508,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                 dashboard.root.setVisibility(View.VISIBLE);
             }
         }
-        syncValetLocationUpdates();
         paintTheme();
     }
 
@@ -527,40 +516,16 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                 Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION_PERMISSION);
     }
 
-    void syncValetLocationUpdates() {
-        if (locationManager == null) return;
-        boolean shouldListen = ValetManager.shared(this).isActive()
-                && ValetManager.checkLocationPrerequisite(this) == ValetManager.LocationPrerequisite.READY;
-        if (shouldListen && !valetLocationListening) {
-            try {
-                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER,
-                        2_000L, 0f, valetLocationListener, Looper.getMainLooper());
-                valetLocationListening = true;
-            } catch (IllegalArgumentException | SecurityException ignored) {
-                valetLocationListening = false;
-            }
-        } else if (!shouldListen) {
-            stopValetLocationUpdates();
-        }
-    }
-
-    void stopValetLocationUpdates() {
-        if (valetLocationListening && locationManager != null) {
-            try {
-                locationManager.removeUpdates(valetLocationListener);
-            } catch (RuntimeException ignored) {
-            }
-            valetLocationListening = false;
-        }
-    }
-
     Location lastKnownLocation() {
-        if (lastLocation != null) return lastLocation;
+        Location latest = lastLocation;
         if (locationManager != null && hasLocation()) {
-            try { return locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER); }
-            catch (SecurityException ignored) { return null; }
+            try {
+                Location gps = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+                if (gps != null && gps.hasAccuracy() && (latest == null || !latest.hasAccuracy()
+                        || gps.getElapsedRealtimeNanos() > latest.getElapsedRealtimeNanos())) latest = gps;
+            } catch (SecurityException | IllegalArgumentException ignored) { return null; }
         }
-        return null;
+        return latest;
     }
 
     Double currentOdometerKm() {
@@ -577,6 +542,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         com.bydmax.app.adb.AdbBootstrapManager.onAppResumed(this);
         resumed = true;
         VehicleFeed.from(this).subscribe(reading);
+        AutomationMonitorService.visibility(this, true);
         startTaskbar();
         dashboard.rail.start();
         dashboard.launcher.start();
@@ -590,13 +556,13 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     protected void onPause() {
         resumed = false;
+        AutomationMonitorService.visibility(this, false);
         VehicleFeed.from(this).unsubscribe(reading);
         dashboard.launcher.stop();
         dashboard.rail.stop();
         engineSound.stop();
         handler.removeCallbacks(telemetryTick);
         stopGps();
-        stopValetLocationUpdates();
         AutomationAlerts.detach(this);
         super.onPause();
     }
@@ -737,6 +703,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         demo = !demo;
         if (demo) LocalAutomationEngine.shared(this).dispatchVehicleSnapshot(null, true);
         VehicleCommandController.shared.simulation(demo,demoSpeed.getProgress());
+        AutomationMonitorService.sync(this);
         if (demo) {
             stopGps();
             showDemo();
@@ -770,7 +737,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         dashboard.launcher.close();
         photos.changed = null;
 
-        stopValetLocationUpdates();
         notice.close();
         if (isFinishing()) com.bydmax.app.cluster.ClusterDaemonManager.onAppFinish();
         super.onDestroy();

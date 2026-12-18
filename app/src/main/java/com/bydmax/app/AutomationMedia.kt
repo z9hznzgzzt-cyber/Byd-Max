@@ -75,27 +75,44 @@ internal object AutomationMedia {
             key(app, 0)
             return
         }
-        val token = builtins[label] ?: builtins[step.text]
-        if (token != null) {
-            val repo = BydVehicleRepository(app)
-            for (device in listOf(AUDIO, "multimedia.BYDAutoMultimediaDevice")) {
-                val target = repo.device(device) ?: continue
-                for ((method, prefix) in listOf("setAudioSource" to "AUDIO_SOURCE_", "setMediaSource" to "MEDIA_SOURCE_")) {
-                    val ok = runCatching {
-                        val field = target.javaClass.getField(prefix + token)
-                        Modifier.isStatic(field.modifiers) && Modifier.isFinal(field.modifiers) &&
-                            active() && write(target, method, field.getInt(null))
-                    }.getOrDefault(false)
-                    if (ok) return
-                }
+        val target = pkg ?: error("Fonte indisponível")
+        fun session() = runCatching {
+            app.getSystemService(MediaSessionManager::class.java)
+                ?.getActiveSessions(ComponentName(app, MediaAccess::class.java))
+                ?.find { it.packageName == target }
+        }.getOrNull()
+        fun playSession(): Boolean {
+            val player = session() ?: return false
+            check(active())
+            player.transportControls.play()
+            return true
+        }
+        if (playSession()) return
+        val button = Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(target)
+        val receiver = app.packageManager.queryBroadcastReceivers(button, 0)
+            .firstOrNull { it.activityInfo.exported && it.activityInfo.packageName == target }
+        if (receiver != null && receiver.activityInfo.permission.isNullOrEmpty()) {
+            button.component = ComponentName(target, receiver.activityInfo.name)
+            for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+                check(active())
+                app.sendBroadcast(button.putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(action, KeyEvent.KEYCODE_MEDIA_PLAY)))
+            }
+            repeat(5) {
+                Thread.sleep(150)
+                if (playSession()) return
             }
         }
-        val session = runCatching {
-            app.getSystemService(MediaSessionManager::class.java)?.getActiveSessions(ComponentName(app, MediaAccess::class.java))
-                ?.find { it.packageName == pkg }
-        }.getOrNull() ?: error("Troca em segundo plano indisponível. Use Abrir para iniciar a fonte.")
+        val launch = app.packageManager.getLaunchIntentForPackage(target) ?: error("Fonte sem app disponível")
         check(active())
-        session.transportControls.play()
+        app.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            Thread.sleep(500)
+            check(active())
+            key(app, 0)
+        } finally {
+            app.startActivity(Intent(app, MainActivity::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        }
     }
 
     fun volume(app: Context, percent: Int, active: () -> Boolean) {

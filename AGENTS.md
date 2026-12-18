@@ -27,7 +27,7 @@ Este arquivo define apenas o **contrato vigente e as regras permanentes** do pro
   - Guardrails obrigatórios: toggle mestre desligado por padrão, `enabled = 1` e `dry_run = 0` por padrão em novas AutomationPlan, `cooldown_sec >= 60`, histerese Haversine em `safe_zones` e auditoria em `automation_log`.
 - **`ValetManager`:**
   - PIN (4–6 dígitos) armazenado exclusivamente com hash **SHA-256 + salt de 16 bytes** (nunca texto puro).
-  - Quando ativo, bloqueia Engenharia/Sonda, Configurações/ADB, Automações e Controles de Carroceria/Energia, registrando métricas da sessão em `valet_sessions`.
+  - Quando ativo, bloqueia Engenharia/Sonda, Configurações/ADB, edição de Automações e Controles de Carroceria/Energia. Só executa regras habilitadas e autorizadas explicitamente no Valet, registrando métricas da sessão em `valet_sessions`.
 
 ---
 

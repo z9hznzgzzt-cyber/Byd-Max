@@ -158,6 +158,8 @@ final class ValetUi {
             limits.setText(String.format(Locale.ROOT,
                     "Raio da zona segura: %d km\nVelocidade máxima permitida: %s",
                     radiusKm, ValetManager.speedLimitLabel(speedLimitKmh)));
+            int count = LocalAutomationEngine.shared(limits.getContext()).store().valetCount();
+            limits.append("\n" + valetCountLabel(count));
         }
 
         void updateSpeed(Double speedKmh, int speedLimitKmh) {
@@ -236,6 +238,12 @@ final class ValetUi {
                 .show();
     }
 
+    static String valetCountLabel(int count) {
+        if (count == 0) return "Nenhuma automação autorizada no modo valet";
+        if (count == 1) return "1 automação autorizada no modo valet";
+        return count + " automações autorizadas no modo valet";
+    }
+
     static void promptDeactivate(MainActivity activity, ValetManager valet, Runnable onChanged) {
         EditText pinInput = pinField(activity, "PIN Valet (4–6 dígitos)");
         new AlertDialog.Builder(activity)
@@ -250,6 +258,7 @@ final class ValetUi {
                         Toast.makeText(activity, "PIN incorreto", Toast.LENGTH_SHORT).show();
                         return;
                     }
+                    AutomationMonitorService.sync(activity);
                     if (onChanged != null) onChanged.run();
                     new AlertDialog.Builder(activity)
                             .setTitle("Resumo da sessão Valet")
@@ -328,7 +337,7 @@ final class ValetUi {
         }
         Location lastKnown = activity.lastKnownLocation();
         valet.activateWithLocation(System.currentTimeMillis(), activity.currentOdometerKm(), lastKnown);
-        activity.syncValetLocationUpdates();
+        AutomationMonitorService.sync(activity);
         activity.refreshValetBanner();
         activity.refreshSection();
         String msg = valet.hasAnchor()

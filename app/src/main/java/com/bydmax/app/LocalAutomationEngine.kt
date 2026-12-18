@@ -179,7 +179,7 @@ internal class LocalAutomationEngine(
 
     private fun evaluate(s: TelemetryState, now: Long, summary: String? = null,
                          fired: (AutomationPlan, AutomationStep) -> Boolean): List<String> {
-        if (!db.isMasterEnabled || app?.let { ValetManager.shared(it).isActive } == true) {
+        if (!db.isMasterEnabled) {
             edges.clear()
             inside.clear()
             gpsAt = -1L
@@ -187,6 +187,7 @@ internal class LocalAutomationEngine(
         }
         val results = mutableListOf<String>()
         for ((p, last) in enabledPlans()) {
+            if (!p.permitted(app?.let { ValetManager.shared(it).isActive } == true)) continue
             val trigger = p.trigger!!
             if (!fired(p, trigger) || !p.matches { test(it, s) == true }) continue
             if (last > 0 && now - last < p.cooldown * 1000L) continue
@@ -214,15 +215,39 @@ internal class LocalAutomationEngine(
         return results
     }
 
-    fun play(p: AutomationPlan) = submit(p, "Teste manual", controller.epoch(), true)
+    fun play(p: AutomationPlan, fix: android.location.Location?) {
+        val context = app ?: return
+        val epoch = controller.epoch()
+        inputs.execute {
+            val s = telemetry(snapshot)
+            val failed = p.failures { step ->
+                if (step.kind != AutomationKind.LOCATION) test(step, s) == true
+                else if (fix == null || !validGps(fix, SystemClock.elapsedRealtimeNanos()) ||
+                    step.lat == null || step.lng == null) false
+                else (distanceMeters(fix.latitude, fix.longitude, step.lat, step.lng) <= step.radius) == (step.value == 0)
+            }
+            val reason = when {
+                !p.permitted(ValetManager.shared(context).isActive) -> "Bloqueada no Modo Valet"
+                failed.isNotEmpty() -> "Condição não atendida: " + failed.joinToString(" · ") { it.summary(true) }
+                else -> null
+            }
+            if (reason == null) submit(p, "Ativação manual", epoch, true)
+            else {
+                db.appendLog(System.currentTimeMillis(), p.id.takeIf { it > 0 }, "Ativação manual", p.name, reason)
+                AutomationAlerts.toast(context, reason)
+            }
+        }
+    }
 
     private fun submit(p: AutomationPlan, source: String, epoch: Long, manual: Boolean) {
         val context = app ?: return
         outputs.execute {
             fun active(): Boolean {
-                if (controller.demo || controller.epoch() != epoch || ValetManager.shared(context).isActive) return false
-                if (manual) return true
-                if (!db.isMasterEnabled) return false
+                if (controller.demo || controller.epoch() != epoch) return false
+                val valet = ValetManager.shared(context).isActive
+                if (!p.permitted(valet)) return false
+                if (manual && !valet) return true
+                if (!manual && !db.isMasterEnabled) return false
                 val row = db.listRules().find { it.id == p.id && it.enabled } ?: return false
                 return runCatching { AutomationPlan.decode(row, db.listZones()) == p }.getOrDefault(false)
             }

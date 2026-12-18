@@ -9,7 +9,11 @@ import android.os.*
 import android.provider.Settings
 import android.view.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.clickable
+import android.widget.Toast
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
 import androidx.compose.material.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -31,7 +35,8 @@ internal object AutomationAlerts {
     private var next = java.util.Random().nextInt(1_000_000_000) + 7200
     private var pending: ((Boolean) -> Unit)? = null
     private var current = 0
-    private var fallback: (() -> Unit)? = null
+    private var overlayActive = false
+    private var lastToast: Toast? = null
     private var remove: (() -> Unit)? = null
     private var expires = 0L
     private const val CHANNEL = "automation_v2"
@@ -40,8 +45,7 @@ internal object AutomationAlerts {
     @JvmStatic fun detach(activity: MainActivity) {
         if (host.get() == activity) {
             host.clear()
-            fallback?.invoke()
-            fallback = null
+            if (overlayActive) return
             remove?.invoke()
             remove = null
         }
@@ -51,7 +55,7 @@ internal object AutomationAlerts {
         if (id != current) return
         val callback = pending ?: return
         pending = null
-        fallback = null
+        overlayActive = false
         remove?.invoke()
         remove = null
         callback(run && SystemClock.elapsedRealtime() < expires)
@@ -74,27 +78,33 @@ internal object AutomationAlerts {
             }
             main.postDelayed({ answer(id, false) }, 15000)
             val activity = host.get()
-            val overlay = activity != null && Settings.canDrawOverlays(activity) &&
-                banner(activity, name, id, true)
-            if (overlay) {
-                fallback = { notify(app, name, id, true) }
-            } else {
-                if (activity != null) banner(activity, name, id, false)
+            overlayActive = Settings.canDrawOverlays(app) && banner(app.applicationContext, name, id)
+            if (!overlayActive) {
+                if (activity != null) banner(activity, name, id)
                 notify(app, name, id, true)
             }
         }
     }
 
-    private fun banner(activity: MainActivity, name: String, id: Int, overlay: Boolean, effect: Boolean = false): Boolean {
-        val view = ComposeView(activity)
-        view.setViewTreeLifecycleOwner(activity)
-        view.setViewTreeSavedStateRegistryOwner(activity)
+    private class BannerOwner : SavedStateRegistryOwner {
+        override val lifecycle = LifecycleRegistry(this)
+        private val controller = SavedStateRegistryController.create(this)
+        override val savedStateRegistry get() = controller.savedStateRegistry
+        init {
+            controller.performRestore(null)
+            lifecycle.currentState = Lifecycle.State.RESUMED
+        }
+    }
+
+    private fun banner(context: Context, name: String, id: Int): Boolean {
+        val owner = BannerOwner()
+        val view = ComposeView(context)
+        view.setViewTreeLifecycleOwner(owner)
+        view.setViewTreeSavedStateRegistryOwner(owner)
         view.setContent {
             DashboardTheme {
                 Surface(elevation = 10.dp) {
-                    if (effect) Text(name, Modifier.fillMaxWidth().clickable { dismissEffect(id) }.padding(18.dp),
-                        style = MaterialTheme.typography.h6)
-                    else Row(Modifier.fillMaxWidth().padding(12.dp),
+                    Row(Modifier.fillMaxWidth().padding(12.dp),
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Text(name, Modifier.weight(1f), maxLines = 2)
                         TextButton({ answer(id, false) }) { Text("Ignorar") }
@@ -103,27 +113,30 @@ internal object AutomationAlerts {
                 }
             }
         }
-        val wm = activity.windowManager
-        val params = WindowManager.LayoutParams(-1, -2, if (overlay)
+        val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val params = WindowManager.LayoutParams(-1, -2, if (context !is MainActivity)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP
-            if (!overlay) token = activity.window.decorView.windowToken
+            if (context is MainActivity) token = context.window.decorView.windowToken
         }
         return runCatching {
             wm.addView(view, params)
             remove = {
                 if (view.isAttachedToWindow) wm.removeViewImmediate(view)
                 view.disposeComposition()
+                owner.lifecycle.currentState = Lifecycle.State.DESTROYED
             }
             true
-        }.getOrDefault(false)
+        }.onFailure { owner.lifecycle.currentState = Lifecycle.State.DESTROYED }.getOrDefault(false)
     }
 
-    private fun dismissEffect(id: Int) {
-        if (pending != null || current != id) return
-        remove?.invoke()
-        remove = null
+    fun toast(app: Context, message: String, showFeedback: Boolean = true) {
+        main.post {
+            lastToast?.cancel()
+            lastToast = Toast.makeText(app.applicationContext, message, Toast.LENGTH_LONG).also { it.show() }
+            if (showFeedback) feedback?.invoke(message)
+        }
     }
 
     fun result(app: Context, step: AutomationStep, outcome: String, manual: Boolean, dry: Boolean) {
@@ -132,13 +145,7 @@ internal object AutomationAlerts {
             val message = if (step.kind == AutomationKind.NOTICE && outcome.startsWith("EXECUTADO")) step.text
                 else "${prefix}Efeito: ${step.summary()}"
             val id = ++next
-            host.get()?.takeIf { pending == null }?.let { activity ->
-                dismissEffect(current)
-                current = id
-                if (!Settings.canDrawOverlays(activity) || !banner(activity, message, id, true, true))
-                    banner(activity, message, id, false, true)
-                main.postDelayed({ dismissEffect(id) }, 4000)
-            }
+            toast(app, message, false)
             notify(app, message, id, false, if (manual || !outcome.startsWith("EXECUTADO")) outcome else null)
             if (manual) feedback?.invoke("$prefix${step.summary()} · $outcome")
         }

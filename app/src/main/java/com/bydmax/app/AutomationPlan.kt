@@ -63,11 +63,15 @@ internal data class AutomationStep(
             else -> !kind.app || text.isNotBlank()
         }
 
-    fun summary(): String {
+    fun locationLabel(mode: Int, condition: Boolean) = if (condition)
+        listOf("Está no local", "Não está no local")[mode]
+    else listOf("Ao chegar no local", "Ao sair do local")[mode]
+
+    fun summary(condition: Boolean = false): String {
         val target = when (area) { 0 -> "Todos"; 6 -> "Porta-malas"; else -> area.toString() }
         val choice = kind.options[value]
         return when (kind) {
-            AutomationKind.LOCATION -> listOf("Ao chegar no local", "Ao sair no local")[value] +
+            AutomationKind.LOCATION -> locationLabel(value, condition) +
                 if (zone != null) " · $label" else " · $radius m ($lat, $lng)"
             AutomationKind.NOTICE -> text
             AutomationKind.DOOR -> if (area != 0) "Porta · $target · $choice" else
@@ -156,8 +160,15 @@ internal data class AutomationPlan(
     val id: Long = 0, val name: String = "", val trigger: AutomationStep? = null,
     val conditions: List<AutomationStep> = emptyList(), val any: Boolean = false,
     val effects: List<AutomationStep> = emptyList(), val dry: Boolean = false, val enabled: Boolean = true,
-    val cooldown: Int = 60, val ask: Boolean = false
+    val cooldown: Int = 60, val ask: Boolean = false, val allowInValet: Boolean = false
 ) {
+    fun permitted(valet: Boolean) = !valet || (enabled && allowInValet)
+
+    fun failures(test: (AutomationStep) -> Boolean): List<AutomationStep> {
+        val failed = conditions.filterNot(test)
+        return if (any && failed.size < conditions.size) emptyList() else failed
+    }
+
     fun matches(test: (AutomationStep) -> Boolean) = conditions.isEmpty() ||
         if (any) conditions.any(test) else conditions.all(test)
 
@@ -176,7 +187,7 @@ internal data class AutomationPlan(
         fun encode(items: List<AutomationStep>) = JSONArray(items.map { it.json() }).toString()
         return Row(id, name.trim(), trigger.kind.name, trigger.zone?.takeIf { it > 0 }, effects.first().kind.name,
             effects.first().value, dry, enabled, cooldown, 0, trigger.json().toString(),
-            encode(conditions), if (any) "OR" else "AND", encode(effects), ask)
+            encode(conditions), if (any) "OR" else "AND", encode(effects), ask, allowInValet)
     }
 
     companion object {
@@ -196,7 +207,7 @@ internal data class AutomationPlan(
             })
             require(r.conditionLogic in listOf("AND", "OR"))
             return AutomationPlan(r.id, r.name, trigger, steps(r.conditionsJson), r.conditionLogic == "OR",
-                effects, r.dryRun, r.enabled, r.cooldownSec, r.askBeforeRun).also { it.row() }
+                effects, r.dryRun, r.enabled, r.cooldownSec, r.askBeforeRun, r.allowInValet).also { it.row() }
         }
     }
 }

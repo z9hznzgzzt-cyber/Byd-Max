@@ -95,7 +95,7 @@ import kotlin.math.roundToInt
     val effect = block == AutomationBlock.DO
     if (k == AutomationKind.LOCATION) {
         var status by remember { mutableStateOf("") }
-        val modes = mapOf(0 to "Ao chegar no local", 1 to "Ao sair no local")
+        val modes = (0..1).associateWith { step.locationLabel(it, block == AutomationBlock.IF) }
         Choices(modes, step.value) { update(step.copy(value = it)) }
         var waiting by remember { mutableStateOf(false) }
         val current by rememberUpdatedState(step)

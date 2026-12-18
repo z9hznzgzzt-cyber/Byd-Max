@@ -54,14 +54,14 @@ internal object AutomationUi {
         error = ""
         if (p.effects.isEmpty()) error = "Adicione pelo menos um efeito"
         else {
-            feedback.add(if (p.dry) "Teste manual · Dry-run" else "Teste manual · execução real")
-            engine.play(p)
+            feedback.add(if (p.dry) "Ativação manual · Dry-run" else "Ativação manual · verificando condições")
+            engine.play(p, owner.lastKnownLocation())
         }
     }
     fun finish() {
         draft = null
         error = ""
-        rows = store.listRules()
+        rows = store.listRules(); AutomationMonitorService.sync(owner)
     }
     BackHandler(draft != null || logs) { if (logs) logs = false else finish() }
     Surface(Modifier.fillMaxSize(), shape = DashboardShapes.CardShape) {
@@ -78,7 +78,7 @@ internal object AutomationUi {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Automação local", Modifier.weight(1f), style = MaterialTheme.typography.h6)
                     TextButton({ logs = true }) { Text("Histórico") }
-                    Switch(master, { master = it; store.setMasterEnabled(it) })
+                    Switch(master, { master = it; store.setMasterEnabled(it); AutomationMonitorService.sync(owner) })
                 }
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (rows.isEmpty()) Text("Sem automação", style = MaterialTheme.typography.h6)
@@ -89,8 +89,8 @@ internal object AutomationUi {
                             Row(Modifier.fillMaxWidth().clickable { draft = read() }.padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Text(row.name, Modifier.weight(1f))
-                                TextButton({ read()?.let(::play) }) { Text("▶ Testar") }
-                                Switch(row.enabled, { store.setEnabled(row.id, it); rows = store.listRules() })
+                                TextButton({ read()?.let(::play) }) { Text("▶ Ativar") }
+                                Switch(row.enabled, { store.setEnabled(row.id, it); rows = store.listRules(); AutomationMonitorService.sync(owner) })
                             }
                             Divider()
                         }
@@ -136,7 +136,7 @@ internal enum class AutomationBlock(val title: String) { WHEN("Ao..."), IF("Se..
         TextButton(back) { Text("Voltar") }
         Text(if (p.id == 0L) "Nova Automação" else "Editar automação", Modifier.weight(1f),
             style = MaterialTheme.typography.h6)
-        TextButton(play) { Text("▶ Testar") }
+        TextButton(play) { Text("▶ Ativar") }
     }
     fun steps(block: AutomationBlock) = when (block) {
         AutomationBlock.WHEN -> listOfNotNull(p.trigger)
@@ -169,7 +169,7 @@ internal enum class AutomationBlock(val title: String) { WHEN("Ao..."), IF("Se..
                     }
                     list.forEachIndexed { index, step ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(step.summary(), Modifier.weight(1f)
+                            Text(step.summary(condition = block == AutomationBlock.IF), Modifier.weight(1f)
                                 .clickable { picker = block to index }.padding(vertical = 14.dp))
                             TextButton({ update(block, index, null) }) { Text("Remover") }
                         }
@@ -177,6 +177,9 @@ internal enum class AutomationBlock(val title: String) { WHEN("Ao..."), IF("Se..
                 }
             }
         }
+        Toggle("Permitir no Modo Valet", p.allowInValet) { change(p.copy(allowInValet = it)) }
+        Text("Desligado por padrão. No Valet, só executa com esta autorização e a regra habilitada.",
+            style = MaterialTheme.typography.caption)
         Toggle("Perguntar antes de ativar", p.ask) { change(p.copy(ask = it)) }
         OutlinedTextField(cooldown, { raw ->
             cooldown = raw.filter(Char::isDigit).take(8)

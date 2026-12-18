@@ -115,7 +115,17 @@ final class BydMaxDatabase extends SQLiteOpenHelper {
         db.execSQL("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
     }
 
+    @Override public void onOpen(SQLiteDatabase db) {
+        super.onOpen(db);
+        if (!db.isReadOnly()) addValetPermission(db);
+    }
+
+    private static void addValetPermission(SQLiteDatabase db) {
+        addColumnIfMissing(db, "automation_rules", "allow_in_valet", "INTEGER NOT NULL DEFAULT 0");
+    }
+
     private static void addRuleStructure(SQLiteDatabase db) {
+        addValetPermission(db);
         addColumnIfMissing(db, "automation_rules", "trigger_json", "TEXT");
         addColumnIfMissing(db, "automation_rules", "conditions_json", "TEXT NOT NULL DEFAULT '[]'");
         addColumnIfMissing(db, "automation_rules", "condition_logic", "TEXT NOT NULL DEFAULT 'AND'");

@@ -104,6 +104,104 @@ class Version072Test {
         for (bad in listOf("-1", "256", "1;id", "2 3")) assertFalse(LocalAdbClient.approved(prefix + bad))
     }
 
+    @Test fun manualConditionsAndLocationLabels() {
+        val point = AutomationStep(AutomationKind.LOCATION, lat = 0.0, lng = 0.0)
+        assertTrue(point.summary().startsWith("Ao chegar no local"))
+        assertTrue(point.summary(true).startsWith("Está no local"))
+        assertTrue(point.copy(value = 1).summary().startsWith("Ao sair do local"))
+        assertTrue(point.copy(value = 1).summary(true).startsWith("Não está no local"))
+        val p = rule.copy(conditions = listOf(rule.conditions.first(), point))
+        assertEquals(listOf(point), p.failures { it.kind == AutomationKind.BATTERY })
+        assertTrue(p.copy(any = true).failures { it.kind == AutomationKind.BATTERY }.isEmpty())
+        assertEquals(p.conditions, p.copy(any = true).failures { false })
+        assertTrue(p.copy(conditions = emptyList()).failures { false }.isEmpty())
+    }
+
+    @Test fun valetRequiresBothFlagsAndCountsOnlyAuthorizedRules() {
+        BydMaxDatabase(context).use { helper ->
+            val db = AutomationStore(context, helper)
+            assertFalse(rule.allowInValet)
+            assertFalse(rule.permitted(true))
+            assertTrue(rule.permitted(false))
+            val authorized = rule.copy(allowInValet = true)
+            assertTrue(authorized.permitted(true))
+            assertFalse(authorized.copy(enabled = false).permitted(true))
+            val id = db.saveRule(authorized.row())
+            db.saveRule(rule.copy(name = "Normal").row())
+            assertEquals(1, db.valetCount())
+            assertTrue(AutomationPlan.decode(db.listRules().first(), emptyList()).allowInValet)
+            assertEquals("1 automação autorizada no modo valet", ValetUi.valetCountLabel(1))
+            assertEquals("2 automações autorizadas no modo valet", ValetUi.valetCountLabel(2))
+            db.setEnabled(id, false)
+            assertEquals(0, db.valetCount())
+            assertTrue(ValetUi.valetCountLabel(0).startsWith("Nenhuma"))
+        }
+    }
+
+    @Test fun openExistingV6AddsPermissionOnlyOnce() {
+        context.openOrCreateDatabase("bydmax.db", 0, null).use { old ->
+            BydMaxDatabase(context).use { it.onUpgrade(old, 3, 5) }
+            old.execSQL("INSERT INTO automation_rules(name,trigger_type,action_type,action_value) " +
+                "VALUES ('Antiga','ENTER_PARK','WINDOWS_CLOSE_ALL',2)")
+            old.version = 6
+        }
+        repeat(2) {
+            BydMaxDatabase(context).use { helper ->
+                helper.readableDatabase.rawQuery("SELECT name,allow_in_valet FROM automation_rules", null).use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals("Antiga", it.getString(0))
+                    assertEquals(0, it.getInt(1))
+                }
+            }
+        }
+    }
+
+    @Test fun manualExecutionChecksValetAndGpsBeforeQueue() {
+        ValetManager.resetShared()
+        val prefs = context.getSharedPreferences("bydmax_valet", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("valet_active", true).commit()
+        VehicleCommandController.shared.demo = false
+        try {
+            BydMaxDatabase(context).use { helper ->
+                val db = AutomationStore(context, helper)
+                val engine = LocalAutomationEngine(db, null, context.applicationContext as android.app.Application,
+                    EffectQueue({ 0L }, {}))
+                val point = AutomationStep(AutomationKind.LOCATION, lat = 0.0, lng = 0.0)
+                val p = rule.copy(conditions = listOf(point), dry = true, effects = rule.effects.take(1))
+                val saved = p.copy(allowInValet = true)
+                val authorized = saved.copy(id = db.saveRule(saved.row()))
+                val fix = android.location.Location("gps").apply {
+                    accuracy = 10f
+                    elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos()
+                }
+                fun activate(plan: AutomationPlan, gps: android.location.Location?): String {
+                    val count = db.listLogs(10).size
+                    engine.play(plan, gps)
+                    repeat(300) {
+                        val logs = db.listLogs(10)
+                        if (logs.size > count) return logs.first().result
+                        Thread.sleep(10)
+                    }
+                    error("Ativação sem registro")
+                }
+                assertTrue(activate(p, fix).contains("Valet"))
+                assertTrue(activate(authorized, null).contains("Está no local"))
+                assertTrue(activate(authorized, fix).contains("DRY-RUN"))
+            }
+        } finally {
+            prefs.edit().remove("valet_active").commit()
+            ValetManager.resetShared()
+        }
+    }
+
+    @Test fun monitorPolicy() {
+        assertTrue(AutomationMonitorService.needed(false, true, false, false))
+        assertTrue(AutomationMonitorService.needed(false, false, true, true))
+        assertFalse(AutomationMonitorService.needed(false, false, false, true))
+        assertFalse(AutomationMonitorService.needed(false, false, true, false))
+        assertFalse(AutomationMonitorService.needed(true, true, true, true))
+    }
+
     @Before fun setup() {
         context = ApplicationProvider.getApplicationContext()
         context.deleteDatabase("bydmax.db")

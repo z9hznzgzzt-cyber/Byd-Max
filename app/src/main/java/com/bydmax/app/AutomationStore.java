@@ -46,17 +46,18 @@ final class AutomationStore {
         final int cooldownSec;
         final long lastTriggeredAt;
         final String triggerJson, conditionsJson, conditionLogic, actionsJson;
-        final boolean askBeforeRun;
+        final boolean askBeforeRun, allowInValet;
 
         AutomationRule(long id, String name, String triggerType, Long zoneId, String actionType,
                        int actionValue, boolean dryRun, boolean enabled, int cooldownSec, long lastTriggeredAt) {
             this(id, name, triggerType, zoneId, actionType, actionValue, dryRun, enabled,
-                    cooldownSec, lastTriggeredAt, null, "[]", "AND", null, false);
+                    cooldownSec, lastTriggeredAt, null, "[]", "AND", null, false, false);
         }
 
         AutomationRule(long id, String name, String triggerType, Long zoneId, String actionType,
                        int actionValue, boolean dryRun, boolean enabled, int cooldownSec, long lastTriggeredAt,
-                       String triggerJson, String conditionsJson, String logic, String actionsJson, boolean ask) {
+                       String triggerJson, String conditionsJson, String logic, String actionsJson, boolean ask, boolean allowInValet) {
+            this.allowInValet = allowInValet;
             this.triggerJson = triggerJson;
             this.conditionsJson = conditionsJson;
             this.conditionLogic = logic;
@@ -169,6 +170,7 @@ final class AutomationStore {
         cv.put("conditions_json", rule.conditionsJson);
         cv.put("condition_logic", rule.conditionLogic);
         cv.put("actions_json", rule.actionsJson);
+        cv.put("allow_in_valet", rule.allowInValet ? 1 : 0);
         cv.put("ask_before_run", rule.askBeforeRun ? 1 : 0);
         cv.put("trigger_type", rule.triggerType);
         if (rule.zoneId == null) cv.putNull("zone_id"); else cv.put("zone_id", rule.zoneId);
@@ -220,18 +222,23 @@ final class AutomationStore {
         revision.incrementAndGet();
     }
 
+    int valetCount() {
+        return (int) android.database.DatabaseUtils.queryNumEntries(database.getReadableDatabase(),
+                "automation_rules", "enabled = 1 AND allow_in_valet = 1");
+    }
+
     List<AutomationRule> listRules() {
         List<AutomationRule> out = new ArrayList<>();
         try (Cursor c = database.getReadableDatabase().rawQuery(
                 "SELECT id,name,trigger_type,zone_id,action_type,action_value,dry_run,enabled,cooldown_sec,last_triggered_at,"
-                        + "trigger_json,conditions_json,condition_logic,actions_json,ask_before_run "
+                        + "trigger_json,conditions_json,condition_logic,actions_json,ask_before_run,allow_in_valet "
                         + "FROM automation_rules ORDER BY id ASC", null)) {
             while (c.moveToNext()) {
                 Long zoneId = c.isNull(3) ? null : c.getLong(3);
                 out.add(new AutomationRule(c.getLong(0), c.getString(1), c.getString(2), zoneId,
                         c.getString(4), c.getInt(5), c.getInt(6) != 0, c.getInt(7) != 0,
                         c.getInt(8), c.getLong(9), c.getString(10), c.getString(11),
-                        c.getString(12), c.getString(13), c.getInt(14) != 0));
+                        c.getString(12), c.getString(13), c.getInt(14) != 0, c.getInt(15) != 0));
             }
         }
         return out;

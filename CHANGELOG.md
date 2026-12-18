@@ -1,5 +1,11 @@
 # Histórico do BYD Max
 
+## 0.7.2-fix.3 · código 41
+
+- Ativar verifica condições E/OU e registra as falhas. A localização manual aceita GPS válido de até 60 segundos. Os avisos de efeitos usam Toast e a confirmação interativa aceita sobreposição em segundo plano.
+- Monitor local em primeiro plano mantém GPS e telemetria quando o app está pausado. O Valet conta e permite apenas automações habilitadas e autorizadas. A coluna `allow_in_valet` é aditiva e inicia em zero inclusive em bancos v6 existentes.
+- Alterar fonte tenta sessão e receptor de mídia antes de abrir o player e voltar ao BYD Max.
+
 ## 0.7.2-fix.2 · código 41
 
 - Contraste dos botões, avisos visuais de efeitos, validação de condições repetidas e localização com raio de 10 a 100 m.
