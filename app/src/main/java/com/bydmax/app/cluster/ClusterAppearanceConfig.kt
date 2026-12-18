@@ -1,0 +1,279 @@
+package com.bydmax.app.cluster
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** Skins disponíveis para o cluster secundário (`displayId = 2`, 640×360 dp). */
+enum class ClusterSkinId(val id: String, val label: String, val shortLabel: String) {
+    MINIMAL("MINIMAL", "Minimalista", "Minimal"),
+    SPORT("SPORT", "Sport Dual-Dial", "Sport"),
+    TELEMETRY("TELEMETRY", "Telemetria Clean", "Telemetria"),
+    KART("KART", "Modo Kart", "Kart");
+
+    companion object {
+        fun fromId(raw: String?): ClusterSkinId =
+            entries.firstOrNull { it.id == raw } ?: MINIMAL
+    }
+}
+
+/** Tema de luminância da superfície do cluster. */
+enum class ClusterThemeMode(val id: String, val label: String) {
+    DARK("DARK", "Escuro"),
+    LIGHT("LIGHT", "Claro"),
+    AUTO("AUTO", "Automático");
+
+    companion object {
+        fun fromId(raw: String?): ClusterThemeMode =
+            entries.firstOrNull { it.id == raw } ?: DARK
+    }
+}
+
+/** Estilo de cor aplicado às skins do cluster. */
+enum class ClusterColorStyle(val id: String, val label: String) {
+    FOLLOW_THEME("FOLLOW_THEME", "Seguir Tema"),
+    MULTICOLOR("MULTICOLOR", "Multicolorido"),
+    MONOCHROME("MONOCHROME", "Monocromático");
+
+    companion object {
+        fun fromId(raw: String?): ClusterColorStyle =
+            entries.firstOrNull { it.id == raw } ?: MULTICOLOR
+    }
+}
+
+/** Páginas intercambiáveis do widget central (`ClusterCenterWidget`). */
+enum class ClusterCenterPage(val id: String, val label: String, val header: String) {
+    RANGE("RANGE", "Autonomias", "AUTONOMIAS"),
+    AVG_CONSUMPTION("AVG_CONSUMPTION", "Cons. Médio", "CONSUMO MÉDIO"),
+    INSTANT_CONSUMPTION("INSTANT_CONSUMPTION", "Instantâneo", "INSTANTÂNEO"),
+    TRIP_AB("TRIP_AB", "Trip A / B", "TRIP A / B"),
+    TPMS("TPMS", "Pneus (TPMS)", "PRESSÃO PNEUS");
+
+    companion object {
+        fun fromId(raw: String?): ClusterCenterPage =
+            entries.firstOrNull { it.id == raw } ?: RANGE
+    }
+}
+
+/** Modo de exibição da Grade de Calibração sobre o cluster secundário. */
+enum class CalibrationGridMode(val id: String, val label: String) {
+    OFF("OFF", "Desligada"),
+    OVERLAY_TRANSPARENT("OVERLAY_TRANSPARENT", "Sobre a Skin"),
+    SOLID_BLACK("SOLID_BLACK", "Fundo Preto");
+
+    companion object {
+        fun fromId(raw: String?): CalibrationGridMode =
+            entries.firstOrNull { it.id == raw } ?: OFF
+    }
+}
+
+/** Modo de display ativo para layout responsivo das skins. */
+enum class ClusterDisplayMode(val code: Int, val label: String) {
+    FULL_16(16, "Modo 16"),
+    HALF_17(17, "Modo 17");
+
+    companion object {
+        fun fromClusterMode(mode: ClusterMode): ClusterDisplayMode = when (mode) {
+            ClusterMode.SPLIT_SCREEN -> HALF_17
+            else -> FULL_16
+        }
+    }
+}
+
+/** Margens internas de Safe Area em `dp` para evitar recorte pelo aro do volante ou overscan. */
+data class SafeAreaInsetsDp(
+    val top: Int = DEFAULT_TOP,
+    val right: Int = DEFAULT_RIGHT,
+    val bottom: Int = DEFAULT_BOTTOM,
+    val left: Int = DEFAULT_LEFT,
+) {
+    fun clamped(): SafeAreaInsetsDp = SafeAreaInsetsDp(
+        top = top.coerceIn(0, MAX_VERTICAL_DP),
+        right = right.coerceIn(0, MAX_HORIZONTAL_DP),
+        bottom = bottom.coerceIn(0, MAX_VERTICAL_DP),
+        left = left.coerceIn(0, MAX_HORIZONTAL_DP),
+    )
+
+    fun compactLabel(): String = "$top/$right/$bottom/$left dp"
+
+    companion object {
+        const val DEFAULT_TOP = 8
+        const val DEFAULT_RIGHT = 12
+        const val DEFAULT_BOTTOM = 8
+        const val DEFAULT_LEFT = 12
+        const val MAX_VERTICAL_DP = 40
+        const val MAX_HORIZONTAL_DP = 60
+
+        val DEFAULT = SafeAreaInsetsDp()
+        val ZERO = SafeAreaInsetsDp(0, 0, 0, 0)
+    }
+}
+
+/** Configuração completa e persistente de aparência e calibração do cluster secundário. */
+data class ClusterAppearanceConfig(
+    val skinId: ClusterSkinId = ClusterSkinId.MINIMAL,
+    val themeMode: ClusterThemeMode = ClusterThemeMode.DARK,
+    val colorStyle: ClusterColorStyle = ClusterColorStyle.MULTICOLOR,
+    val centerPage: ClusterCenterPage = ClusterCenterPage.RANGE,
+    val centerAutoCycleSec: Int = 0,
+    val calibrationGridMode: CalibrationGridMode = CalibrationGridMode.OFF,
+    val safeAreaInsetsDp: SafeAreaInsetsDp = SafeAreaInsetsDp.DEFAULT,
+    val steeringProbeEnabled: Boolean = false,
+) {
+    fun normalized(): ClusterAppearanceConfig = copy(
+        centerAutoCycleSec = if (centerAutoCycleSec in ALLOWED_AUTO_CYCLE_SEC) centerAutoCycleSec else 0,
+        safeAreaInsetsDp = safeAreaInsetsDp.clamped(),
+    )
+
+    fun formatCalibrationSummary(
+        displayMode: ClusterDisplayMode,
+        displayInfo: SecondaryDisplayInfo = SecondaryDisplayInfo.unavailable(),
+    ): String {
+        val displayLine = if (displayInfo.available) {
+            displayInfo.summary()
+        } else {
+            "displayId=2 · 1280×720 @320dpi (640×360dp)"
+        }
+        return buildString {
+            appendLine("BYD Max 0.7.3 — Resumo de Calibração do Cluster")
+            appendLine("Display: $displayLine")
+            appendLine("Modo ativo: ${displayMode.label} (${displayMode.code})")
+            appendLine("Skin: ${skinId.label} (${skinId.id})")
+            appendLine("Tema: ${themeMode.label} · Cores: ${colorStyle.label}")
+            appendLine("Tela central: ${centerPage.label} · Auto-ciclo: ${if (centerAutoCycleSec == 0) "Desligado" else "${centerAutoCycleSec}s"}")
+            appendLine("Grade: ${calibrationGridMode.label}")
+            appendLine("Safe Area (T/R/B/L): ${safeAreaInsetsDp.top}/${safeAreaInsetsDp.right}/${safeAreaInsetsDp.bottom}/${safeAreaInsetsDp.left} dp")
+            append("Sonda volante: ${if (steeringProbeEnabled) "Ativa" else "Inativa"}")
+        }
+    }
+
+    companion object {
+        val ALLOWED_AUTO_CYCLE_SEC = listOf(0, 8, 15)
+    }
+}
+
+/**
+ * Repositório reativo (`StateFlow`) persistido em `SharedPreferences` para hot-swap instantâneo
+ * de skins, temas, páginas centrais, grade de calibração e Safe Area sem reiniciar o daemon.
+ */
+class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
+    private val _config = MutableStateFlow(loadFromPrefs())
+    val config: StateFlow<ClusterAppearanceConfig> = _config.asStateFlow()
+
+    fun current(): ClusterAppearanceConfig = _config.value
+
+    fun update(transform: (ClusterAppearanceConfig) -> ClusterAppearanceConfig) {
+        val next = transform(_config.value).normalized()
+        if (next == _config.value) return
+        saveToPrefs(next)
+        _config.value = next
+    }
+
+    fun setSkin(skinId: ClusterSkinId) = update { it.copy(skinId = skinId) }
+
+    fun setThemeMode(themeMode: ClusterThemeMode) = update { it.copy(themeMode = themeMode) }
+
+    fun setColorStyle(colorStyle: ClusterColorStyle) = update { it.copy(colorStyle = colorStyle) }
+
+    fun setCenterPage(page: ClusterCenterPage) = update { it.copy(centerPage = page) }
+
+    fun stepCenterPage(delta: Int, availablePages: List<ClusterCenterPage>) {
+        if (availablePages.isEmpty()) return
+        val currentIdx = availablePages.indexOf(_config.value.centerPage).let { if (it < 0) 0 else it }
+        val nextIdx = ((currentIdx + delta) % availablePages.size + availablePages.size) % availablePages.size
+        setCenterPage(availablePages[nextIdx])
+    }
+
+    fun setCenterAutoCycleSec(seconds: Int) = update {
+        it.copy(centerAutoCycleSec = if (seconds in ClusterAppearanceConfig.ALLOWED_AUTO_CYCLE_SEC) seconds else 0)
+    }
+
+    fun setCalibrationGridMode(mode: CalibrationGridMode) = update {
+        it.copy(calibrationGridMode = mode)
+    }
+
+    fun setSafeAreaInsets(insets: SafeAreaInsetsDp) = update {
+        it.copy(safeAreaInsetsDp = insets.clamped())
+    }
+
+    fun resetSafeArea() = setSafeAreaInsets(SafeAreaInsetsDp.ZERO)
+
+    fun setSteeringProbeEnabled(enabled: Boolean) = update {
+        it.copy(steeringProbeEnabled = enabled)
+    }
+
+    private fun loadFromPrefs(): ClusterAppearanceConfig {
+        val skin = ClusterSkinId.fromId(prefs.getString(KEY_SKIN_ID, ClusterSkinId.MINIMAL.id))
+        val theme = ClusterThemeMode.fromId(prefs.getString(KEY_THEME_MODE, ClusterThemeMode.DARK.id))
+        val color = ClusterColorStyle.fromId(prefs.getString(KEY_COLOR_STYLE, ClusterColorStyle.MULTICOLOR.id))
+        val page = ClusterCenterPage.fromId(prefs.getString(KEY_CENTER_PAGE, ClusterCenterPage.RANGE.id))
+        val cycle = prefs.getInt(KEY_AUTO_CYCLE_SEC, 0)
+        val grid = CalibrationGridMode.fromId(prefs.getString(KEY_GRID_MODE, CalibrationGridMode.OFF.id))
+        val safe = SafeAreaInsetsDp(
+            top = prefs.getInt(KEY_SAFE_TOP, SafeAreaInsetsDp.DEFAULT_TOP),
+            right = prefs.getInt(KEY_SAFE_RIGHT, SafeAreaInsetsDp.DEFAULT_RIGHT),
+            bottom = prefs.getInt(KEY_SAFE_BOTTOM, SafeAreaInsetsDp.DEFAULT_BOTTOM),
+            left = prefs.getInt(KEY_SAFE_LEFT, SafeAreaInsetsDp.DEFAULT_LEFT),
+        )
+        val probe = prefs.getBoolean(KEY_STEERING_PROBE, false)
+        return ClusterAppearanceConfig(
+            skinId = skin,
+            themeMode = theme,
+            colorStyle = color,
+            centerPage = page,
+            centerAutoCycleSec = cycle,
+            calibrationGridMode = grid,
+            safeAreaInsetsDp = safe,
+            steeringProbeEnabled = probe,
+        ).normalized()
+    }
+
+    private fun saveToPrefs(cfg: ClusterAppearanceConfig) {
+        prefs.edit()
+            .putString(KEY_SKIN_ID, cfg.skinId.id)
+            .putString(KEY_THEME_MODE, cfg.themeMode.id)
+            .putString(KEY_COLOR_STYLE, cfg.colorStyle.id)
+            .putString(KEY_CENTER_PAGE, cfg.centerPage.id)
+            .putInt(KEY_AUTO_CYCLE_SEC, cfg.centerAutoCycleSec)
+            .putString(KEY_GRID_MODE, cfg.calibrationGridMode.id)
+            .putInt(KEY_SAFE_TOP, cfg.safeAreaInsetsDp.top)
+            .putInt(KEY_SAFE_RIGHT, cfg.safeAreaInsetsDp.right)
+            .putInt(KEY_SAFE_BOTTOM, cfg.safeAreaInsetsDp.bottom)
+            .putInt(KEY_SAFE_LEFT, cfg.safeAreaInsetsDp.left)
+            .putBoolean(KEY_STEERING_PROBE, cfg.steeringProbeEnabled)
+            .apply()
+    }
+
+    companion object {
+        const val PREFS_NAME = "bydmax_cluster_prefs"
+        private const val KEY_SKIN_ID = "skin_id"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_COLOR_STYLE = "color_style"
+        private const val KEY_CENTER_PAGE = "center_page"
+        private const val KEY_AUTO_CYCLE_SEC = "center_auto_cycle_sec"
+        private const val KEY_GRID_MODE = "calibration_grid_mode"
+        private const val KEY_SAFE_TOP = "safe_top_dp"
+        private const val KEY_SAFE_RIGHT = "safe_right_dp"
+        private const val KEY_SAFE_BOTTOM = "safe_bottom_dp"
+        private const val KEY_SAFE_LEFT = "safe_left_dp"
+        private const val KEY_STEERING_PROBE = "steering_probe_enabled"
+
+        private val lock = Any()
+
+        @Volatile
+        private var instance: ClusterPreferencesRepository? = null
+
+        @JvmStatic
+        fun shared(context: Context): ClusterPreferencesRepository {
+            val existing = instance
+            if (existing != null) return existing
+            return synchronized(lock) {
+                instance ?: ClusterPreferencesRepository(
+                    context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+                ).also { instance = it }
+            }
+        }
+    }
+}

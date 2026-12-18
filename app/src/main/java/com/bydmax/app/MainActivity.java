@@ -540,6 +540,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         refreshValetBanner();
         if (!DockOverlayService.active) DockOverlayService.recoverNavigationPolicy(this);
         com.bydmax.app.adb.AdbBootstrapManager.onAppResumed(this);
+        com.bydmax.app.cluster.ClusterPresentationManager.shared(this).attach();
         resumed = true;
         VehicleFeed.from(this).subscribe(reading);
         AutomationMonitorService.visibility(this, true);
@@ -738,7 +739,10 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         photos.changed = null;
 
         notice.close();
-        if (isFinishing()) com.bydmax.app.cluster.ClusterDaemonManager.onAppFinish();
+        if (isFinishing()) {
+            com.bydmax.app.cluster.ClusterPresentationManager.shared(this).detachAndDismiss();
+            com.bydmax.app.cluster.ClusterDaemonManager.onAppFinish();
+        }
         super.onDestroy();
     }
 

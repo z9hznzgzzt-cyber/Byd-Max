@@ -1,5 +1,16 @@
 # Histórico do BYD Max
 
+## 0.7.3 · código 42
+
+- **Skins do Cluster Secundário (`displayId = 2`, 640×360 dp) em Kotlin + Jetpack Compose:**
+  - Novo estado persistente em `SharedPreferences` (`ClusterAppearanceConfig` / `ClusterPreferencesRepository`) exposto via `StateFlow` com hot-swap ao vivo (sem reiniciar `app_process64`, sem enviar `18 + 0` e sem piscar a superfície do display secundário).
+  - Host extensível `ClusterSkinHost` com suporte a `safeAreaInsetsDp`, adaptação responsiva entre Modo `16` (tela cheia) e Modo `17` (meia tela), slot opcional `backgroundLayer` para futuros CarPlay (`0.7.6`) e Mapa (`0.8.1`), algarismos tabulares (`tnum`), animações curtas (`100 ms`) e faixa discreta de alerta condicional no Modo `16`.
+  - Quatro skins completas: **Minimalista**, **Sport Dual-Dial** (dois arcos Canvas com ticks e RPM ICE oculto em BEV), **Telemetria Clean** (3 blocos lado a lado no Modo `16` e 3 blocos empilhados verticalmente no Modo `17` com grade de Sistema sem caixas) e **Modo Kart** (Shift-Lights 16/12 LEDs, Radar Força G com fallback para Picos de Potência/Regen, cronômetro de volta, `0–100 km/h` com parcial `0–60` e rearme automático em `0 km/h`).
+  - Componentes compartilhados: faixa inferior fixa de energia sem caixas (ícones vetoriais limpos, ocultação do combustível e centralização da bateria em BEV) e Tela Central intercambiável (`ClusterCenterWidget`) com 5 páginas (`Autonomias`, `Consumo Médio`, `Instantâneo`, `Trip A / B` e `TPMS` omitido automaticamente quando ausente).
+  - **Grade de Calibração (`CalibrationGridOverlay`)** ao vivo (`Desligada`, `Sobre a Skin`, `Fundo Preto`) com malha `20/40 dp`, quadrantes `A1..H4`, moldura vermelha `2 dp` com diagonais, retângulo verde tracejado de Safe Area, mira central `(320, 180)` e carimbo técnico.
+  - **Painel de Controle no App Principal** (`ClusterSkinsControlPanel` integrado ao fluxo de Cluster/ADB) com prévia 16:9 ao vivo, seletor de skins/tema/cores, controles da Tela Central, Trip A/B, Kart, sliders de Safe Area, Sonda opt-in de botões do volante e cópia do resumo de calibração.
+  - Ponte reativa `ClusterTelemetryBridge` consumindo o `VehicleFeed` existente (zero polling duplicado) e `ClusterPresentationManager` preservando integralmente o protocolo `AutoContainer` (`16 / 17 / 18 + 0`, watchdog `1 s / 3 s`, comando `1` proibido) e SQLite v6.
+
 ## 0.7.2-fix.4 · código 41
 
 - Volume verificado por fonte na DiLink, com desativação do mudo e ADB local restrito aos streams 3, 11 e 13. Rádio, Bluetooth e USB usam as telas específicas do MediaCenter quando disponíveis.

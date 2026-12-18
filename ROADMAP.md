@@ -11,8 +11,9 @@ Este arquivo acompanha o status dos marcos principais do **BYD Max**. Detalhes t
 - **0.7.1 (código 40)** — ✅ Concluída: ajustes de precisão GPS (≤ 50 m), pré-requisitos de localização e alerta visual de excesso de velocidade no Modo Valet; daemon privilegiado `app_process64`, IPC local autenticado por token efêmero, controlador idempotente `AutoContainer` (16/17/18 + whitelist estrita + watchdog 6 s) e painel Kotlin + Compose. Ver [`CHANGELOG.md`](CHANGELOG.md) e [`docs/CLUSTER_DAEMON.md`](docs/CLUSTER_DAEMON.md).
 
 - **0.7.2 (código 41)** — ✅ Concluída com Automação v2, SQLite v6 e restauração do cluster. Ver [`CHANGELOG.md`](CHANGELOG.md).
+- **0.7.3 (código 42)** — ✅ Concluída: sistema completo de Skins do Cluster Secundário (`displayId = 2`, 640×360 dp), Grade de Calibração com Safe Area ao vivo, Modo Kart (`0–100 km/h` / Força G) e painel de controle Compose com hot-swap sem reiniciar o daemon. Ver [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Próximos Marcos
 
-- **Sem versão definida** — ⏳ Planejadas skins de cluster no display secundário consumindo o daemon `app_process64` e telemetria do display da 0.7.1.
+- **0.7.6 / 0.8.1** — ⏳ Planejadas camadas de fundo no `ClusterSkinHost` para CarPlay (`0.7.6`) e Mapa (`0.8.1`).
 - **1.2.0** — ⏳ Planejada: Modo Sentinela, gravação de câmera e gravação de microfone interno (fora do escopo da linha 0.7.x).
