@@ -202,6 +202,51 @@ class Version072Test {
         assertFalse(AutomationMonitorService.needed(true, true, true, true))
     }
 
+    @Test fun diLinkComponentsAreDistinctAndUseMain() {
+        val pkg = "com.byd.mediacenter"
+        val expected = mapOf("Rádio" to "radio.view.RadioActivity",
+            "Bluetooth" to "music.view.BTMusicActivity", "USB" to "main.MediaActivity")
+        val pm = org.robolectric.Shadows.shadowOf(context.packageManager)
+        for ((source, path) in expected) {
+            val component = android.content.ComponentName(pkg, "$pkg.$path")
+            assertEquals(component, AutomationMedia.component(source))
+            assertNull(AutomationMedia.centerIntent(context, source))
+            pm.addOrUpdateActivity(android.content.pm.ActivityInfo().apply {
+                packageName = pkg
+                name = component.className
+                enabled = true
+                exported = true
+                applicationInfo = android.content.pm.ApplicationInfo().apply {
+                    packageName = pkg
+                    enabled = true
+                }
+            })
+            val intent = AutomationMedia.centerIntent(context, source)
+            assertEquals(component, intent?.component)
+            assertEquals(android.content.Intent.ACTION_MAIN, intent?.action)
+        }
+        assertNull(AutomationMedia.component("Spotify"))
+    }
+
+    @Test fun volumeTargetsUseEachRangeAndIgnoreAbsentStreams() {
+        assertEquals(mapOf(3 to 20, 11 to 20, 13 to 20),
+            AutomationMedia.volumeTargets(50, { null }, { 39 }))
+        assertEquals(mapOf(3 to 15, 21 to 39),
+            AutomationMedia.volumeTargets(100, { if (it == "STREAM_FM") 21 else null },
+                { when (it) { 3 -> 15; 21 -> 39; else -> error("ausente") } }))
+        assertEquals(mapOf(3 to 0), AutomationMedia.volumeTargets(0, { null }, { if (it == 3) 39 else 0 }))
+    }
+
+    @Test fun adbAllowsOnlyMediaFmAndBluetoothVolume() {
+        for (cmd in listOf("media", "cmd media_session")) {
+            for (stream in listOf("3", "11", "13", "0", "1", "2", "4", "10", "12", "14", "03", "-1", "3;id")) {
+                assertEquals(stream in setOf("3", "11", "13"),
+                    LocalAdbClient.approved("$cmd volume --stream $stream --set 39"))
+            }
+            assertFalse(LocalAdbClient.approved("$cmd volume --stream 13 --set 20;id"))
+        }
+    }
+
     @Before fun setup() {
         context = ApplicationProvider.getApplicationContext()
         context.deleteDatabase("bydmax.db")

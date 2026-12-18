@@ -42,6 +42,7 @@
     <uses-permission android:name="android.permission.BYDAUTO_STATISTIC_GET" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <queries>
+        <package android:name="com.byd.mediacenter" />
         <package android:name="com.byd.containerservice" />
         <package android:name="com.byd.data.collect" />
         <package android:name="com.byd.vehiclesettings" />

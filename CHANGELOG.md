@@ -1,5 +1,9 @@
 # Histórico do BYD Max
 
+## 0.7.2-fix.4 · código 41
+
+- Volume verificado por fonte na DiLink, com desativação do mudo e ADB local restrito aos streams 3, 11 e 13. Rádio, Bluetooth e USB usam as telas específicas do MediaCenter quando disponíveis.
+
 ## 0.7.2-fix.3 · código 41
 
 - Ativar verifica condições E/OU e registra as falhas. A localização manual aceita GPS válido de até 60 segundos. Os avisos de efeitos usam Toast e a confirmação interativa aceita sobreposição em segundo plano.
