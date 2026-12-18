@@ -1,0 +1,368 @@
+package com.bydmax.app.cluster
+
+import android.content.Context
+import com.bydmax.app.AdbSafetyBridge
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+
+/**
+ * Gerenciador de ciclo de vida do daemon de cluster no processo do app:
+ * - Gera token efêmero de sessão com `SecureRandom` a cada subida.
+ * - Encerra instâncias anteriores (`bydmax_cluster_daemon`) e inicia via ADB local (`127.0.0.1:5555`).
+ * - Mantém heartbeat autenticado a cada ~2 s enquanto conectado.
+ * - Aplica `SafetyGate` para modos 16 e 17 (bloqueados com `speed > 0` ou Simular) e NUNCA bloqueia modo 18.
+ */
+class ClusterDaemonControllerClient(
+    private val apkPathProvider: () -> String?,
+    private val adbExecutor: ClusterAdbExecutor,
+    private val clientFactory: (port: Int, token: String) -> ClusterIpcClient = { port, token ->
+        ClusterIpcClient(port = port, token = token)
+    },
+    private val tokenGenerator: () -> String = { EphemeralTokenGenerator.generate() },
+    private val port: Int = ClusterDaemonSnapshot.DEFAULT_IPC_PORT,
+    private val watchdogTimeoutMs: Long = ClusterWatchdog.DEFAULT_TIMEOUT_MS,
+    private val heartbeatIntervalMs: Long = ClusterWatchdog.HEARTBEAT_INTERVAL_MS,
+    private val clockMs: () -> Long = System::currentTimeMillis,
+    private val sleeper: (Long) -> Unit = { Thread.sleep(it) },
+    private val scheduler: ScheduledExecutorService = defaultExecutor(),
+) {
+    private val lock = Any()
+    private val listeners = CopyOnWriteArrayList<(ClusterDaemonSnapshot) -> Unit>()
+
+    @Volatile
+    private var currentSnapshot = ClusterDaemonSnapshot(port = port)
+
+    @Volatile
+    private var activeClient: ClusterIpcClient? = null
+
+    @Volatile
+    private var heartbeatTask: ScheduledFuture<*>? = null
+
+    @Volatile
+    private var latestSpeedKmh: Double? = null
+
+    @Volatile
+    private var forcedMoving: Boolean = false
+
+    fun snapshot(): ClusterDaemonSnapshot = currentSnapshot
+
+    fun addListener(listener: (ClusterDaemonSnapshot) -> Unit) {
+        listeners.add(listener)
+        listener(currentSnapshot)
+    }
+
+    fun removeListener(listener: (ClusterDaemonSnapshot) -> Unit) {
+        listeners.remove(listener)
+    }
+
+    fun updateVehicleMotion(speedKmh: Double?, moving: Boolean) {
+        latestSpeedKmh = speedKmh
+        forcedMoving = moving
+        refreshSafetyStatus()
+    }
+
+    fun refreshSafetyStatus() {
+        val safety = AdbSafetyBridge.evaluate(latestSpeedKmh, forcedMoving)
+        updateSnapshot {
+            it.copy(
+                blockedByMotion = safety.moving,
+                blockedBySimulation = safety.simulation,
+            )
+        }
+    }
+
+    fun setStep35Enabled(enabled: Boolean) {
+        updateSnapshot { it.copy(step35Enabled = enabled) }
+    }
+
+    fun startDaemon() {
+        val safety = AdbSafetyBridge.evaluate(latestSpeedKmh, forcedMoving)
+        if (safety.moving || safety.simulation) {
+            updateSnapshot {
+                it.copy(
+                    blockedByMotion = safety.moving,
+                    blockedBySimulation = safety.simulation,
+                    lastError = if (safety.moving) "Pare o veículo (0 km/h) para iniciar o daemon"
+                    else "Desative o modo Simular para iniciar o daemon",
+                )
+            }
+            return
+        }
+
+        scheduler.execute {
+            startDaemonBlocking()
+        }
+    }
+
+    internal fun startDaemonBlocking() {
+        synchronized(lock) {
+            if (currentSnapshot.status == ClusterDaemonStatus.STARTING) return
+            stopHeartbeatLocked()
+            updateSnapshot {
+                it.copy(
+                    status = ClusterDaemonStatus.STARTING,
+                    lastError = null,
+                )
+            }
+        }
+
+        val apkPath = ClusterDaemonLauncher.resolveApkPath(apkPathProvider(), adbExecutor)
+        if (apkPath.isNullOrBlank()) {
+            updateSnapshot {
+                it.copy(
+                    status = ClusterDaemonStatus.ERROR,
+                    lastError = "Não foi possível resolver o caminho do APK para iniciar app_process64",
+                )
+            }
+            return
+        }
+
+        // Encerra instância anterior para evitar processos zumbis.
+        adbExecutor.runShell(ClusterDaemonLauncher.buildKillPreviousCommand())
+
+        val token = tokenGenerator()
+        val launchCmd = ClusterDaemonLauncher.buildDetachedLaunchCommand(
+            apkPath = apkPath,
+            port = port,
+            token = token,
+            watchdogMs = watchdogTimeoutMs,
+        )
+        val launchResult = adbExecutor.runShell(launchCmd)
+        if (!launchResult.success) {
+            updateSnapshot {
+                it.copy(
+                    status = ClusterDaemonStatus.ERROR,
+                    lastError = launchResult.stderr.ifBlank {
+                        "Falha ao iniciar daemon via ADB local (127.0.0.1:5555)"
+                    },
+                )
+            }
+            return
+        }
+
+        val client = clientFactory(port, token)
+        var connected: ClusterIpcResponse? = null
+        var lastErr: String? = null
+        for (attempt in 0 until STARTUP_PROBE_ATTEMPTS) {
+            try {
+                val resp = client.heartbeat()
+                if (resp.ok) {
+                    connected = resp
+                    break
+                }
+                lastErr = resp.detail ?: resp.error
+            } catch (t: Throwable) {
+                lastErr = t.message ?: t.javaClass.simpleName
+            }
+            if (attempt + 1 < STARTUP_PROBE_ATTEMPTS) {
+                sleeper(STARTUP_PROBE_DELAY_MS)
+            }
+        }
+
+        if (connected == null) {
+            updateSnapshot {
+                it.copy(
+                    status = ClusterDaemonStatus.ERROR,
+                    lastError = lastErr ?: "Daemon não respondeu em 127.0.0.1:$port",
+                )
+            }
+            return
+        }
+
+        synchronized(lock) {
+            activeClient = client
+            startHeartbeatLocked()
+        }
+        applyIpcResponse(connected, ClusterDaemonStatus.ACTIVE)
+    }
+
+    fun stopDaemon() {
+        scheduler.execute {
+            stopDaemonBlocking()
+        }
+    }
+
+    internal fun stopDaemonBlocking() {
+        val client = synchronized(lock) {
+            stopHeartbeatLocked()
+            val existing = activeClient
+            activeClient = null
+            existing
+        }
+        if (client != null) {
+            try {
+                val resp = client.shutdown()
+                updateSnapshot {
+                    it.copy(
+                        status = ClusterDaemonStatus.STOPPED,
+                        currentMode = resp.mode,
+                        displayInfo = resp.displayInfo,
+                        autoContainerAvailable = resp.serviceAvailable,
+                        lastError = null,
+                    )
+                }
+                return
+            } catch (_: Throwable) {
+                // Fallback: garante limpeza do processo caso o socket já tenha caído.
+            }
+        }
+        adbExecutor.runShell(ClusterDaemonLauncher.buildKillPreviousCommand())
+        updateSnapshot {
+            it.copy(
+                status = ClusterDaemonStatus.STOPPED,
+                lastError = null,
+            )
+        }
+    }
+
+    fun requestMode(target: ClusterMode) {
+        if (target == ClusterMode.UNKNOWN) return
+        val allowed = AdbSafetyBridge.isClusterModeAllowed(latestSpeedKmh, forcedMoving, target.code)
+        if (!allowed) {
+            refreshSafetyStatus()
+            updateSnapshot {
+                it.copy(
+                    lastError = "SafetyGate bloqueou ${target.label}: pare o veículo (0 km/h) fora de Simular. Restauração 18 segue liberada.",
+                )
+            }
+            return
+        }
+
+        scheduler.execute {
+            requestModeBlocking(target)
+        }
+    }
+
+    internal fun requestModeBlocking(target: ClusterMode) {
+        val client = activeClient
+        if (client == null) {
+            updateSnapshot {
+                it.copy(lastError = "Inicie o daemon antes de enviar ${target.label}")
+            }
+            return
+        }
+        try {
+            val force = target == ClusterMode.ORIGINAL_BYD
+            val resp = client.setMode(
+                mode = target,
+                step35 = currentSnapshot.step35Enabled && target == ClusterMode.FULLSCREEN,
+                force = force,
+            )
+            applyIpcResponse(resp, ClusterDaemonStatus.ACTIVE)
+        } catch (t: Throwable) {
+            handleLostConnection("Falha IPC ao aplicar ${target.label}: ${t.message ?: t.javaClass.simpleName}")
+        }
+    }
+
+    private fun startHeartbeatLocked() {
+        stopHeartbeatLocked()
+        heartbeatTask = scheduler.scheduleAtFixedRate(
+            { sendHeartbeatTick() },
+            heartbeatIntervalMs,
+            heartbeatIntervalMs,
+            TimeUnit.MILLISECONDS,
+        )
+    }
+
+    private fun stopHeartbeatLocked() {
+        heartbeatTask?.cancel(false)
+        heartbeatTask = null
+    }
+
+    private fun sendHeartbeatTick() {
+        val client = activeClient ?: return
+        try {
+            val resp = client.heartbeat()
+            if (resp.ok) {
+                applyIpcResponse(resp, ClusterDaemonStatus.ACTIVE)
+            } else {
+                handleLostConnection(resp.detail ?: resp.error ?: "Heartbeat recusado")
+            }
+        } catch (t: Throwable) {
+            handleLostConnection("Conexão perdida com o daemon: ${t.message ?: t.javaClass.simpleName}")
+        }
+    }
+
+    private fun handleLostConnection(reason: String) {
+        synchronized(lock) {
+            stopHeartbeatLocked()
+            activeClient = null
+        }
+        updateSnapshot {
+            it.copy(
+                status = ClusterDaemonStatus.ERROR,
+                lastError = reason,
+            )
+        }
+    }
+
+    private fun applyIpcResponse(resp: ClusterIpcResponse, status: ClusterDaemonStatus) {
+        val safety = AdbSafetyBridge.evaluate(latestSpeedKmh, forcedMoving)
+        updateSnapshot {
+            it.copy(
+                status = status,
+                currentMode = resp.mode,
+                displayInfo = resp.displayInfo,
+                autoContainerAvailable = resp.serviceAvailable,
+                blockedByMotion = safety.moving,
+                blockedBySimulation = safety.simulation,
+                lastHeartbeatAtMs = clockMs(),
+                lastError = if (resp.ok) null else (resp.detail ?: resp.error),
+            )
+        }
+    }
+
+    private fun updateSnapshot(transform: (ClusterDaemonSnapshot) -> ClusterDaemonSnapshot) {
+        val next = synchronized(lock) {
+            val updated = transform(currentSnapshot)
+            currentSnapshot = updated
+            updated
+        }
+        for (listener in listeners) {
+            listener(next)
+        }
+    }
+
+    companion object {
+        private const val STARTUP_PROBE_ATTEMPTS = 12
+        private const val STARTUP_PROBE_DELAY_MS = 250L
+
+        private fun defaultExecutor(): ScheduledExecutorService =
+            Executors.newSingleThreadScheduledExecutor { r ->
+                Thread(r, "bydmax-cluster-client").apply { isDaemon = true }
+            }
+    }
+}
+
+/** Singleton de aplicação para o gerenciador do daemon de cluster. */
+object ClusterDaemonManager {
+    private val lock = Any()
+
+    @Volatile
+    private var instance: ClusterDaemonControllerClient? = null
+
+    @JvmStatic
+    fun controller(context: Context): ClusterDaemonControllerClient {
+        val existing = instance
+        if (existing != null) return existing
+        return synchronized(lock) {
+            instance ?: create(context.applicationContext).also { instance = it }
+        }
+    }
+
+    private fun create(appContext: Context): ClusterDaemonControllerClient {
+        val keyDir = appContext.noBackupFilesDir ?: appContext.filesDir
+        return ClusterDaemonControllerClient(
+            apkPathProvider = { appContext.applicationInfo?.sourceDir },
+            adbExecutor = DadbClusterAdbExecutor(keyDir),
+        )
+    }
+
+    @JvmStatic
+    fun updateVehicleMotion(speedKmh: Double?, moving: Boolean) {
+        instance?.updateVehicleMotion(speedKmh, moving)
+    }
+}

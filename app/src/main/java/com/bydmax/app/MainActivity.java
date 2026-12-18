@@ -72,6 +72,16 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     private final VehicleRepository mockRepository = new MockVehicleRepository(() -> shownSpeed);
     private VehicleSnapshot latestVehicle;
     private Location lastLocation;
+    private boolean valetLocationListening;
+    private final LocationListener valetLocationListener = location -> {
+        lastLocation = location;
+        if (demo) return;
+        ValetManager valet = ValetManager.shared(this);
+        if (valet.isActive()) {
+            BydMaxDatabase.IO.execute(() -> valet.recordLocation(
+                    location, LocalAutomationEngine.shared(this).store().activeZones()));
+        }
+    };
     private final java.util.function.Consumer<VehicleSnapshot> reading = snapshot -> {
         if(!resumed || demo)return;
         latestVehicle=snapshot;
@@ -470,6 +480,17 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                 latestVehicle == null ? null : latestVehicle.speed, isMoving);
         if (isMoving) dashboard.launcher.finishEditing();
         dashboard.updateLiveSpeed(shownSpeed, demo ? mockRepository.read() : latestVehicle, demo);
+        if (valetActiveScreen != null) {
+            ValetManager valet = ValetManager.shared(this);
+            if (valet.isActive()) {
+                Double liveSpeed = (latestVehicle != null && latestVehicle.speed != null)
+                        ? latestVehicle.speed
+                        : (shownSpeed >= 0 ? (double) shownSpeed : null);
+                valetActiveScreen.updateSpeed(liveSpeed, valet.getSpeedLimitKmh());
+            } else {
+                valetActiveScreen.updateSpeed(null, valet.getSpeedLimitKmh());
+            }
+        }
     }
 
     void refreshValetBanner() {
@@ -485,14 +506,52 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             if (active) {
                 valetActiveScreen.bind(valet);
                 valetActiveScreen.applyTheme(theme.resolve(getResources().getConfiguration().uiMode));
+                Double liveSpeed = (latestVehicle != null && latestVehicle.speed != null)
+                        ? latestVehicle.speed
+                        : (shownSpeed >= 0 ? (double) shownSpeed : null);
+                valetActiveScreen.updateSpeed(liveSpeed, valet.getSpeedLimitKmh());
                 valetActiveScreen.root.setVisibility(View.VISIBLE);
                 dashboard.root.setVisibility(View.GONE);
             } else {
+                valetActiveScreen.updateSpeed(null, valet.getSpeedLimitKmh());
                 valetActiveScreen.root.setVisibility(View.GONE);
                 dashboard.root.setVisibility(View.VISIBLE);
             }
         }
+        syncValetLocationUpdates();
         paintTheme();
+    }
+
+    void requestValetLocationPermission() {
+        requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION_PERMISSION);
+    }
+
+    void syncValetLocationUpdates() {
+        if (locationManager == null) return;
+        boolean shouldListen = ValetManager.shared(this).isActive()
+                && ValetManager.checkLocationPrerequisite(this) == ValetManager.LocationPrerequisite.READY;
+        if (shouldListen && !valetLocationListening) {
+            try {
+                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER,
+                        2_000L, 0f, valetLocationListener, Looper.getMainLooper());
+                valetLocationListening = true;
+            } catch (IllegalArgumentException | SecurityException ignored) {
+                valetLocationListening = false;
+            }
+        } else if (!shouldListen) {
+            stopValetLocationUpdates();
+        }
+    }
+
+    void stopValetLocationUpdates() {
+        if (valetLocationListening && locationManager != null) {
+            try {
+                locationManager.removeUpdates(valetLocationListener);
+            } catch (RuntimeException ignored) {
+            }
+            valetLocationListening = false;
+        }
     }
 
     Location lastKnownLocation() {
@@ -536,6 +595,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         engineSound.stop();
         handler.removeCallbacks(telemetryTick);
         stopGps();
+        stopValetLocationUpdates();
         super.onPause();
     }
 
@@ -632,7 +692,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             LocalAutomationEngine.shared(this).dispatchGpsFix(lat, lng);
             if (ValetManager.shared(this).isActive()) {
                 BydMaxDatabase.IO.execute(() -> ValetManager.shared(this).recordLocation(
-                        lat, lng, LocalAutomationEngine.shared(this).store().activeZones()));
+                        location, LocalAutomationEngine.shared(this).store().activeZones()));
             }
         }
 
@@ -707,6 +767,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         dashboard.launcher.close();
         photos.changed = null;
 
+        stopValetLocationUpdates();
         notice.close();
         super.onDestroy();
     }

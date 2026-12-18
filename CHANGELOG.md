@@ -1,5 +1,19 @@
 # Histórico do BYD Max
 
+## 0.7.1 · código 40
+
+- **Modo Valet (Java/XML):**
+  - Alerta visual de excesso de velocidade em tela cheia na `ValetUi.ActiveScreen` enquanto `speed > limite configurado`, desaparecendo automaticamente quando `speed <= limite` (sem alerta sonoro por enquanto), preservando contagem de violações e velocidade máxima no resumo de saída por PIN.
+  - Pré-requisito de localização antes de ativar o Modo Valet via `ACCESS_FINE_LOCATION` e `android.location.LocationManager` (zero GMS), bloqueando ativação e orientando o usuário (solicitação de permissão em runtime ou atalho para `Settings.ACTION_LOCATION_SOURCE_SETTINGS`).
+  - Âncora e monitoramento contínuo da Safe Zone: gravação da âncora somente com fix válido (`hasAccuracy() && accuracy <= 50 m` e `lastKnownLocation <= 60 s`; caso contrário aguarda o primeiro fix válido `<= 50 m`), atualizações contínuas via `LocationManager.requestLocationUpdates` descartando leituras sem acurácia ou `> 50 m`, e `removeUpdates()` garantido ao desativar ou encerrar o ciclo de vida.
+- **Daemon Privilegiado (`app_process64`) & Controlador `AutoContainer` (Kotlin + Jetpack Compose):**
+  - Novo módulo isolado `com.bydmax.app.cluster` com entrypoint `ClusterDaemonMain` independente de `Application`/`Resources`/`Compose`, iniciado sob UID `shell` (2000) via ADB local (`127.0.0.1:5555`) com resolução dinâmica do APK e limpeza prévia de processos zumbis (`bydmax_cluster_daemon`).
+  - IPC local em `127.0.0.1` (NDJSON sobre `ServerSocket` loopback) autenticado por token efêmero de sessão gerado via `SecureRandom` a cada subida.
+  - Controlador idempotente `AutoContainerController` (Binder transação `#2` com `VMRuntime.setHiddenApiExemptions` e fallback automático para `service call AutoContainer 2 i32 1000 i32 <cmd> s16 ""`), whitelist estrita `{16, 17, 18, 0, 35}` bloqueando explicitamente `cmd=1`, contorno do quirk `18 -> 16 -> ~1 s -> 17`, restauração `18 + 0`, passo opcional `35` no modo `16` e inspeção do display secundário (`displayId`, nome, resolução, DPI) com degradação graciosa.
+  - Watchdog de segurança (~2 s heartbeat do app / ~6 s timeout no daemon + `Runtime.addShutdownHook`) restaurando automaticamente `18 + 0` (Original BYD) e encerrando o processo.
+  - Painel Kotlin + Jetpack Compose (`ClusterDaemonPanel`) reutilizando `ui/theme/` e integrado ao fluxo de ADB Bootstrap (`AdbBootstrapScreen`) sem inflar `MainActivity.java`, subordinado ao `SafetyGate.clusterMode` (modos 16 e 17 bloqueados com `speed > 0`; modo 18 NUNCA bloqueado).
+  - SQLite v5 preservado sem migração e documentação técnica criada em `docs/CLUSTER_DAEMON.md`.
+
 ## 0.6.7 · código 38
 
 - Expansão enxuta do Modo Valet: controle deslizante de raio da Safe Zone (1–10 km) com alertas visuais claros para raio muito pequeno (≤ 2 km: risco de oscilação de GPS) e muito grande (≥ 8 km: área ampla), além de ajuste de limite de velocidade máxima permitida (40–80 km/h, com 60 km/h marcado como padrão/recomendado).

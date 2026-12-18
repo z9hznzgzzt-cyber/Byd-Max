@@ -71,6 +71,20 @@ final class SafetyGate {
         return Decision.ALLOWED;
     }
 
+    /**
+     * Controle de segurança para modos do cluster via AutoContainer:
+     * - Modo 18 (Original BYD): restauração NUNCA é bloqueada.
+     * - Modos 16 e 17 (Tela cheia / Meia-tela): bloqueados em movimento (speed > 0) ou Simular.
+     * - Qualquer outro código: negado.
+     */
+    static Decision clusterMode(boolean demo, Double speed, int targetMode) {
+        if (targetMode == 18) return Decision.ALLOWED;
+        if (targetMode != 16 && targetMode != 17) return Decision.DENIED;
+        if (demo) return Decision.SIMULATION;
+        if (speed != null && Double.isFinite(speed) && speed > 0) return Decision.STOP_REQUIRED;
+        return Decision.ALLOWED;
+    }
+
     static boolean acProbe(boolean demo,double gear,double speed,double power,double temp,long elapsedMs){
         return !demo && gear==1 && speed==0 && power==1 && temp>=17 && temp<=32
                 && temp==Math.rint(temp) && elapsedMs>=0 && elapsedMs<=1000;

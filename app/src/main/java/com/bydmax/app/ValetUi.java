@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.location.Location;
+import android.provider.Settings;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
@@ -73,6 +74,7 @@ final class ValetUi {
     /** Tela ativa minimalista exibida em tela cheia enquanto o Modo Valet está ativo. */
     static final class ActiveScreen {
         final LinearLayout root;
+        final TextView speedAlertBanner;
         final TextView title;
         final TextView limits;
         final TextView launcherNotice;
@@ -88,6 +90,20 @@ final class ValetUi {
             root.setVisibility(View.GONE);
             int pad = ThemeViews.dp(root, 32);
             root.setPadding(pad, pad, pad, pad);
+
+            speedAlertBanner = new TextView(context);
+            speedAlertBanner.setTextSize(22);
+            speedAlertBanner.setTypeface(Typeface.DEFAULT_BOLD);
+            speedAlertBanner.setGravity(Gravity.CENTER);
+            speedAlertBanner.setTextColor(Color.WHITE);
+            int bannerPadH = ThemeViews.dp(root, 20);
+            int bannerPadV = ThemeViews.dp(root, 14);
+            speedAlertBanner.setPadding(bannerPadH, bannerPadV, bannerPadH, bannerPadV);
+            speedAlertBanner.setVisibility(View.GONE);
+            LinearLayout.LayoutParams alertLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            alertLp.bottomMargin = ThemeViews.dp(root, 16);
+            root.addView(speedAlertBanner, alertLp);
 
             LinearLayout center = new LinearLayout(context);
             center.setOrientation(LinearLayout.VERTICAL);
@@ -144,6 +160,22 @@ final class ValetUi {
                     radiusKm, ValetManager.speedLimitLabel(speedLimitKmh)));
         }
 
+        void updateSpeed(Double speedKmh, int speedLimitKmh) {
+            int clampedLimit = ValetManager.clampSpeedLimitKmh(speedLimitKmh);
+            if (speedKmh != null && Double.isFinite(speedKmh) && speedKmh > clampedLimit) {
+                speedAlertBanner.setText(String.format(Locale.ROOT,
+                        "EXCESSO DE VELOCIDADE · %.0f km/h (limite: %d km/h)",
+                        speedKmh, clampedLimit));
+                speedAlertBanner.setVisibility(View.VISIBLE);
+            } else {
+                speedAlertBanner.setVisibility(View.GONE);
+            }
+        }
+
+        boolean isSpeedAlertVisible() {
+            return speedAlertBanner.getVisibility() == View.VISIBLE;
+        }
+
         void applyTheme(ThemeManager.Palette palette) {
             ActiveTheme t = resolveActiveTheme(palette);
             currentTheme = t;
@@ -151,6 +183,12 @@ final class ValetUi {
             title.setTextColor(t.titleColor);
             limits.setTextColor(t.detailsColor);
             launcherNotice.setTextColor(t.noticeColor);
+
+            GradientDrawable alertBg = new GradientDrawable();
+            alertBg.setColor(0xFFD32F2F);
+            alertBg.setCornerRadius(ThemeViews.dp(root, 14));
+            speedAlertBanner.setBackground(alertBg);
+            speedAlertBanner.setTextColor(Color.WHITE);
 
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(t.buttonBackground);
@@ -255,23 +293,49 @@ final class ValetUi {
         } else {
             addButton(parent, valet.hasPin() ? "Alterar PIN Valet" : "Definir PIN Valet (4–6 dígitos)", palette,
                     () -> configurePinDialog(activity, valet));
-            addButton(parent, "Ativar Modo Valet", palette, () -> {
-                if (!valet.hasPin()) {
-                    Toast.makeText(activity, "Defina um PIN antes de ativar o Modo Valet", Toast.LENGTH_LONG).show();
-                    configurePinDialog(activity, valet);
-                    return;
-                }
-                Location anchor = activity.lastKnownLocation();
-                Double anchorLat = anchor == null ? null : anchor.getLatitude();
-                Double anchorLng = anchor == null ? null : anchor.getLongitude();
-                valet.activate(System.currentTimeMillis(), activity.currentOdometerKm(), anchorLat, anchorLng);
-                activity.refreshValetBanner();
-                activity.refreshSection();
-                Toast.makeText(activity, "Modo Valet ativo", Toast.LENGTH_SHORT).show();
-            });
+            addButton(parent, "Ativar Modo Valet", palette, () -> tryActivate(activity, valet));
         }
 
         addButton(parent, "Histórico de sessões Valet", palette, () -> showSessionsDialog(activity, valet));
+    }
+
+    static boolean tryActivate(MainActivity activity, ValetManager valet) {
+        if (!valet.hasPin()) {
+            Toast.makeText(activity, "Defina um PIN antes de ativar o Modo Valet", Toast.LENGTH_LONG).show();
+            configurePinDialog(activity, valet);
+            return false;
+        }
+        ValetManager.LocationPrerequisite prereq = ValetManager.checkLocationPrerequisite(activity);
+        if (prereq == ValetManager.LocationPrerequisite.MISSING_PERMISSION) {
+            new AlertDialog.Builder(activity)
+                    .setTitle("Permissão de localização necessária")
+                    .setMessage("O Modo Valet precisa de permissão de localização precisa (GPS) para ancorar e monitorar a Safe Zone continuamente.")
+                    .setPositiveButton("Permitir localização", (d, w) -> activity.requestValetLocationPermission())
+                    .setNegativeButton("Cancelar", null)
+                    .show();
+            return false;
+        }
+        if (prereq == ValetManager.LocationPrerequisite.GPS_DISABLED) {
+            new AlertDialog.Builder(activity)
+                    .setTitle("GPS/Localização desativado")
+                    .setMessage("Ative o GPS/localização do sistema antes de iniciar o Modo Valet para monitorar a Safe Zone.")
+                    .setPositiveButton("Abrir localização", (d, w) ->
+                            SystemSettingsNavigator.open(activity, "Localização",
+                                    Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                    .setNegativeButton("Cancelar", null)
+                    .show();
+            return false;
+        }
+        Location lastKnown = activity.lastKnownLocation();
+        valet.activateWithLocation(System.currentTimeMillis(), activity.currentOdometerKm(), lastKnown);
+        activity.syncValetLocationUpdates();
+        activity.refreshValetBanner();
+        activity.refreshSection();
+        String msg = valet.hasAnchor()
+                ? "Modo Valet ativo"
+                : "Modo Valet ativo · aguardando fix GPS ≤ 50 m para ancorar Safe Zone";
+        Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show();
+        return true;
     }
 
     private static void renderSafeZoneRadiusSection(

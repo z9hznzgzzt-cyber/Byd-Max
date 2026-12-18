@@ -13,4 +13,12 @@ public final class AdbSafetyBridge {
         boolean simulation = decision == SafetyGate.Decision.SIMULATION;
         return new AdbSafetyStatus(moving, simulation);
     }
+
+    public static boolean isClusterModeAllowed(Double speedKmh, boolean forcedMoving, int targetMode) {
+        if (targetMode == 18) return true;
+        boolean demo = VehicleCommandController.shared.demo;
+        SafetyGate.Decision decision = SafetyGate.clusterMode(demo, speedKmh, targetMode);
+        if (decision != SafetyGate.Decision.ALLOWED) return false;
+        return !forcedMoving;
+    }
 }

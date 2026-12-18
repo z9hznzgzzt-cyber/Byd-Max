@@ -56,6 +56,7 @@ object AdbBootstrapManager {
         latestSpeedKmh = speedKmh
         forcedMoving = moving
         repo?.refreshSafetyStatus()
+        com.bydmax.app.cluster.ClusterDaemonManager.updateVehicleMotion(speedKmh, moving)
     }
 
     @JvmStatic

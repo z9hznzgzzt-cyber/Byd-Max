@@ -1,10 +1,15 @@
 package com.bydmax.app;
 
+import android.Manifest;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.location.Location;
+import android.location.LocationManager;
+import android.os.Build;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -34,6 +39,15 @@ final class ValetManager {
     static final int MIN_SPEED_LIMIT_KMH = 40;
     static final int MAX_SPEED_LIMIT_KMH = 80;
     static final int DEFAULT_SPEED_LIMIT_KMH = 60;
+
+    static final float MAX_LOCATION_ACCURACY_METERS = 50.0f;
+    static final long MAX_LAST_KNOWN_AGE_MS = 60_000L;
+
+    enum LocationPrerequisite {
+        READY,
+        MISSING_PERMISSION,
+        GPS_DISABLED
+    }
 
     enum RadiusAlert {
         TOO_SMALL,
@@ -137,6 +151,43 @@ final class ValetManager {
         return pin != null && pin.matches("\\d{4,6}");
     }
 
+    static LocationPrerequisite checkLocationPrerequisite(Context context) {
+        if (context == null) return LocationPrerequisite.MISSING_PERMISSION;
+        if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            return LocationPrerequisite.MISSING_PERMISSION;
+        }
+        LocationManager lm = context.getSystemService(LocationManager.class);
+        if (lm == null) return LocationPrerequisite.GPS_DISABLED;
+        boolean providerEnabled = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
+        boolean locationEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.P || lm.isLocationEnabled();
+        return (providerEnabled && locationEnabled)
+                ? LocationPrerequisite.READY
+                : LocationPrerequisite.GPS_DISABLED;
+    }
+
+    static boolean isValidFix(Location location) {
+        if (location == null) return false;
+        double lat = location.getLatitude();
+        double lng = location.getLongitude();
+        if (!Double.isFinite(lat) || !Double.isFinite(lng)) return false;
+        if (!location.hasAccuracy()) return false;
+        float acc = location.getAccuracy();
+        return Float.isFinite(acc) && acc >= 0f && acc <= MAX_LOCATION_ACCURACY_METERS;
+    }
+
+    static boolean isValidAnchorLocation(Location location, long nowMs) {
+        if (!isValidFix(location)) return false;
+        long timeMs = location.getTime();
+        if (timeMs <= 0L || nowMs < timeMs) return false;
+        return (nowMs - timeMs) <= MAX_LAST_KNOWN_AGE_MS;
+    }
+
+    boolean hasAnchor() {
+        return prefs.getString(KEY_ANCHOR_LAT, null) != null
+                && prefs.getString(KEY_ANCHOR_LNG, null) != null;
+    }
+
     static int clampSafeRadiusKm(int km) {
         return Math.max(MIN_SAFE_RADIUS_KM, Math.min(MAX_SAFE_RADIUS_KM, km));
     }
@@ -219,6 +270,13 @@ final class ValetManager {
     }
 
     synchronized long activate(long nowMs, Double currentOdoKm) {
+        return activate(nowMs, currentOdoKm, null, null);
+    }
+
+    synchronized long activateWithLocation(long nowMs, Double currentOdoKm, Location lastKnown) {
+        if (isValidAnchorLocation(lastKnown, nowMs)) {
+            return activate(nowMs, currentOdoKm, lastKnown.getLatitude(), lastKnown.getLongitude());
+        }
         return activate(nowMs, currentOdoKm, null, null);
     }
 
@@ -307,6 +365,12 @@ final class ValetManager {
                 db.update("valet_sessions", cv, "id = ?", new String[]{Long.toString(id)});
             }
         }
+    }
+
+    synchronized boolean recordLocation(Location location, List<AutomationStore.SafeZone> activeZones) {
+        if (!isActive() || !isValidFix(location)) return false;
+        recordLocation(location.getLatitude(), location.getLongitude(), activeZones);
+        return true;
     }
 
     synchronized void recordLocation(double lat, double lng, List<AutomationStore.SafeZone> activeZones) {
