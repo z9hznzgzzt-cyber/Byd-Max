@@ -23,22 +23,22 @@ internal enum class AutomationKind(val group: String, val title: String, val ran
     DRIVE("Energia", "Condução", 0..2, mapOf(0 to "Eco", 1 to "Normal", 2 to "Sport")),
     WINDOW("Vidros", "Vidro", 1..4, mapOf(1 to "Abrir", 4 to "Meio", 2 to "Fechar")),
     LOCK("Travas", "Travas", 0..1, mapOf(0 to "Destravar", 1 to "Travar")),
-    MOVE_DOOR("Portas", "Mover porta", 0..1, mapOf(1 to "Abrir", 0 to "Fechar")),
-    LIGHT_OFF("Luzes", "Apagar luzes internas", 1..2, mapOf(1 to "1", 2 to "2")),
+    TRUNK("Portas", "Porta-malas", 0..2, mapOf(1 to "Abrir", 0 to "Fechar", 2 to "Alternar")),
+    MOVE_DOOR("Portas", "Portas elétricas", 0..1, mapOf(1 to "Abrir", 0 to "Fechar")),
+    LIGHT_OFF("Luzes", "Luzes internas", 1..2, mapOf(1 to "Desligar", 2 to "Ligar")),
     SOC_TARGET("Energia", "Meta de bateria (%)", 25..70),
     ROTATION("Tela", "Rotação", 1..2, mapOf(1 to "Horizontal", 2 to "Vertical")),
     ADB_BRIGHTNESS("Tela", "Brilho", 1..255),
     VOLUME("Mídia", "Volume (%)", 0..100),
-    PLAY("Mídia", "Play"),
-    RADIO("Mídia", "Play Rádio"),
-    BLUETOOTH("Mídia", "Modo Bluetooth"),
+    PLAY("Mídia", "Play/Pause", 0..2, mapOf(0 to "Play", 1 to "Pause", 2 to "Alternar")),
+    MEDIA_MODE("Mídia", "Alterar modo", 0..1, mapOf(0 to "Alterar", 1 to "Abrir")),
     OPEN("Apps", "Abrir"),
     CLOSE("Apps", "Fechar"),
     NOTICE("Notificação", "Notificação");
 
     val comparison get() = this in listOf(BATTERY, WINDOW_LEVEL, TEMP, FAN)
-    val mediaSource get() = this == RADIO || this == BLUETOOTH
-    val app get() = this in listOf(OPEN, CLOSE, RADIO, BLUETOOTH)
+    val mediaSource get() = this == MEDIA_MODE
+    val app get() = this in listOf(OPEN, CLOSE)
     val effect get() = this !in setOf(ENTER_PARK, SESSION_START_PARK, LOCATION, BATTERY, WINDOW_LEVEL, LOCKED, DOOR, LIGHT)
     val event get() = !effect || this in setOf(AC, TEMP, FAN, ENERGY, REGEN)
 }
@@ -53,26 +53,29 @@ internal data class AutomationStep(
         op in listOf("=", "<", ">", "<=", ">=") && (kind.comparison || op == "=") &&
         when (kind) {
             AutomationKind.WINDOW -> area in 0..4
-            AutomationKind.WINDOW_LEVEL -> area in 1..4
-            AutomationKind.DOOR, AutomationKind.MOVE_DOOR -> area in 1..4 || area == 6
+            AutomationKind.WINDOW_LEVEL -> area in 0..4
+            AutomationKind.DOOR -> area in 0..4 || area == 6
+            AutomationKind.MOVE_DOOR -> area in 1..4
+            AutomationKind.MEDIA_MODE -> text.isNotBlank()
             AutomationKind.NOTICE -> text.isNotBlank()
             AutomationKind.LOCATION -> zone != null || (lat != null && lat in -90.0..90.0 &&
-                lng != null && lng in -180.0..180.0 && radius in 10..500)
-            else -> !kind.app || kind.mediaSource || text.isNotBlank()
+                lng != null && lng in -180.0..180.0 && radius in 10..100)
+            else -> !kind.app || text.isNotBlank()
         }
 
-    fun summary(condition: Boolean = false): String {
+    fun summary(): String {
         val target = when (area) { 0 -> "Todos"; 6 -> "Porta-malas"; else -> area.toString() }
         val choice = kind.options[value]
         return when (kind) {
-            AutomationKind.LOCATION -> (if (condition) listOf("Estar no local", "Fora do local")
-                else listOf("Ao chegar", "Ao sair"))[value] +
+            AutomationKind.LOCATION -> listOf("Ao chegar no local", "Ao sair no local")[value] +
                 if (zone != null) " · $label" else " · $radius m ($lat, $lng)"
             AutomationKind.NOTICE -> text
-            AutomationKind.WINDOW, AutomationKind.DOOR, AutomationKind.MOVE_DOOR -> "${kind.title} · $target · $choice"
-            AutomationKind.WINDOW_LEVEL -> "Vidro $area $op $value%"
+            AutomationKind.DOOR -> if (area != 0) "Porta · $target · $choice" else
+                if (value == 0) "Todas as portas · Fechadas" else "Qualquer porta · Aberta"
+            AutomationKind.MEDIA_MODE -> "$choice · ${label.ifBlank { text }}"
+            AutomationKind.WINDOW, AutomationKind.MOVE_DOOR -> "${kind.title} · $target · $choice"
+            AutomationKind.WINDOW_LEVEL -> if (area == 0) "Todos os vidros $op $value%" else "Vidro $area $op $value%"
             else -> when {
-                kind.mediaSource && text.isEmpty() -> "${kind.title} · direto"
                 kind.app -> "${kind.title} $label"
                 choice != null -> "${kind.title} · $choice"
                 kind.range.first != kind.range.last -> "${kind.title} $op $value"
@@ -81,9 +84,30 @@ internal data class AutomationStep(
         }
     }
 
+    val grouped get() = area == 0 && kind in listOf(AutomationKind.DOOR, AutomationKind.WINDOW_LEVEL)
+
+    fun evaluateSignals(read: (Signal) -> Double?): Boolean? {
+        if (grouped) {
+            val states = (1..4).map { read(copy(area = it).signal()!!) }
+            if (kind == AutomationKind.DOOR && value == 1 && states.contains(1.0)) return true
+            if (states.any { it == null }) return null
+            return states.all { compare(it!!) }
+        }
+        if (kind == AutomationKind.LIGHT) {
+            val selector = read(Signal.SELECTOR) ?: when {
+                read(Signal.LOW) == 1.0 -> 4.0
+                read(Signal.SIDE) == 1.0 -> 3.0
+                read(Signal.LOW) == 0.0 && read(Signal.SIDE) == 0.0 -> 1.0
+                else -> return null
+            }
+            return compare(selector)
+        }
+        return signal()?.let(read)?.let(::compare)
+    }
+
     fun signal(): Signal? = when (kind) {
-        AutomationKind.WINDOW_LEVEL -> Signal.valueOf("WINDOW$area")
-        AutomationKind.DOOR -> if (area == 6) Signal.BOOT else Signal.valueOf("DOOR$area")
+        AutomationKind.WINDOW_LEVEL -> if (area == 0) null else Signal.valueOf("WINDOW$area")
+        AutomationKind.DOOR -> if (area == 0) null else if (area == 6) Signal.BOOT else Signal.valueOf("DOOR$area")
         AutomationKind.LOCKED -> Signal.LOCK_STATUS
         AutomationKind.LIGHT -> Signal.SELECTOR
         AutomationKind.AC -> Signal.AC
@@ -108,13 +132,21 @@ internal data class AutomationStep(
 
     companion object {
         fun read(j: JSONObject): AutomationStep {
-            val kind = AutomationKind.valueOf(j.getString("kind"))
+            val raw = j.getString("kind")
+            if (raw == "RADIO" || raw == "BLUETOOTH") {
+                val pkg = j.optString("text")
+                val source = if (raw == "RADIO") "Rádio" else "Bluetooth"
+                return AutomationStep(AutomationKind.MEDIA_MODE, if (pkg.isBlank()) 0 else 1,
+                    text = pkg.ifBlank { source }, label = j.optString("label").ifBlank { source })
+            }
+            val kind = if (raw == "MOVE_DOOR" && j.getInt("area") == 6) AutomationKind.TRUNK
+                else AutomationKind.valueOf(raw)
             val value = j.getInt("value")
             // A primeira versão salvava zero para a chamada sem argumentos.
             return AutomationStep(kind, if (kind == AutomationKind.LIGHT_OFF && value == 0) 1 else value,
             j.getInt("area"), j.getString("op"), j.optString("text"), j.optString("label"),
             if (j.has("lat")) j.getDouble("lat") else null,
-            if (j.has("lng")) j.getDouble("lng") else null, j.optInt("radius", 50),
+            if (j.has("lng")) j.getDouble("lng") else null, j.optInt("radius", 50).coerceAtMost(100),
             if (j.has("zone")) j.getLong("zone") else null)
         }
     }
@@ -129,7 +161,14 @@ internal data class AutomationPlan(
     fun matches(test: (AutomationStep) -> Boolean) = conditions.isEmpty() ||
         if (any) conditions.any(test) else conditions.all(test)
 
+    fun conflict(): String? = when {
+        trigger in conditions -> "O gatilho não pode repetir uma condição."
+        conditions.distinct().size != conditions.size -> "Essa condição já foi adicionada."
+        else -> null
+    }
+
     fun row(): Row {
+        conflict()?.let { throw IllegalArgumentException(it) }
         require(name.isNotBlank()) { "Nome da automação obrigatório" }
         require(trigger != null && trigger.kind.event && trigger.valid()) { "Escolha um gatilho" }
         require(conditions.all { it.kind.event && it.valid() && it.kind != AutomationKind.SESSION_START_PARK })

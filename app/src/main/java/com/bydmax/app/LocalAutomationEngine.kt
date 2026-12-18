@@ -143,6 +143,7 @@ internal class LocalAutomationEngine(
                 else inside[step]?.let { it == (step.value == 0) }
             else -> {
                 val v = snapshot ?: return null
+                if (step.grouped || step.kind == AutomationKind.LIGHT) return step.evaluateSignals { v.value(it) }
                 val n = if (step.kind == AutomationKind.BATTERY) v.battery else step.signal()?.let { v.value(it) }
                 n?.takeIf { it.isFinite() && !VehicleCapabilities.absent(it) && it >= 0 }?.let(step::compare)
             }

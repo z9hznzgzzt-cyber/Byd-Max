@@ -1,5 +1,11 @@
 # Histórico do BYD Max
 
+## 0.7.2-fix.2 · código 41
+
+- Contraste dos botões, avisos visuais de efeitos, validação de condições repetidas e localização com raio de 10 a 100 m.
+- Grupos de vidros e portas, porta-malas com alternância, luzes internas e leitura alternativa dos faróis.
+- Mídia com alteração de fonte, abertura de apps, Play/Pause e confirmação do volume via HAL, Android ou ADB local. Conversão de ações anteriores na leitura.
+
 ## 0.7.2-fix.1 · código 41
 
 - Luz interna via `setting.turnOffInsideLight(int)` com 1 ou 2 e fallback para a assinatura sem argumentos. A abertura de apps, rádio e Bluetooth usa o gate local. Rádio e Bluetooth enviam Play também no modo direto.

@@ -2,9 +2,7 @@ package com.bydmax.app
 
 import android.content.Context
 import android.content.Intent
-import android.media.AudioManager
 import android.os.SystemClock
-import android.view.KeyEvent
 import java.lang.reflect.Modifier
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -19,7 +17,10 @@ internal object AutomationCommands {
 
     fun supported(context: Context, step: AutomationStep, effect: Boolean, v: VehicleSnapshot?): Boolean {
         if (VehicleCommandController.shared.demo) return true
+        if (!effect && step.grouped) return (1..4).all { v?.value(step.copy(area = it).signal()) != null }
         if (!effect) return when (step.kind) {
+            AutomationKind.LIGHT -> Signal.values().any { it.device == "light" && v?.value(it) != null } ||
+                BydVehicleRepository(context).device("light.BYDAutoLightDevice") != null
             AutomationKind.BATTERY -> v?.battery != null
             AutomationKind.LOCATION, AutomationKind.ENTER_PARK, AutomationKind.SESSION_START_PARK -> true
             else -> step.signal()?.let { v?.value(it) } != null
@@ -36,8 +37,11 @@ internal object AutomationCommands {
             AutomationKind.LOCK -> v?.value(Signal.LOCK_STATUS) != null && VehicleCapabilities.flag(context, "CAR_SETTINGS") == 1
             AutomationKind.LIGHT_OFF -> VehicleCapabilities.flag(context, "READING_LIGHT") == 1 ||
                 VehicleCapabilities.flag(context, "CAR_SETTINGS") == 1
-            AutomationKind.MOVE_DOOR -> VehicleCapabilities.flag(context, if (step.area == 6) "ELECTRIC_BACK_DOOR" else "ELECTRIC_DOOR") == 1 &&
-                v?.value(step.copy(kind = AutomationKind.DOOR).signal()) != null
+            AutomationKind.TRUNK -> VehicleCapabilities.flag(context, "ELECTRIC_BACK_DOOR") == 1 ||
+                BydVehicleRepository(context).device(VehicleCapabilities.BODY)?.javaClass?.methods?.any {
+                    it.name == "setBackDoorCtrlState" && it.parameterTypes.toList() == listOf(Integer.TYPE)
+                } == true
+            AutomationKind.MOVE_DOOR -> VehicleCapabilities.flag(context, "ELECTRIC_DOOR") == 1
             AutomationKind.REGEN, AutomationKind.SOC_TARGET, AutomationKind.DRIVE, AutomationKind.ENERGY ->
                 VehicleCapabilities.flag(context, "CAR_SETTINGS") == 1 && when (step.kind) {
                     AutomationKind.ENERGY -> v?.value(Signal.ENERGY) != null
@@ -71,24 +75,12 @@ internal object AutomationCommands {
                 if (step.kind == AutomationKind.CLOSE) it.stopLauncherApp(app, step.text)
                 else it.run("settings put system screen_brightness $n")
             }
-            AutomationKind.VOLUME -> {
-                val audio = app.getSystemService(AudioManager::class.java) ?: throw UnsupportedOperationException()
-                if (audio.isVolumeFixed) throw UnsupportedOperationException()
-                audio.setStreamVolume(AudioManager.STREAM_MUSIC, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * n / 100, 0)
-            }
-            AutomationKind.PLAY, AutomationKind.OPEN, AutomationKind.RADIO, AutomationKind.BLUETOOTH -> {
-                if (step.kind.app && step.text.isNotEmpty()) {
-                    val intent = app.packageManager.getLaunchIntentForPackage(step.text)
-                        ?: throw UnsupportedOperationException()
-                    app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    if (step.kind.mediaSource) Thread.sleep(500) // aguarda a sessão de mídia
-                }
-                if (step.kind != AutomationKind.OPEN) {
-                    if (!ready()) throw BydCommandPort.Blocked("Sessão inativa")
-                    val audio = app.getSystemService(AudioManager::class.java) ?: throw UnsupportedOperationException()
-                    for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP))
-                        audio.dispatchMediaKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_MEDIA_PLAY))
-                }
+            AutomationKind.VOLUME -> AutomationMedia.volume(app, n, ::ready)
+            AutomationKind.PLAY -> AutomationMedia.key(app, n)
+            AutomationKind.MEDIA_MODE -> AutomationMedia.mode(app, step, ::ready)
+            AutomationKind.OPEN -> {
+                val intent = app.packageManager.getLaunchIntentForPackage(step.text) ?: throw UnsupportedOperationException()
+                app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             else -> {
                 val repo = BydVehicleRepository(app)
@@ -105,17 +97,33 @@ internal object AutomationCommands {
     }
 
     // Sem inferir códigos de escrita a partir do índice do botão ou de FeatureId.
+    fun trunkCommand(request: Int, state: Double?): Int = when (request) {
+        0, 1 -> request
+        2 -> when (state) {
+            0.0 -> 1
+            1.0 -> 0
+            else -> error("Estado do porta-malas indisponível")
+        }
+        else -> error("Comando inválido")
+    }
+
     private fun optional(repo: BydVehicleRepository, step: AutomationStep, active: () -> Boolean): String {
-        val trunk = step.area == 6
+        val trunk = step.kind == AutomationKind.TRUNK
+        val command = if (trunk && step.value == 2) {
+            val body = repo.device(VehicleCapabilities.BODY) ?: throw UnsupportedOperationException()
+            val state = runCatching { repo.scalar(body, Signal.BOOT) }.getOrNull()
+                ?: VehicleCommandController.shared.current?.value(Signal.BOOT)
+            trunkCommand(step.value, state)
+        } else step.value
         val (device, name, constant) = when (step.kind) {
             AutomationKind.LIGHT_OFF -> Triple(VehicleCapabilities.SET, "turnOffInsideLight", "")
             AutomationKind.DRIVE -> Triple(ENERGY_DEVICE, "setOperationMode",
                 "OPERATION_MODE_" + listOf("ECO", "NORMAL", "SPORT")[step.value])
             AutomationKind.ENERGY -> Triple(ENERGY_DEVICE, "setEnergyMode",
                 "ENERGY_MODE_" + listOf("", "EV", "EV_ONLY", "HEV")[step.value])
-            AutomationKind.MOVE_DOOR -> Triple(VehicleCapabilities.BODY,
+            AutomationKind.TRUNK, AutomationKind.MOVE_DOOR -> Triple(VehicleCapabilities.BODY,
                 if (trunk) "setBackDoorCtrlState" else "setDoorCtrlState",
-                (if (trunk) "BACK_DOOR_CTRL_STATE_" else "DOOR_CTRL_STATE_") + if (step.value == 1) "OPEN" else "CLOSE")
+                (if (trunk) "BACK_DOOR_CTRL_STATE_" else "DOOR_CTRL_STATE_") + if (command == 1) "OPEN" else "CLOSE")
             else -> throw UnsupportedOperationException()
         }
         val target = repo.device(device) ?: throw UnsupportedOperationException()
@@ -127,8 +135,8 @@ internal object AutomationCommands {
         if (step.kind == AutomationKind.MOVE_DOOR && !trunk) args.add(step.area)
         if (constant.isNotEmpty()) {
             val field = target.javaClass.fields.find { it.name == constant && it.type == Integer.TYPE &&
-                Modifier.isStatic(it.modifiers) && Modifier.isFinal(it.modifiers) } ?: throw UnsupportedOperationException()
-            args.add(field.getInt(null))
+                Modifier.isStatic(it.modifiers) && Modifier.isFinal(it.modifiers) }
+            args.add(field?.getInt(null) ?: if (trunk) command else throw UnsupportedOperationException())
         }
         fun resolve() = target.javaClass.methods.find { it.name == name && !Modifier.isStatic(it.modifiers) &&
             it.parameterTypes.toList() == List(args.size) { Integer.TYPE } &&

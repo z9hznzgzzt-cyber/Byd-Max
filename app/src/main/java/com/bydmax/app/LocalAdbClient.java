@@ -40,6 +40,12 @@ final class LocalAdbClient implements AutoCloseable {
     }
 
     static boolean approved(String command) {
+        for (String prefix : new String[]{"cmd media_session volume --stream 3 --set ", "media volume --stream 3 --set "}) {
+            if (command.startsWith(prefix)) {
+                String level = command.substring(prefix.length());
+                return level.matches("0|[1-9][0-9]{0,2}") && Integer.parseInt(level) <= 255;
+            }
+        }
         String pkg="com.bydmax.app";
         if(command.equals("cmd notification allow_listener "+pkg+"/"+pkg+".MediaAccess") ||
                 command.equals("settings put secure accessibility_enabled 1") ||

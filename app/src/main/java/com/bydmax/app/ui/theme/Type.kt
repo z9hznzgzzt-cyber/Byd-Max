@@ -1,6 +1,7 @@
 package com.bydmax.app.ui.theme
 
 import androidx.compose.material.Typography
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -35,9 +36,9 @@ object DashboardTypography {
 
 val DashboardMaterialTypography = Typography(
     defaultFontFamily = FontFamily.SansSerif,
-    h5 = DashboardTypography.CardTitle,
-    body2 = DashboardTypography.Body,
-    button = DashboardTypography.ButtonLabel,
+    h5 = DashboardTypography.CardTitle.copy(color = Color.Unspecified),
+    body2 = DashboardTypography.Body.copy(color = Color.Unspecified),
+    button = DashboardTypography.ButtonLabel.copy(color = Color.Unspecified),
     /* Example override for additional styles if defined in dashboard_styles.xml:
     h6 = TextStyle(
         fontFamily = FontFamily.SansSerif,

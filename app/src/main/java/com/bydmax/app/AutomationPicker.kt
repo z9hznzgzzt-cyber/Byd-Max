@@ -28,13 +28,14 @@ import kotlin.math.roundToInt
     }
 }
 
-@Composable internal fun StepPicker(owner: MainActivity, block: AutomationBlock, initial: AutomationStep?,
+@Composable internal fun StepPicker(owner: MainActivity, block: AutomationBlock, initial: AutomationStep?, validate: (AutomationStep) -> String?,
                                     cancel: () -> Unit, done: (AutomationStep) -> Unit) {
     var group by remember { mutableStateOf(initial?.kind?.group) }
     var selected by remember { mutableStateOf(initial) }
     val effect = block == AutomationBlock.DO
+    var error by remember(selected) { mutableStateOf<String?>(null) }
     val kinds = AutomationKind.entries.filter {
-        if (effect) it.effect else it.event && (block != AutomationBlock.IF || it != AutomationKind.SESSION_START_PARK)
+        if (effect) it.effect && (it != AutomationKind.MOVE_DOOR || VehicleCapabilities.flag(owner, "ELECTRIC_DOOR") == 1) else it.event && (block != AutomationBlock.IF || it != AutomationKind.SESSION_START_PARK)
     }
     val vehicle = VehicleCommandController.shared
     var snapshot by remember { mutableStateOf(vehicle.current) }
@@ -81,7 +82,8 @@ import kotlin.math.roundToInt
                         }
                     }
                 }
-                if (step != null) Button({ done(step) }, Modifier.fillMaxWidth(),
+                error?.let { Text(it, color = MaterialTheme.colors.error) }
+                if (step != null) Button({ error = validate(step); if (error == null) done(step) }, Modifier.fillMaxWidth(),
                     enabled = step.valid() && available(step)) { Text("Confirmar") }
             }
         }
@@ -93,8 +95,7 @@ import kotlin.math.roundToInt
     val effect = block == AutomationBlock.DO
     if (k == AutomationKind.LOCATION) {
         var status by remember { mutableStateOf("") }
-        val modes = if (block == AutomationBlock.IF) mapOf(0 to "Estar no local", 1 to "Fora do local")
-            else mapOf(0 to "Ao chegar", 1 to "Ao sair")
+        val modes = mapOf(0 to "Ao chegar no local", 1 to "Ao sair no local")
         Choices(modes, step.value) { update(step.copy(value = it)) }
         var waiting by remember { mutableStateOf(false) }
         val current by rememberUpdatedState(step)
@@ -140,14 +141,14 @@ import kotlin.math.roundToInt
                     waiting = false
                     status = "GPS indisponível · verifique a permissão"
                 }
-                onDispose { runCatching { gps?.removeUpdates(listener) }.getOrNull() }
+                onDispose { gps?.removeUpdates(listener) }
             }
         }
         if (step.lat != null) Text("${step.lat}, ${step.lng}")
         Text(status)
         if (step.zone == null) {
             Text("Raio · ${step.radius} m")
-            Slider(step.radius.toFloat(), { update(step.copy(radius = it.roundToInt())) }, valueRange = 10f..500f)
+            Slider(step.radius.toFloat(), { update(step.copy(radius = it.roundToInt())) }, valueRange = 10f..100f)
             Choices(listOf(10, 25, 50, 100).associateWith { "$it m" }, step.radius) { update(step.copy(radius = it)) }
         } else Text("Local salvo · ${step.label}")
         return
@@ -155,6 +156,14 @@ import kotlin.math.roundToInt
     if (k == AutomationKind.NOTICE) {
         OutlinedTextField(step.text, { update(step.copy(text = it)) }, label = { Text("Mensagem no carro") },
             placeholder = { Text("Carregar") })
+        return
+    }
+    if (k.mediaSource) {
+        val sources = remember { AutomationMedia.sources(owner) }
+        Text("Ação")
+        Choices(k.options, step.value) { update(step.copy(value = it)) }
+        Text("Fonte")
+        Choices(sources, step.text) { update(step.copy(text = it, label = sources.getValue(it))) }
         return
     }
     if (k.app) {
@@ -165,19 +174,8 @@ import kotlin.math.roundToInt
                 info.activityInfo.packageName != owner.packageName && (k != AutomationKind.CLOSE ||
                     info.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM == 0)
             }.associate { it.activityInfo.packageName to it.loadLabel(pm).toString() }
-                .filter { (pkg, label) ->
-                    when (k) {
-                        AutomationKind.RADIO -> Regex("r[aá]dio|\\bfm\\b", RegexOption.IGNORE_CASE).containsMatchIn("$pkg $label")
-                        AutomationKind.BLUETOOTH -> Regex("bluetooth|btmusic|btaudio", RegexOption.IGNORE_CASE).containsMatchIn("$pkg $label")
-                        else -> true
-                    }
-                }
         }
-        if (k.mediaSource) {
-            TextButton({ update(step.copy(text = "", label = "")) }, Modifier.fillMaxWidth()) {
-                Text((if (step.text.isEmpty()) "✓ " else "") + "Direto · Play na sessão de mídia ativa")
-            }
-        } else if (packages.isEmpty()) Text("Nenhum app compatível")
+        if (packages.isEmpty()) Text("Nenhum app compatível")
         packages.toList().sortedBy { it.second }.forEach { (pkg, label) ->
             TextButton({ update(step.copy(text = pkg, label = label)) }, Modifier.fillMaxWidth()) {
                 Text(if (step.text == pkg) "✓ $label" else label)
@@ -187,9 +185,16 @@ import kotlin.math.roundToInt
     }
     if (k in listOf(AutomationKind.WINDOW, AutomationKind.WINDOW_LEVEL, AutomationKind.DOOR, AutomationKind.MOVE_DOOR)) {
         val positions = (1..4).associateWith { it.toString() }.toMutableMap()
-        if (k == AutomationKind.WINDOW) positions[0] = "Todos"
-        if (k == AutomationKind.DOOR || k == AutomationKind.MOVE_DOOR) positions[6] = "Porta-malas"
+        if (k == AutomationKind.WINDOW || k == AutomationKind.WINDOW_LEVEL) positions[0] = "Todos"
+        if (k == AutomationKind.DOOR) {
+            positions[0] = "Todas"
+            positions[6] = "Porta-malas"
+        }
         Choices(positions, step.area) { update(step.copy(area = it)) }
+        if (k == AutomationKind.DOOR && step.area == 0) {
+            Choices(mapOf(0 to "Todas fechadas", 1 to "Qualquer aberta"), step.value) { update(step.copy(value = it)) }
+            return
+        }
     }
     if (!effect && k.comparison) Choices(listOf("<=", "<", ">=", ">", "=").associateWith { it }, step.op) {
         update(step.copy(op = it))

@@ -169,7 +169,7 @@ internal enum class AutomationBlock(val title: String) { WHEN("Ao..."), IF("Se..
                     }
                     list.forEachIndexed { index, step ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(step.summary(block == AutomationBlock.IF), Modifier.weight(1f)
+                            Text(step.summary(), Modifier.weight(1f)
                                 .clickable { picker = block to index }.padding(vertical = 14.dp))
                             TextButton({ update(block, index, null) }) { Text("Remover") }
                         }
@@ -189,7 +189,13 @@ internal enum class AutomationBlock(val title: String) { WHEN("Ao..."), IF("Se..
     }
     Button(save, Modifier.fillMaxWidth(), enabled = p.cooldown >= 60) { Text("Salvar") }
     picker?.let { (block, index) ->
-        StepPicker(owner, block, steps(block).getOrNull(index), { picker = null }) {
+        StepPicker(owner, block, steps(block).getOrNull(index), { candidate ->
+            when (block) {
+                AutomationBlock.WHEN -> p.copy(trigger = candidate).conflict()
+                AutomationBlock.IF -> p.copy(conditions = p.conditions.filterIndexed { i, _ -> i != index } + candidate).conflict()
+                AutomationBlock.DO -> null
+            }
+        }, { picker = null }) {
             update(block, index, it)
             picker = null
         }

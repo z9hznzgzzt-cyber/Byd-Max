@@ -9,6 +9,7 @@ import android.os.*
 import android.provider.Settings
 import android.view.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.material.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -63,6 +64,8 @@ internal object AutomationAlerts {
                 return@post
             }
             val id = ++next
+            remove?.invoke()
+            remove = null
             current = id
             expires = SystemClock.elapsedRealtime() + 15000
             pending = { run ->
@@ -82,14 +85,16 @@ internal object AutomationAlerts {
         }
     }
 
-    private fun banner(activity: MainActivity, name: String, id: Int, overlay: Boolean): Boolean {
+    private fun banner(activity: MainActivity, name: String, id: Int, overlay: Boolean, effect: Boolean = false): Boolean {
         val view = ComposeView(activity)
         view.setViewTreeLifecycleOwner(activity)
         view.setViewTreeSavedStateRegistryOwner(activity)
         view.setContent {
             DashboardTheme {
                 Surface(elevation = 10.dp) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp),
+                    if (effect) Text(name, Modifier.fillMaxWidth().clickable { dismissEffect(id) }.padding(18.dp),
+                        style = MaterialTheme.typography.h6)
+                    else Row(Modifier.fillMaxWidth().padding(12.dp),
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Text(name, Modifier.weight(1f), maxLines = 2)
                         TextButton({ answer(id, false) }) { Text("Ignorar") }
@@ -115,12 +120,26 @@ internal object AutomationAlerts {
         }.getOrDefault(false)
     }
 
+    private fun dismissEffect(id: Int) {
+        if (pending != null || current != id) return
+        remove?.invoke()
+        remove = null
+    }
+
     fun result(app: Context, step: AutomationStep, outcome: String, manual: Boolean, dry: Boolean) {
         main.post {
             val prefix = if (dry) "Dry-run · " else ""
             val message = if (step.kind == AutomationKind.NOTICE && outcome.startsWith("EXECUTADO")) step.text
                 else "${prefix}Efeito: ${step.summary()}"
-            notify(app, message, ++next, false, if (manual || !outcome.startsWith("EXECUTADO")) outcome else null)
+            val id = ++next
+            host.get()?.takeIf { pending == null }?.let { activity ->
+                dismissEffect(current)
+                current = id
+                if (!Settings.canDrawOverlays(activity) || !banner(activity, message, id, true, true))
+                    banner(activity, message, id, false, true)
+                main.postDelayed({ dismissEffect(id) }, 4000)
+            }
+            notify(app, message, id, false, if (manual || !outcome.startsWith("EXECUTADO")) outcome else null)
             if (manual) feedback?.invoke("$prefix${step.summary()} · $outcome")
         }
     }
