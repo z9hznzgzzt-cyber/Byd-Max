@@ -1,5 +1,12 @@
 # Histórico do BYD Max
 
+## 0.7.2 · código 41
+
+- Automação v2 em Kotlin e Compose com lista, editor, categorias por capacidade, GPS local, testes manuais e histórico. O motor combina um gatilho com condições E/OU, confirmação opcional de 15 s e fila única com pausa fixa de 2 s. Cada efeito passa novamente pelo SafetyGate.
+- SQLite v6 acrescenta `trigger_json`, `conditions_json`, `condition_logic`, `actions_json` e `ask_before_run`. A leitura aceita o formato anterior. Novas gravações validam nomes na transação sem apagar duplicatas antigas.
+- Notificações locais por efeito, controle de mídia e apps, ADB restrito ao loopback. Comandos opcionais exigem suporte do firmware. Sem validação física no veículo nesta entrega.
+- Cluster com heartbeat de 1 s, watchdog de 3 s e restauração 18 + 0 por IPC ao encerrar normalmente. Lista de comandos permitidos preservada.
+
 ## 0.7.1 · código 40
 
 - **Modo Valet (Java/XML):**

@@ -8,7 +8,7 @@ import static com.bydmax.app.CommandResult.*;
 /** Estado compartilhado na thread da interface. A simulação nunca chama o adaptador real. */
 final class VehicleCommandController {
     static final VehicleCommandController shared = new VehicleCommandController();
-    VehicleSnapshot current;
+    volatile VehicleSnapshot current;
     private VehicleFeed feed;
     private final java.util.concurrent.atomic.AtomicLong session = new java.util.concurrent.atomic.AtomicLong();
     private boolean pending;

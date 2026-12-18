@@ -1,6 +1,6 @@
-# BYD Max · 0.7.1 (40)
+# BYD Max · 0.7.2 (41)
 
-Aplicativo independente para BYD com DiLink 3.0+. Referência Song Pro DM-i 2025, Android 10 ARM64. A/C integralmente validado no veículo na 0.6.3. Dados locais em SQLite v5 (preservando `safe_zones`, `automation_rules`, `automation_log` e `valet_sessions`). Pipeline HAL otimizado, camada DM-i (`DmiPowertrainMapper`), bateria com 1 casa decimal (`XX,X%`), TPMS reativo (`kPa`/`PSI`), ADB Bootstrap local (`127.0.0.1:5555`) e Daemon Privilegiado de Cluster (`app_process64` + `AutoContainer`).
+Aplicativo independente para BYD com DiLink 3.0+. Referência Song Pro DM-i 2025, Android 10 ARM64. A/C integralmente validado no veículo na 0.6.3. Dados locais em SQLite v6 (preservando `safe_zones`, `automation_rules`, `automation_log` e `valet_sessions`). Pipeline HAL otimizado, camada DM-i (`DmiPowertrainMapper`), bateria com 1 casa decimal (`XX,X%`), TPMS reativo (`kPa`/`PSI`), ADB Bootstrap local (`127.0.0.1:5555`) e Daemon Privilegiado de Cluster (`app_process64` + `AutoContainer`).
 
 ## Controles adaptativos
 
@@ -12,13 +12,18 @@ Rotação usa a orientação do Android, mesmo sem getPadRotation(), e oferece *
 
 ## Automação local e Modo Valet
 
-Em **Configurações → Veículo → Automação e Zonas**, cadastre `safe_zones` (GPS atual ou coordenadas manuais), regras offline e acompanhe o `automation_log`. O toggle mestre começa desligado, regras novas iniciam em `dry_run = 1` com cooldown mínimo de 60 s, a saída de zona aplica histerese e qualquer ação física segue subordinada ao `SafetyGate` (modo Real, `P`, 0 km/h e leitura HAL ≤ 1 s).
+Em **Configurações → Veículo → Automação**, toque em **Nova automação**, dê um nome único e escolha um gatilho em **Ao...**. Combine as condições opcionais de **Se...** com E ou OU. Adicione os efeitos de **Fazer...** na ordem desejada. A fila espera 2 segundos após cada efeito. Para usar localização, capture o GPS atual no modo Real e escolha um raio de 10 a 500 m. A saída usa uma margem para evitar oscilações.
+
+O mestre começa desligado. Ligue também a regra na lista. O cooldown mínimo é de 60 s. **Perguntar antes de ativar** aguarda até 15 s. Sem resposta, a regra é ignorada. Permita notificações e, para o banner sobre outros apps, a sobreposição pelo ADB local. Os disparos usam a telemetria e o GPS recebidos enquanto a tela principal está ativa.
+
+**Testar** usa os efeitos atuais, inclusive antes de salvar. Ignora o mestre, o interruptor da regra, o gatilho, as condições, o cooldown e a confirmação. **Dry-run** começa ligado e registra a simulação no histórico. Com ele desligado o teste pode comandar o carro. SafetyGate e Valet permanecem ativos. Ações físicas exigem modo Real, P, velocidade zero e leitura HAL de até 1 s. A disponibilidade depende dos sinais e métodos da central. Rádio e Bluetooth abrem o app compatível escolhido. Fechar apps requer ADB local e só aceita apps de usuário com ícone de inicialização.
+
 
 Em **Configurações → Veículo → Modo Valet**, defina um PIN local (4–6 dígitos, armazenado com SHA-256 + salt). A ativação exige permissão `ACCESS_FINE_LOCATION` e GPS ativo (sem GMS), ancora a Safe Zone apenas com fix válido (≤ 50 m) e monitora continuamente enquanto ativo. Na tela minimalista ativa, um alerta visual destaca excesso de velocidade acima do limite configurado; ao desativar com o PIN, o app exibe o resumo da sessão (`valet_sessions`).
 
 ## ADB Local e Daemon de Cluster (`AutoContainer`)
 
-Em **Configurações → ADB Local**, acompanhe o status do ADB loopback (`127.0.0.1:5555`) e gerencie o **Daemon de Cluster (`app_process64`)**, com autenticação IPC por token efêmero, watchdog automático de 6 s (restaurando `18 + 0` em caso de desconexão) e testes idempotentes dos modos `16` (tela cheia), `17` (meia-tela) e `18` (Original BYD, nunca bloqueado pelo `SafetyGate`). Detalhes técnicos em [`docs/CLUSTER_DAEMON.md`](docs/CLUSTER_DAEMON.md).
+Em **Configurações → ADB Local**, acompanhe o status do ADB loopback (`127.0.0.1:5555`) e gerencie o **Daemon de Cluster (`app_process64`)**, com autenticação IPC por token efêmero, heartbeat de 1 s, restauração ao fechar e watchdog de 3 s (restaurando `18 + 0` em caso de desconexão) e testes idempotentes dos modos `16` (tela cheia), `17` (meia-tela) e `18` (Original BYD, nunca bloqueado pelo `SafetyGate`). Detalhes técnicos em [`docs/CLUSTER_DAEMON.md`](docs/CLUSTER_DAEMON.md).
 
 ## Fluxo DM-i, Bateria Precisa e TPMS
 

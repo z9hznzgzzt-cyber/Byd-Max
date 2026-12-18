@@ -6,14 +6,14 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * Watchdog de segurança do daemon de cluster.
  *
- * O cliente no app envia heartbeat autenticado a cada ~2 s.
- * Se o daemon ficar ~6 s sem heartbeat (app fechado, travado ou morto), o watchdog dispara
+ * O cliente no app envia heartbeat autenticado a cada ~1 s.
+ * Se o daemon ficar ~3 s sem heartbeat (app fechado, travado ou morto), o watchdog dispara
  * `onTimeout` (que restaura automaticamente Original BYD `18 + 0` e encerra o processo).
  */
 class ClusterWatchdog(
     private val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
     private val pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS,
-    private val clockMs: () -> Long = System::currentTimeMillis,
+    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val onTimeout: () -> Unit,
 ) {
     private val lastHeartbeatMs = AtomicLong(clockMs())
@@ -72,8 +72,8 @@ class ClusterWatchdog(
     }
 
     companion object {
-        const val HEARTBEAT_INTERVAL_MS = 2_000L
-        const val DEFAULT_TIMEOUT_MS = 6_000L
-        const val DEFAULT_POLL_INTERVAL_MS = 500L
+        const val HEARTBEAT_INTERVAL_MS = 1_000L
+        const val DEFAULT_TIMEOUT_MS = 3_000L
+        const val DEFAULT_POLL_INTERVAL_MS = 100L
     }
 }

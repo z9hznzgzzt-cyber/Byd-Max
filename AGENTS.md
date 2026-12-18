@@ -33,7 +33,7 @@ Este arquivo define apenas o **contrato vigente e as regras permanentes** do pro
 
 ## 3. Persistência (SQLite)
 
-- **Schema atual:** versão **5** (`safe_zones`, `automation_rules`, `automation_log`, `valet_sessions` com limites e excedentes).
+- **Schema atual:** versão **6** (`safe_zones`, `automation_rules`, `automation_log`, `valet_sessions` com limites e excedentes).
 - Toda migração futura deve ser **estritamente aditiva** (`CREATE TABLE IF NOT EXISTS` / `ALTER TABLE`), preservando 100% dos dados existentes e coberta por teste unitário de migração.
 
 ---

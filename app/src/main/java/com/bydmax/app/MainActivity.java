@@ -178,7 +178,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     private static final String[] TITLES = {"", "Tela e Tema", "Aplicativos", "Painel e Velocímetro",
             "Barra de Status", "Barra de Tarefas", "Sobre", "Diagnóstico",
             "Telemetria","Viagens e Consumo","Unidades","Conectividade","Privacidade",
-            "Automação e Zonas","Modo Valet","ADB Local"};
+            "Automação","Modo Valet","ADB Local"};
     private static final String[] HINTS = {"", "Aparência, cor e fundo", "Apps ocultos", "Prévia e estilo",
             "Relógio e transparência", "Navegação, clima e mídia", "BYD Max", "Teste DiLink",
             "Sinais e cards","Gravação, tarifas e marcos","Medidas e consumo","Redes, GPS e Bluetooth","Trajetos e mapas",
@@ -570,6 +570,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     protected void onResume() {
         super.onResume();
+        AutomationAlerts.attach(this);
         refreshTheme();
         refreshValetBanner();
         if (!DockOverlayService.active) DockOverlayService.recoverNavigationPolicy(this);
@@ -596,6 +597,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         handler.removeCallbacks(telemetryTick);
         stopGps();
         stopValetLocationUpdates();
+        AutomationAlerts.detach(this);
         super.onPause();
     }
 
@@ -733,6 +735,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         engineSound.stop();
         latestVehicle=null;
         demo = !demo;
+        if (demo) LocalAutomationEngine.shared(this).dispatchVehicleSnapshot(null, true);
         VehicleCommandController.shared.simulation(demo,demoSpeed.getProgress());
         if (demo) {
             stopGps();
@@ -769,6 +772,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
 
         stopValetLocationUpdates();
         notice.close();
+        if (isFinishing()) com.bydmax.app.cluster.ClusterDaemonManager.onAppFinish();
         super.onDestroy();
     }
 

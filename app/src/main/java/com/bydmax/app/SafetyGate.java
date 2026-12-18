@@ -65,6 +65,10 @@ final class SafetyGate {
         return speed==0 ? Decision.ALLOWED : Decision.STOP_REQUIRED;
     }
 
+    static Decision automationLocal(boolean demo) {
+        return demo ? Decision.SIMULATION : Decision.ALLOWED;
+    }
+
     static Decision adbBootstrap(boolean demo, Double speed) {
         if (demo) return Decision.SIMULATION;
         if (speed != null && Double.isFinite(speed) && speed > 0) return Decision.STOP_REQUIRED;

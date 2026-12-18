@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteDatabase;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Armazenamento SQLite v4 para safe_zones, automation_rules e automation_log. */
+/** Armazenamento SQLite v6 para safe_zones, automation_rules e automation_log. */
 final class AutomationStore {
     static final int MIN_COOLDOWN_SEC = 60;
     private static final String PREFS = "bydmax_automation";
@@ -45,9 +45,23 @@ final class AutomationStore {
         final boolean enabled;
         final int cooldownSec;
         final long lastTriggeredAt;
+        final String triggerJson, conditionsJson, conditionLogic, actionsJson;
+        final boolean askBeforeRun;
 
         AutomationRule(long id, String name, String triggerType, Long zoneId, String actionType,
                        int actionValue, boolean dryRun, boolean enabled, int cooldownSec, long lastTriggeredAt) {
+            this(id, name, triggerType, zoneId, actionType, actionValue, dryRun, enabled,
+                    cooldownSec, lastTriggeredAt, null, "[]", "AND", null, false);
+        }
+
+        AutomationRule(long id, String name, String triggerType, Long zoneId, String actionType,
+                       int actionValue, boolean dryRun, boolean enabled, int cooldownSec, long lastTriggeredAt,
+                       String triggerJson, String conditionsJson, String logic, String actionsJson, boolean ask) {
+            this.triggerJson = triggerJson;
+            this.conditionsJson = conditionsJson;
+            this.conditionLogic = logic;
+            this.actionsJson = actionsJson;
+            this.askBeforeRun = ask;
             this.id = id;
             this.name = name;
             this.triggerType = triggerType;
@@ -79,6 +93,7 @@ final class AutomationStore {
         }
     }
 
+    final java.util.concurrent.atomic.AtomicLong revision = new java.util.concurrent.atomic.AtomicLong();
     private final BydMaxDatabase database;
     private final SharedPreferences prefs;
 
@@ -125,6 +140,7 @@ final class AutomationStore {
 
     void deleteZone(long id) {
         database.getWritableDatabase().delete("safe_zones", "id = ?", new String[]{Long.toString(id)});
+        revision.incrementAndGet();
     }
 
     List<SafeZone> listZones() {
@@ -149,6 +165,11 @@ final class AutomationStore {
         if (rule.name == null || rule.name.trim().isEmpty()) throw new IllegalArgumentException("Nome obrigatório");
         ContentValues cv = new ContentValues();
         cv.put("name", rule.name.trim());
+        cv.put("trigger_json", rule.triggerJson);
+        cv.put("conditions_json", rule.conditionsJson);
+        cv.put("condition_logic", rule.conditionLogic);
+        cv.put("actions_json", rule.actionsJson);
+        cv.put("ask_before_run", rule.askBeforeRun ? 1 : 0);
         cv.put("trigger_type", rule.triggerType);
         if (rule.zoneId == null) cv.putNull("zone_id"); else cv.put("zone_id", rule.zoneId);
         cv.put("action_type", rule.actionType);
@@ -158,33 +179,59 @@ final class AutomationStore {
         cv.put("cooldown_sec", Math.max(MIN_COOLDOWN_SEC, rule.cooldownSec));
         cv.put("last_triggered_at", Math.max(0L, rule.lastTriggeredAt));
         SQLiteDatabase db = database.getWritableDatabase();
-        if (rule.id > 0) {
-            db.update("automation_rules", cv, "id = ?", new String[]{Long.toString(rule.id)});
-            return rule.id;
+        db.beginTransaction();
+        try {
+            try (Cursor c = db.rawQuery("SELECT 1 FROM automation_rules WHERE LOWER(TRIM(name)) = "
+                    + "LOWER(TRIM(?)) AND id <> ? LIMIT 1", new String[]{rule.name.trim(), Long.toString(rule.id)})) {
+                if (c.moveToFirst()) throw new IllegalArgumentException("Já existe uma automação com esse nome.");
+            }
+            long id = rule.id;
+            if (id > 0) {
+                if (rule.triggerJson != null) cv.remove("last_triggered_at");
+                if (db.update("automation_rules", cv, "id = ?", new String[]{Long.toString(id)}) != 1)
+                    throw new IllegalArgumentException("Automação removida");
+            } else {
+                id = db.insertOrThrow("automation_rules", null, cv);
+            }
+            db.setTransactionSuccessful();
+            return id;
+        } finally {
+            db.endTransaction();
+            revision.incrementAndGet();
         }
-        return db.insertOrThrow("automation_rules", null, cv);
+    }
+
+    void setEnabled(long id, boolean enabled) {
+        ContentValues cv = new ContentValues();
+        cv.put("enabled", enabled ? 1 : 0);
+        database.getWritableDatabase().update("automation_rules", cv, "id = ?", new String[]{Long.toString(id)});
+        revision.incrementAndGet();
     }
 
     void updateRuleLastTriggered(long ruleId, long tsMs) {
         ContentValues cv = new ContentValues();
         cv.put("last_triggered_at", tsMs);
         database.getWritableDatabase().update("automation_rules", cv, "id = ?", new String[]{Long.toString(ruleId)});
+        revision.incrementAndGet();
     }
 
     void deleteRule(long id) {
         database.getWritableDatabase().delete("automation_rules", "id = ?", new String[]{Long.toString(id)});
+        revision.incrementAndGet();
     }
 
     List<AutomationRule> listRules() {
         List<AutomationRule> out = new ArrayList<>();
         try (Cursor c = database.getReadableDatabase().rawQuery(
-                "SELECT id,name,trigger_type,zone_id,action_type,action_value,dry_run,enabled,cooldown_sec,last_triggered_at "
+                "SELECT id,name,trigger_type,zone_id,action_type,action_value,dry_run,enabled,cooldown_sec,last_triggered_at,"
+                        + "trigger_json,conditions_json,condition_logic,actions_json,ask_before_run "
                         + "FROM automation_rules ORDER BY id ASC", null)) {
             while (c.moveToNext()) {
                 Long zoneId = c.isNull(3) ? null : c.getLong(3);
                 out.add(new AutomationRule(c.getLong(0), c.getString(1), c.getString(2), zoneId,
                         c.getString(4), c.getInt(5), c.getInt(6) != 0, c.getInt(7) != 0,
-                        c.getInt(8), c.getLong(9)));
+                        c.getInt(8), c.getLong(9), c.getString(10), c.getString(11),
+                        c.getString(12), c.getString(13), c.getInt(14) != 0));
             }
         }
         return out;
@@ -197,7 +244,15 @@ final class AutomationStore {
         cv.put("trigger_summary", triggerSummary == null ? "" : triggerSummary);
         cv.put("action_summary", actionSummary == null ? "" : actionSummary);
         cv.put("result", result == null ? "" : result);
-        return database.getWritableDatabase().insertOrThrow("automation_log", null, cv);
+        SQLiteDatabase db = database.getWritableDatabase();
+        try {
+            return db.insertOrThrow("automation_log", null, cv);
+        } catch (android.database.sqlite.SQLiteConstraintException deleted) {
+            // A regra pode ter sido removida durante a confirmação ou entre efeitos.
+            if (ruleId == null) throw deleted;
+            cv.putNull("rule_id");
+            return db.insertOrThrow("automation_log", null, cv);
+        }
     }
 
     List<AutomationLogEntry> listLogs(int limit) {

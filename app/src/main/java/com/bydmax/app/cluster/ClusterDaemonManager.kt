@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
  * Gerenciador de ciclo de vida do daemon de cluster no processo do app:
  * - Gera token efêmero de sessão com `SecureRandom` a cada subida.
  * - Encerra instâncias anteriores (`bydmax_cluster_daemon`) e inicia via ADB local (`127.0.0.1:5555`).
- * - Mantém heartbeat autenticado a cada ~2 s enquanto conectado.
+ * - Mantém heartbeat autenticado a cada ~1 s enquanto conectado.
  * - Aplica `SafetyGate` para modos 16 e 17 (bloqueados com `speed > 0` ou Simular) e NUNCA bloqueia modo 18.
  */
 class ClusterDaemonControllerClient(
@@ -183,6 +183,12 @@ class ClusterDaemonControllerClient(
         applyIpcResponse(connected, ClusterDaemonStatus.ACTIVE)
     }
 
+    fun stopOnFinish() {
+        scheduler.execute {
+            if (synchronized(lock) { activeClient != null }) stopDaemonBlocking()
+        }
+    }
+
     fun stopDaemon() {
         scheduler.execute {
             stopDaemonBlocking()
@@ -199,6 +205,7 @@ class ClusterDaemonControllerClient(
         if (client != null) {
             try {
                 val resp = client.shutdown()
+                check(resp.ok) { resp.detail.orEmpty() }
                 updateSnapshot {
                     it.copy(
                         status = ClusterDaemonStatus.STOPPED,
@@ -209,8 +216,12 @@ class ClusterDaemonControllerClient(
                     )
                 }
                 return
-            } catch (_: Throwable) {
-                // Fallback: garante limpeza do processo caso o socket já tenha caído.
+            } catch (_: Exception) {
+                // Sem heartbeat, o watchdog ainda pode restaurar 18 + 0.
+                updateSnapshot {
+                    it.copy(status = ClusterDaemonStatus.ERROR, lastError = "Restauração sem confirmação IPC")
+                }
+                return
             }
         }
         adbExecutor.runShell(ClusterDaemonLauncher.buildKillPreviousCommand())
@@ -263,7 +274,7 @@ class ClusterDaemonControllerClient(
 
     private fun startHeartbeatLocked() {
         stopHeartbeatLocked()
-        heartbeatTask = scheduler.scheduleAtFixedRate(
+        heartbeatTask = scheduler.scheduleWithFixedDelay(
             { sendHeartbeatTick() },
             heartbeatIntervalMs,
             heartbeatIntervalMs,
@@ -359,6 +370,11 @@ class ClusterDaemonControllerClient(
 
 /** Singleton de aplicação para o gerenciador do daemon de cluster. */
 object ClusterDaemonManager {
+    @JvmStatic
+    fun onAppFinish() {
+        instance?.stopOnFinish()
+    }
+
     private val lock = Any()
 
     @Volatile

@@ -10,7 +10,9 @@ Este arquivo acompanha o status dos marcos principais do **BYD Max**. Detalhes t
 - **0.7.0 (código 39)** — ✅ Concluída: ADB Bootstrap Local (`127.0.0.1:5555`) em Kotlin + Compose com par de chaves RSA privado, backoff exponencial e `SafetyGate`, além de refinamentos em recarga AC DM-i e rótulos do Modo Valet. Ver [`CHANGELOG.md`](CHANGELOG.md).
 - **0.7.1 (código 40)** — ✅ Concluída: ajustes de precisão GPS (≤ 50 m), pré-requisitos de localização e alerta visual de excesso de velocidade no Modo Valet; daemon privilegiado `app_process64`, IPC local autenticado por token efêmero, controlador idempotente `AutoContainer` (16/17/18 + whitelist estrita + watchdog 6 s) e painel Kotlin + Compose. Ver [`CHANGELOG.md`](CHANGELOG.md) e [`docs/CLUSTER_DAEMON.md`](docs/CLUSTER_DAEMON.md).
 
+- **0.7.2 (código 41)** — ✅ Concluída com Automação v2, SQLite v6 e restauração do cluster. Ver [`CHANGELOG.md`](CHANGELOG.md).
+
 ## Próximos Marcos
 
-- **0.7.2** — ⏳ Planejada: skins de cluster no display secundário consumindo o daemon `app_process64` e telemetria do display da 0.7.1.
+- **Sem versão definida** — ⏳ Planejadas skins de cluster no display secundário consumindo o daemon `app_process64` e telemetria do display da 0.7.1.
 - **1.2.0** — ⏳ Planejada: Modo Sentinela, gravação de câmera e gravação de microfone interno (fora do escopo da linha 0.7.x).

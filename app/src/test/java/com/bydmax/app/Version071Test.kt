@@ -57,11 +57,11 @@ class Version071Test {
     }
 
     @Test
-    fun versionMetadataIs071Code40AndSqliteV5Unchanged() {
-        assertEquals("0.7.1", BuildConfig.VERSION_NAME)
-        assertEquals(40, BuildConfig.VERSION_CODE)
+    fun versionMetadataIs072Code41AndSqliteV6() {
+        assertEquals("0.7.2", BuildConfig.VERSION_NAME)
+        assertEquals(41, BuildConfig.VERSION_CODE)
         BydMaxDatabase(context).use { helper ->
-            assertEquals(5, helper.readableDatabase.version)
+            assertEquals(6, helper.readableDatabase.version)
         }
     }
 
@@ -312,7 +312,7 @@ class Version071Test {
 
         val fake = FakeAutoContainerTransport()
         val controller = AutoContainerController(fake, FakeDisplayInspector(), sleeper = {})
-        val watchdog = ClusterWatchdog(timeoutMs = 6_000L, onTimeout = {})
+        val watchdog = ClusterWatchdog(timeoutMs = ClusterWatchdog.DEFAULT_TIMEOUT_MS, onTimeout = {})
 
         val server = ClusterIpcServer(
             port = 0, // porta livre efêmera em 127.0.0.1
@@ -358,6 +358,11 @@ class Version071Test {
             assertTrue(mode17.ok)
             assertEquals(ClusterMode.SPLIT_SCREEN, mode17.mode)
             assertEquals(listOf(16, 17), mode17.sentCommands)
+            fake.sentCommands.clear()
+            val shutdown = goodClient.shutdown()
+            assertTrue(shutdown.ok)
+            assertEquals(listOf(18, 0), fake.sentCommands)
+            assertEquals(ClusterMode.ORIGINAL_BYD, shutdown.mode)
         } finally {
             server.stop()
         }
@@ -399,7 +404,7 @@ class Version071Test {
         var nowMs = 1_000L
         var restoredByWatchdog = false
         val watchdog = ClusterWatchdog(
-            timeoutMs = 6_000L,
+            timeoutMs = ClusterWatchdog.DEFAULT_TIMEOUT_MS,
             clockMs = { nowMs },
             onTimeout = {
                 controller.restoreOriginal(force = true)
@@ -407,22 +412,23 @@ class Version071Test {
             },
         )
 
-        // Heartbeat a cada 2 s mantém watchdog vivo
+        // Heartbeat a cada 1 s mantém watchdog vivo
+        assertEquals(1_000L, ClusterWatchdog.HEARTBEAT_INTERVAL_MS)
+        nowMs = 2_000L
+        assertFalse(watchdog.checkExpired())
+        watchdog.touch()
+
         nowMs = 3_000L
         assertFalse(watchdog.checkExpired())
         watchdog.touch()
 
-        nowMs = 5_000L
-        assertFalse(watchdog.checkExpired())
-        watchdog.touch()
-
-        // Sem heartbeat por 5,9 s -> ainda não expirou
-        nowMs = 10_900L
+        // Sem heartbeat por 2,9 s -> ainda não expirou
+        nowMs = 5_900L
         assertFalse(watchdog.checkExpired())
         assertFalse(restoredByWatchdog)
 
-        // Atinge 6 s sem heartbeat -> dispara restauração automática 18 + 0
-        nowMs = 11_000L
+        // Atinge 3 s sem heartbeat -> dispara restauração automática 18 + 0
+        nowMs = 6_000L
         assertTrue(watchdog.checkExpired())
         assertTrue(watchdog.isTriggered())
         assertTrue(restoredByWatchdog)

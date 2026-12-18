@@ -1,6 +1,6 @@
 # Daemon Privilegiado de Cluster (`app_process64`) & AutoContainer
 
-Este documento descreve a arquitetura introduzida na versão **0.7.1 (código 40)** do **BYD Max** para controle seguro, 100% offline e idempotente do serviço nativo `AutoContainer` no DiLink 3.0+, bem como o contrato de telemetria do display secundário preparado para as skins de cluster da **0.7.2**.
+Este documento descreve a arquitetura introduzida na versão **0.7.1 (código 40)** do **BYD Max** para controle seguro, 100% offline e idempotente do serviço nativo `AutoContainer` no DiLink 3.0+, bem como o contrato de telemetria do display secundário preparado para as skins de cluster futuras.
 
 ---
 
@@ -20,7 +20,7 @@ O daemon é empacotado no pacote isolado `com.bydmax.app.cluster` e executado co
      CLASSPATH=<apkPath> exec /system/bin/app_process64 /system/bin \
        --nice-name=bydmax_cluster_daemon \
        com.bydmax.app.cluster.ClusterDaemonMain \
-       --port 45718 --token <session_token> --watchdog-ms 6000
+       --port 45718 --token <session_token> --watchdog-ms 3000
      ```
 
 ---
@@ -35,7 +35,7 @@ O daemon é empacotado no pacote isolado `com.bydmax.app.cluster` e executado co
 
 | Comando (`cmd`) | Parâmetros opcionais | Comportamento |
 |---|---|---|
-| `heartbeat` | — | Renova o watchdog de 6 s e retorna estado atual + telemetria do display secundário. |
+| `heartbeat` | — | Renova o watchdog de 3 s e retorna estado atual + telemetria do display secundário. |
 | `status` | — | Renova o watchdog e retorna estado atual, modo, disponibilidade do `AutoContainer` e display. |
 | `set_mode` | `mode` (`16`, `17`, `18`), `step35` (`bool`), `force` (`bool`) | Executa transição idempotente no `AutoContainerController`. |
 | `raw_cmd` | `rawCode` (`int`) | Valida contra a whitelist estrita e envia comando bruto permitido. |
@@ -76,19 +76,20 @@ service call AutoContainer 2 i32 1000 i32 <cmd> s16 ""
   - Modos `16` e `17`: **bloqueados** com `speed > 0` (`STOP_REQUIRED`) ou em modo Simular (`SIMULATION`).
   - Modo `18` (Original BYD): **NUNCA é bloqueado**, mesmo em movimento, garantindo recuperação imediata do painel nativo em qualquer situação.
 - **Watchdog de segurança (`ClusterWatchdog`):**
-  - O cliente no app (`ClusterDaemonControllerClient`) envia `heartbeat` autenticado a cada **`2 s`**.
-  - Se o daemon ficar **`6 s`** sem receber heartbeat (app fechado, travado ou morto), ou ao receber `shutdown` ou sinal de término do processo (`Runtime.getRuntime().addShutdownHook`), executa automaticamente `restoreOriginal(force = true)` (**`18 + 0`**) e encerra o processo de forma limpa.
+  - No fechamento normal da atividade principal, o cliente envia `shutdown` imediatamente. Uma troca de orientação não encerra o daemon.
+  - O cliente no app (`ClusterDaemonControllerClient`) envia `heartbeat` autenticado a cada **`1 s`**.
+  - Se o daemon ficar **`3 s`** sem receber heartbeat (app fechado, travado ou morto), ou ao receber `shutdown` ou sinal de término do processo (`Runtime.getRuntime().addShutdownHook`), executa automaticamente `restoreOriginal(force = true)` (**`18 + 0`**) e encerra o processo de forma limpa.
 
 ---
 
-## 5. Contrato de Telemetria do Display Secundário (Preparação para 0.7.2)
+## 5. Contrato de Telemetria do Display Secundário (Preparação para skins)
 
 O daemon inspeciona displays secundários (`displayId != 0`, priorizando nomes contendo `fission` ou `VirtualSurface`, como `fission_bg_xdjaVirtualSurface`) via `DisplayManagerGlobal` com fallback em `dumpsys display`, expondo o seguinte contrato em toda resposta IPC e no `ClusterDaemonSnapshot`:
 
 | Campo IPC | Campo Kotlin (`SecondaryDisplayInfo`) | Tipo | Descrição |
 |---|---|---|---|
 | `displayAvailable` | `available` | `Boolean` | Indica se um display secundário ativo foi detectado. |
-| `displayId` | `displayId` | `Int?` | ID lógico do display Android (ex.: `2`), usado pela `Presentation` na 0.7.2. |
+| `displayId` | `displayId` | `Int?` | ID lógico do display Android (ex.: `2`), usado pela `Presentation` em versões futuras. |
 | `displayName` | `name` | `String?` | Nome do display virtual (ex.: `fission_bg_xdjaVirtualSurface`). |
 | `displayWidth` | `width` | `Int?` | Largura em pixels (ex.: `1920`). |
 | `displayHeight` | `height` | `Int?` | Altura em pixels (ex.: `720`). |

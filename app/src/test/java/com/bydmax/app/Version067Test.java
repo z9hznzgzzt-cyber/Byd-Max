@@ -159,7 +159,7 @@ public class Version067Test {
 
         try (BydMaxDatabase helper = new BydMaxDatabase(context)) {
             SQLiteDatabase db = helper.getWritableDatabase();
-            assertEquals(5, db.getVersion());
+            assertEquals(BydMaxDatabase.DB_VERSION, db.getVersion());
 
             try (Cursor c = db.rawQuery(
                     "SELECT max_speed_kmh, start_odo_km, end_odo_km, left_safe_zone, "

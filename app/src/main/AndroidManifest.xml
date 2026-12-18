@@ -87,6 +87,7 @@
             </intent-filter>
         </service>
         <activity android:name=".RouteMapActivity" android:exported="false" android:process=":map" />
+        <receiver android:name=".AutomationAnswer" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -39,7 +39,7 @@ public class Version070Test {
         assertNotNull(BuildConfig.VERSION_NAME);
         try (BydMaxDatabase helper = new BydMaxDatabase(context)) {
             SQLiteDatabase db = helper.getReadableDatabase();
-            assertEquals(5, db.getVersion());
+            assertEquals(BydMaxDatabase.DB_VERSION, db.getVersion());
         }
     }
 

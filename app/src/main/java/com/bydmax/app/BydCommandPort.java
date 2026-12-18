@@ -133,6 +133,10 @@ final class BydCommandPort implements VehicleCommandController.Port {
         }
 
         String send(int value,java.util.function.BooleanSupplier active) throws Exception {
+            return send(value, active, false);
+        }
+
+        String send(int value, java.util.function.BooleanSupplier active, boolean automation) throws Exception {
             if(value<min || value>max || (!constants.isEmpty() && !constants.containsValue(value)))throw new Blocked("Fora da faixa");
             String before=state();
             Object[] args=new Object[setter.getParameterCount()];
@@ -143,7 +147,10 @@ final class BydCommandPort implements VehicleCommandController.Port {
             Double speed=scalar("speed.BYDAutoSpeedDevice","getCurrentSpeed");
             SafetyGate.Decision gate=SafetyGate.bodywork(!active.getAsBoolean(),true,gear,speed,
                     SystemClock.elapsedRealtimeNanos()-start);
-            if(gate!=SafetyGate.Decision.ALLOWED)return gate.message;
+            if(gate!=SafetyGate.Decision.ALLOWED) {
+                if (automation) throw new Blocked(gate.message);
+                return gate.message;
+            }
             String result;
             long rawNumber=Long.MIN_VALUE;
             boolean hasRawNumber=false;
@@ -157,7 +164,14 @@ final class BydCommandPort implements VehicleCommandController.Port {
                     if(ePedal() && rawNumber==-2147482648L)unsupportedEPedal.add(target.getClass());
                 }
             }
-            catch(Exception e){result="erro "+e.getClass().getSimpleName();}
+            catch(Exception e){
+                if (automation) throw e;
+                result="erro "+e.getClass().getSimpleName();
+            }
+            if (automation && hasRawNumber && rawNumber != 0) {
+                if (rawNumber == -2147482648L) throw new UnsupportedOperationException();
+                throw new IllegalStateException("Retorno HAL " + rawNumber);
+            }
             if(rotation()){
                 String targetLabel=value==1?"Horizontal":value==2?"Vertical":String.valueOf(value);
                 return setter.getName()+Arrays.toString(args)+" bruto="+result+" · "+before+" → "+targetLabel+" (~3 s)";

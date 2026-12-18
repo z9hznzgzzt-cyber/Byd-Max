@@ -77,7 +77,7 @@ fun ClusterDaemonPanel(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "app_process64 · IPC 127.0.0.1:${snapshot.port} · Watchdog 6 s",
+                        text = "app_process64 · IPC 127.0.0.1:${snapshot.port} · Watchdog 3 s",
                         color = mutedColor,
                         fontSize = 12.sp,
                     )

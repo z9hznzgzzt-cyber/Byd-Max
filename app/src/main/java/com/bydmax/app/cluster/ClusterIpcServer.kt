@@ -165,15 +165,15 @@ class ClusterIpcServer(
             ClusterIpcProtocol.CMD_SHUTDOWN -> {
                 val restore = controller.restoreOriginal(force = true)
                 val resp = ClusterIpcResponse(
-                    ok = true,
-                    detail = "Restauração Original BYD (18+0) executada; encerrando daemon",
+                    ok = restore.success,
+                    detail = restore.detail,
                     mode = restore.mode,
                     sentCommands = restore.sentCommands,
                     serviceAvailable = restore.serviceAvailable,
                     displayInfo = restore.displayInfo,
                     watchdogRemainingMs = 0L,
                 )
-                onShutdownRequested()
+                if (restore.success) onShutdownRequested()
                 resp
             }
 

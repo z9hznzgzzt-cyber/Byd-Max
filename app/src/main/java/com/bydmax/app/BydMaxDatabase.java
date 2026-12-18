@@ -12,7 +12,7 @@ import org.json.JSONObject;
 final class BydMaxDatabase extends SQLiteOpenHelper {
     private final Context context;
 
-    static final int DB_VERSION = 5;
+    static final int DB_VERSION = 6;
 
     BydMaxDatabase(Context context) {
         super(context, "bydmax.db", null, DB_VERSION);
@@ -35,6 +35,7 @@ final class BydMaxDatabase extends SQLiteOpenHelper {
         addJournal(db);
         addAutomationAndValet(db);
         addValetLimitsAndExceedances(db);
+        addRuleStructure(db);
     }
 
     private static void addJournal(SQLiteDatabase db) {
@@ -114,11 +115,20 @@ final class BydMaxDatabase extends SQLiteOpenHelper {
         db.execSQL("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
     }
 
+    private static void addRuleStructure(SQLiteDatabase db) {
+        addColumnIfMissing(db, "automation_rules", "trigger_json", "TEXT");
+        addColumnIfMissing(db, "automation_rules", "conditions_json", "TEXT NOT NULL DEFAULT '[]'");
+        addColumnIfMissing(db, "automation_rules", "condition_logic", "TEXT NOT NULL DEFAULT 'AND'");
+        addColumnIfMissing(db, "automation_rules", "actions_json", "TEXT");
+        addColumnIfMissing(db, "automation_rules", "ask_before_run", "INTEGER NOT NULL DEFAULT 0");
+    }
+
     @Override public void onUpgrade(SQLiteDatabase db, int from, int to) {
         if (from < 2 && to >= 2) addTripMetrics(db);
         if (from < 3 && to >= 3) addJournal(db);
         if (from < 4 && to >= 4) addAutomationAndValet(db);
         if (from < 5 && to >= 5) addValetLimitsAndExceedances(db);
+        if (from < 6 && to >= 6) addRuleStructure(db);
     }
 
     void checkpoint(long id, long started, long duration, double meters, int top, boolean pending) {

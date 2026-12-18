@@ -58,6 +58,17 @@ final class LocalAdbClient implements AutoCloseable {
         return number.matches("[1-9][0-9]{0,2}") && Integer.parseInt(number)<=255;
     }
 
+    void stopLauncherApp(android.content.Context context, String packageName) throws Exception {
+        if (!packageName.matches("[a-zA-Z][a-zA-Z0-9_]*(?:[.][a-zA-Z][a-zA-Z0-9_]*)+")
+                || packageName.equals(context.getPackageName())
+                || context.getPackageManager().getLaunchIntentForPackage(packageName) == null
+                || (context.getPackageManager().getApplicationInfo(packageName, 0).flags
+                    & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0)
+            throw new IOException("Aplicativo não permitido");
+        if (VehicleCommandController.shared.demo) throw new IOException("Simular");
+        checked(timed(() -> device.shell("am force-stop " + packageName)));
+    }
+
     String run(String command) throws Exception {
         if(!approved(command))throw new IOException("Operação ADB recusada");
         if(VehicleCommandController.shared.demo)throw new IOException("Simular");

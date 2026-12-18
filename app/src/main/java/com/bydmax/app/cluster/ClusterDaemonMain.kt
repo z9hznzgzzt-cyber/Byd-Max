@@ -77,7 +77,7 @@ object ClusterDaemonMain {
         fun shutdownAndRestore(reason: String) {
             if (!cleanedUp.compareAndSet(false, true)) return
             try {
-                controller.restoreOriginal(force = true)
+                if (reason != "ipc_shutdown") controller.restoreOriginal(force = true)
             } catch (_: Throwable) {
             }
             try {

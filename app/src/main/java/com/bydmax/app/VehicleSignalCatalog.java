@@ -16,6 +16,7 @@ enum VehicleSignalCatalog {
     PM_OUT("PM2.5 externo", "pm2p5", 0, 0, "getPM2p5Value", 5000, ""),
     STRUT_L("Atuador esquerdo", "bodywork", 1074790418, 0, "", 1000, "", "Parado", "Abrindo", "Fechando"),
     STRUT_R("Atuador direito", "bodywork", 1074790454, 0, "", 1000, "", "Parado", "Abrindo", "Fechando"),
+    LOCK_STATUS("Trava do motorista", "doorlock", 0, 1, "getDoorLockStatus", 2000, "", "Destravada", "Travada"),
     BLOCK("Bloqueio dos vidros traseiros · evento", "doorlock", 1196425240, 0, "", 5000, ""),
     GUN("Conector AC", "charging", 876609586, 0, "getChargingGunState", 1000, "", "", "Desconectado", "Conectado", "", "", "", "Transição"),
     PLUG("Carregador", "charging", 89128973, 0, "getChargerState", 1000, "", "Desconectado", "Conectado"),
