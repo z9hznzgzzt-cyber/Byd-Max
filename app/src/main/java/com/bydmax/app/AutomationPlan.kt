@@ -24,7 +24,7 @@ internal enum class AutomationKind(val group: String, val title: String, val ran
     WINDOW("Vidros", "Vidro", 1..4, mapOf(1 to "Abrir", 4 to "Meio", 2 to "Fechar")),
     LOCK("Travas", "Travas", 0..1, mapOf(0 to "Destravar", 1 to "Travar")),
     MOVE_DOOR("Portas", "Mover porta", 0..1, mapOf(1 to "Abrir", 0 to "Fechar")),
-    LIGHT_OFF("Luzes", "Apagar luzes internas"),
+    LIGHT_OFF("Luzes", "Apagar luzes internas", 1..2, mapOf(1 to "1", 2 to "2")),
     SOC_TARGET("Energia", "Meta de bateria (%)", 25..70),
     ROTATION("Tela", "Rotação", 1..2, mapOf(1 to "Horizontal", 2 to "Vertical")),
     ADB_BRIGHTNESS("Tela", "Brilho", 1..255),
@@ -37,6 +37,7 @@ internal enum class AutomationKind(val group: String, val title: String, val ran
     NOTICE("Notificação", "Notificação");
 
     val comparison get() = this in listOf(BATTERY, WINDOW_LEVEL, TEMP, FAN)
+    val mediaSource get() = this == RADIO || this == BLUETOOTH
     val app get() = this in listOf(OPEN, CLOSE, RADIO, BLUETOOTH)
     val effect get() = this !in setOf(ENTER_PARK, SESSION_START_PARK, LOCATION, BATTERY, WINDOW_LEVEL, LOCKED, DOOR, LIGHT)
     val event get() = !effect || this in setOf(AC, TEMP, FAN, ENERGY, REGEN)
@@ -57,7 +58,7 @@ internal data class AutomationStep(
             AutomationKind.NOTICE -> text.isNotBlank()
             AutomationKind.LOCATION -> zone != null || (lat != null && lat in -90.0..90.0 &&
                 lng != null && lng in -180.0..180.0 && radius in 10..500)
-            else -> !kind.app || text.isNotBlank()
+            else -> !kind.app || kind.mediaSource || text.isNotBlank()
         }
 
     fun summary(condition: Boolean = false): String {
@@ -71,6 +72,7 @@ internal data class AutomationStep(
             AutomationKind.WINDOW, AutomationKind.DOOR, AutomationKind.MOVE_DOOR -> "${kind.title} · $target · $choice"
             AutomationKind.WINDOW_LEVEL -> "Vidro $area $op $value%"
             else -> when {
+                kind.mediaSource && text.isEmpty() -> "${kind.title} · direto"
                 kind.app -> "${kind.title} $label"
                 choice != null -> "${kind.title} · $choice"
                 kind.range.first != kind.range.last -> "${kind.title} $op $value"
@@ -105,18 +107,23 @@ internal data class AutomationStep(
         .put("lat", lat).put("lng", lng).put("radius", radius).put("zone", zone)
 
     companion object {
-        fun read(j: JSONObject) = AutomationStep(AutomationKind.valueOf(j.getString("kind")), j.getInt("value"),
+        fun read(j: JSONObject): AutomationStep {
+            val kind = AutomationKind.valueOf(j.getString("kind"))
+            val value = j.getInt("value")
+            // A primeira versão salvava zero para a chamada sem argumentos.
+            return AutomationStep(kind, if (kind == AutomationKind.LIGHT_OFF && value == 0) 1 else value,
             j.getInt("area"), j.getString("op"), j.optString("text"), j.optString("label"),
             if (j.has("lat")) j.getDouble("lat") else null,
             if (j.has("lng")) j.getDouble("lng") else null, j.optInt("radius", 50),
             if (j.has("zone")) j.getLong("zone") else null)
+        }
     }
 }
 
 internal data class AutomationPlan(
     val id: Long = 0, val name: String = "", val trigger: AutomationStep? = null,
     val conditions: List<AutomationStep> = emptyList(), val any: Boolean = false,
-    val effects: List<AutomationStep> = emptyList(), val dry: Boolean = true, val enabled: Boolean = false,
+    val effects: List<AutomationStep> = emptyList(), val dry: Boolean = false, val enabled: Boolean = true,
     val cooldown: Int = 60, val ask: Boolean = false
 ) {
     fun matches(test: (AutomationStep) -> Boolean) = conditions.isEmpty() ||

@@ -17,6 +17,37 @@ class Version072Test {
         conditions = listOf(AutomationStep(AutomationKind.BATTERY, 45, op = "<="), AutomationStep(AutomationKind.DOOR, 0)),
         effects = listOf(AutomationStep(AutomationKind.NOTICE, text = "Carregar"), AutomationStep(AutomationKind.WINDOW, 2, 0)), ask = true)
 
+    @Test fun newDefaultsAndStoredFlags() {
+        assertTrue(rule.enabled)
+        assertFalse(rule.dry)
+        val old = rule.copy(enabled = false, dry = true)
+        assertEquals(old, AutomationPlan.decode(old.row(), emptyList()))
+        val light = AutomationStep(AutomationKind.LIGHT_OFF)
+        assertTrue(light.valid() && light.copy(value = 2).valid())
+        assertFalse(light.copy(value = 3).valid())
+        assertEquals(light, AutomationStep.read(light.json().put("value", 0)))
+    }
+
+    @Test fun localAppsWhileMovingStillBlockSimulationAndInactiveSessions() {
+        val engine = LocalAutomationEngine.shared(context)
+        val moving = LocalAutomationEngine.TelemetryState(false, 4.0, 60.0, 0)
+        val demo = LocalAutomationEngine.TelemetryState(true, null, null, 0)
+        for (kind in listOf(AutomationKind.OPEN, AutomationKind.RADIO, AutomationKind.BLUETOOTH)) {
+            assertEquals(SafetyGate.Decision.ALLOWED, engine.decision(kind, moving, true))
+            assertEquals(SafetyGate.Decision.SIMULATION, engine.decision(kind, demo, false))
+            assertEquals(SafetyGate.Decision.DENIED, engine.decision(kind, moving, false))
+            assertEquals(kind != AutomationKind.OPEN, AutomationStep(kind).valid())
+        }
+        assertEquals(SafetyGate.Decision.PARK_REQUIRED, engine.decision(AutomationKind.LIGHT_OFF, moving, true))
+    }
+
+    @Test fun gpsAgeBoundary() {
+        val fix = android.location.Location("gps").apply { accuracy = 12f; elapsedRealtimeNanos = 1L }
+        assertTrue(validGps(fix, 60_000_000_001L))
+        assertFalse(validGps(fix, 60_000_000_002L))
+        assertFalse(validGps(fix, 0L))
+    }
+
     @Before fun setup() {
         context = ApplicationProvider.getApplicationContext()
         context.deleteDatabase("bydmax.db")

@@ -1,5 +1,11 @@
 # Histórico do BYD Max
 
+## 0.7.2-fix.1 · código 41
+
+- Luz interna via `setting.turnOffInsideLight(int)` com 1 ou 2 e fallback para a assinatura sem argumentos. A abertura de apps, rádio e Bluetooth usa o gate local. Rádio e Bluetooth enviam Play também no modo direto.
+- Captura GPS com idade e precisão, validade de 60 s e atualização ativa se necessário.
+- Novas automações habilitadas com Dry-run desligado. O mestre continua desligado por padrão e as regras salvas mantêm suas opções.
+
 ## 0.7.2 · código 41
 
 - Automação v2 em Kotlin e Compose com lista, editor, categorias por capacidade, GPS local, testes manuais e histórico. O motor combina um gatilho com condições E/OU, confirmação opcional de 15 s e fila única com pausa fixa de 2 s. Cada efeito passa novamente pelo SafetyGate.

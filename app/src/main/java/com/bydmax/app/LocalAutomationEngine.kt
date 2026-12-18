@@ -235,16 +235,18 @@ internal class LocalAutomationEngine(
         }
     }
 
+    fun decision(kind: AutomationKind, s: TelemetryState, active: Boolean): Decision = when {
+        !active && !s.demo -> Decision.DENIED
+        kind.mediaSource || kind in listOf(AutomationKind.OPEN, AutomationKind.NOTICE,
+            AutomationKind.PLAY, AutomationKind.VOLUME, AutomationKind.ADB_BRIGHTNESS) ->
+            SafetyGate.automationLocal(s.demo)
+        else -> s.gate()
+    }
+
     private fun perform(p: AutomationPlan, step: AutomationStep, s: TelemetryState, epoch: Long, active: () -> Boolean): String {
         try {
             require(step.kind.effect && step.valid()) { "Efeito inválido" }
-            val gate = when {
-                s.demo -> Decision.SIMULATION
-                !active() -> Decision.DENIED
-                step.kind in listOf(AutomationKind.NOTICE, AutomationKind.PLAY, AutomationKind.VOLUME, AutomationKind.ADB_BRIGHTNESS) ->
-                    SafetyGate.automationLocal(s.demo)
-                else -> s.gate()
-            }
+            val gate = decision(step.kind, s, active())
             if (gate != Decision.ALLOWED) return "BLOQUEADO pelo SafetyGate · ${gate.message}"
             if (p.dry) return "DRY-RUN · simulado"
             val detail = if (executor != null) {

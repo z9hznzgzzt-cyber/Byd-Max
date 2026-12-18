@@ -1,6 +1,11 @@
 package com.bydmax.app
 
 import android.content.Intent
+import android.location.Location
+import android.location.LocationManager
+import android.location.LocationListener
+import android.os.Looper
+import kotlinx.coroutines.delay
 import android.content.pm.ApplicationInfo
 import android.os.SystemClock
 import androidx.compose.foundation.*
@@ -91,17 +96,53 @@ import kotlin.math.roundToInt
         val modes = if (block == AutomationBlock.IF) mapOf(0 to "Estar no local", 1 to "Fora do local")
             else mapOf(0 to "Ao chegar", 1 to "Ao sair")
         Choices(modes, step.value) { update(step.copy(value = it)) }
+        var waiting by remember { mutableStateOf(false) }
+        val current by rememberUpdatedState(step)
+        val applyStep by rememberUpdatedState(update)
+        fun capture(fix: Location?): Boolean {
+            if (fix == null || !validGps(fix, SystemClock.elapsedRealtimeNanos())) return false
+            val age = (SystemClock.elapsedRealtimeNanos() - fix.elapsedRealtimeNanos) / 1_000_000_000L
+            status = "Precisão · ${fix.accuracy.roundToInt()} m · há $age s"
+            waiting = false
+            applyStep(current.copy(lat = fix.latitude, lng = fix.longitude, zone = null, label = ""))
+            return true
+        }
         Button({
-            val fix = owner.lastKnownLocation()
-            if (fix == null || !fix.hasAccuracy() || SystemClock.elapsedRealtimeNanos() - fix.elapsedRealtimeNanos !in 0..15000000000L) {
-                status = "Aguardando GPS · verifique a permissão e tente novamente"
-                if (owner.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) !=
-                    android.content.pm.PackageManager.PERMISSION_GRANTED) owner.requestValetLocationPermission()
-            } else {
-                status = "Precisão · ${fix.accuracy.roundToInt()} m"
-                update(step.copy(lat = fix.latitude, lng = fix.longitude, zone = null, label = ""))
+            if (owner.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                status = "Autorize o GPS e toque novamente"
+                owner.requestValetLocationPermission()
+            } else if (!capture(owner.lastKnownLocation())) {
+                waiting = true
+                status = "Buscando sinal GPS…"
             }
-        }) { Text("Localização atual") }
+        }, enabled = !waiting) { Text("Localização atual") }
+        if (waiting) {
+            LaunchedEffect(Unit) {
+                delay(30000)
+                status = "Sem posição recente · tente novamente"
+                waiting = false
+            }
+            DisposableEffect(owner) {
+                val gps = owner.getSystemService(LocationManager::class.java)
+                val listener = LocationListener { if (waiting) capture(it) }
+                try {
+                    if (gps == null || !gps.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                        status = "Ative o GPS"
+                        waiting = false
+                    } else if (owner.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        if (!capture(gps.getLastKnownLocation(LocationManager.GPS_PROVIDER))) {
+                            gps.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, listener, Looper.getMainLooper())
+                        }
+                    }
+                } catch (_: RuntimeException) {
+                    waiting = false
+                    status = "GPS indisponível · verifique a permissão"
+                }
+                onDispose { runCatching { gps?.removeUpdates(listener) }.getOrNull() }
+            }
+        }
         if (step.lat != null) Text("${step.lat}, ${step.lng}")
         Text(status)
         if (step.zone == null) {
@@ -132,7 +173,11 @@ import kotlin.math.roundToInt
                     }
                 }
         }
-        if (packages.isEmpty()) Text("Nenhum app compatível")
+        if (k.mediaSource) {
+            TextButton({ update(step.copy(text = "", label = "")) }, Modifier.fillMaxWidth()) {
+                Text((if (step.text.isEmpty()) "✓ " else "") + "Direto · Play na sessão de mídia ativa")
+            }
+        } else if (packages.isEmpty()) Text("Nenhum app compatível")
         packages.toList().sortedBy { it.second }.forEach { (pkg, label) ->
             TextButton({ update(step.copy(text = pkg, label = label)) }, Modifier.fillMaxWidth()) {
                 Text(if (step.text == pkg) "✓ $label" else label)
@@ -156,3 +201,8 @@ import kotlin.math.roundToInt
             valueRange = k.range.first.toFloat()..k.range.last.toFloat())
     }
 }
+
+internal fun validGps(fix: Location, now: Long): Boolean =
+    fix.elapsedRealtimeNanos > 0 && now - fix.elapsedRealtimeNanos in 0L..60_000_000_000L &&
+        fix.hasAccuracy() && fix.accuracy.isFinite() && fix.accuracy >= 0 &&
+        fix.latitude in -90.0..90.0 && fix.longitude in -180.0..180.0
