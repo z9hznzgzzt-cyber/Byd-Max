@@ -162,6 +162,31 @@ class ClusterIpcServer(
                 )
             }
 
+            ClusterIpcProtocol.CMD_REGISTER_CALLBACK -> {
+                val res = controller.registerCallback()
+                ClusterIpcResponse(
+                    ok = res.success,
+                    error = if (res.success) null else "register_callback_failed",
+                    detail = res.detail,
+                    mode = controller.currentMode(),
+                    serviceAvailable = controller.isServiceAvailable(),
+                    displayInfo = controller.inspectDisplay(),
+                    watchdogRemainingMs = watchdog.remainingMs(),
+                )
+            }
+
+            ClusterIpcProtocol.CMD_DUMP_SIGNATURES -> {
+                val sigs = controller.dumpInterfaceSignatures()
+                ClusterIpcResponse(
+                    ok = true,
+                    detail = sigs.joinToString(" | "),
+                    mode = controller.currentMode(),
+                    serviceAvailable = controller.isServiceAvailable(),
+                    displayInfo = controller.inspectDisplay(),
+                    watchdogRemainingMs = watchdog.remainingMs(),
+                )
+            }
+
             ClusterIpcProtocol.CMD_SHUTDOWN -> {
                 val restore = controller.restoreOriginal(force = true)
                 val resp = ClusterIpcResponse(

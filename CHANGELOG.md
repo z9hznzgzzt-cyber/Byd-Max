@@ -1,5 +1,11 @@
 # Histórico do BYD Max
 
+## 0.7.3-fix.4 · código 42
+
+- **Diagnóstico `IAutoContainer` & Callback Binder (`app_process64`):** checagem prévia de disponibilidade via `ServiceManager`, dump de assinaturas de `android.os.IAutoContainer` por reflexão, registro de callback Binder (`checkCallbackPermission`) e registro de retornos brutos (`0`, `-4`, etc.) no `ClusterDiagnosticLog`.
+- **Máquina de Estados Anti-Tela-Preta (`ClusterMountStateMachine` / `ClusterMountStep`):** ordem explícita `STEP_01_CHECK_CAPABILITY` → `STEP_02_REGISTER_CALLBACK` → `STEP_03_WAKE_SEQUENCE` (`3× ~1080 ms`) → `STEP_04_WAIT_VIRTUAL_DISPLAY` (`250 ms` / timeout `6000 ms`) → `STEP_05_SETTLE_DISPLAY` (`250 ms`) → `STEP_06_LAUNCH_HOST_ACTIVITY` (`0x18008000`) → `STEP_07_VERIFY_FULLSCREEN` (`3000 ms`, `SHORT_EDGES`, imersivo) → `CLUSTER_ACTIVE`, com mutex anti-concorrência, `STEP_80_CLOSE_SEQUENCE` (`2× 1080 ms`), `STEP_90_FALLBACK_RESTORE` (`18 → 0` somente se houve envio prévio ou queda do display virtual) e `STEP_99_ABORTED_ERROR`.
+- **Nova Categoria / Tela "Display Secundário":** controles de cluster removidos de `AdbBootstrapScreen.kt` e migrados para `SecondaryDisplayActivity` / `SecondaryDisplayScreen` (Kotlin + Compose, `ui/theme/`), acessível como categoria própria no menu principal em 4 cards limpos (Status & Ações, Aparência & Skins, Projeção & Calibração, e Log ao Vivo `ClusterDiagnosticLog` com Copiar e Limpar).
+
 ## 0.7.3-fix.3 · código 42
 
 - **Segurança AutoContainer e Restauração sempre disponível:** removido o perfil `30 → 16 → 35` e o passo `35` (causavam travamento no DiLink 3.0), mantido bloqueio absoluto do comando `1`, adicionado botão sempre clicável **"Restaurar painel BYD (18 → 0)"** (`18 → ~1,09 s → 0` via uid 2000 mesmo sem sessão ativa) e perfil experimental opt-in **"Perfil 8.8\" (29)"** (`29 → ~1,08 s → 16` / `29 → 16 → 17`).

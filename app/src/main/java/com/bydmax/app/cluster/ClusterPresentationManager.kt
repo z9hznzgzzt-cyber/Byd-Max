@@ -254,6 +254,101 @@ class ClusterPresentationManager private constructor(context: Context) {
     private val _presentationShowing = MutableStateFlow(false)
     val presentationShowing: StateFlow<Boolean> = _presentationShowing.asStateFlow()
 
+    private val mountStateMachine: ClusterMountStateMachine = ClusterMountStateMachine(
+        actions = object : ClusterMountActions {
+            override fun checkCapability(): Pair<Boolean, String> {
+                val ctrl = ClusterDaemonManager.controller(appContext)
+                val snap = ctrl.snapshot()
+                if (snap.status != ClusterDaemonStatus.ACTIVE) {
+                    return false to "Daemon app_process64 inativo (inicie o daemon antes de montar)"
+                }
+                if (!snap.autoContainerAvailable) {
+                    return false to "Serviço AutoContainer indisponível neste veículo"
+                }
+                return true to "AutoContainer disponível no daemon uid 2000"
+            }
+
+            override fun dumpInterfaceSignatures(): List<String> {
+                val sigs = ClusterDaemonManager.controller(appContext).dumpSignaturesBlocking()
+                if (sigs.isNotEmpty()) {
+                    ClusterDiagnosticLog.shared.append("[IAutoContainer] Assinaturas: ${sigs.joinToString(" | ")}")
+                }
+                return sigs
+            }
+
+            override fun registerCallback(): AutoContainerCallResult =
+                ClusterDaemonManager.controller(appContext).registerCallbackBlocking()
+
+            override fun sendWhitelistedCommand(cmd: Int): AutoContainerCallResult =
+                ClusterDaemonManager.controller(appContext).sendWhitelistedRawBlocking(cmd)
+
+            override fun pollVirtualDisplay(): SecondaryDisplayInfo {
+                val local = ClusterDisplayResolver.resolveDisplay(displayManager)?.second
+                if (local != null && local.available && local.displayId != null) {
+                    _displayInfo.value = local
+                    return local
+                }
+                val fromDaemon = ClusterDaemonManager.controller(appContext).snapshot().displayInfo
+                if (fromDaemon.available && fromDaemon.displayId != null) {
+                    _displayInfo.value = fromDaemon
+                    return fromDaemon
+                }
+                return SecondaryDisplayInfo.unavailable("Aguardando display virtual")
+            }
+
+            override fun launchHostOnDisplay(
+                displayId: Int,
+                displayInfo: SecondaryDisplayInfo,
+            ): Pair<Boolean, String> {
+                val cfg = preferences.current()
+                if (cfg.activityHostEnabled) {
+                    var ok = false
+                    var detail = ""
+                    val latch = java.util.concurrent.CountDownLatch(1)
+                    ClusterDaemonManager.controller(appContext).launchClusterActivityOnDisplay(displayId) { success, msg ->
+                        ok = success
+                        detail = msg ?: if (success) "ClusterHostActivity iniciada" else "Falha ao iniciar Activity"
+                        latch.countDown()
+                    }
+                    latch.await(4, java.util.concurrent.TimeUnit.SECONDS)
+                    if (ok) {
+                        boundDisplayId = displayId
+                        _presentationShowing.value = true
+                    }
+                    return ok to detail
+                }
+                val resolved = ClusterDisplayResolver.resolveDisplay(displayManager)
+                val targetDisplay = resolved?.first
+                    ?: return false to "Display $displayId indisponível no DisplayManager"
+                var opened = false
+                val latch = java.util.concurrent.CountDownLatch(1)
+                mainHandler.post {
+                    opened = openPresentationOnDisplay(targetDisplay, displayInfo)
+                    latch.countDown()
+                }
+                latch.await(3, java.util.concurrent.TimeUnit.SECONDS)
+                return opened to if (opened) "ClusterPresentation anexada" else "Falha ao abrir ClusterPresentation"
+            }
+
+            override fun verifyFullscreenAttached(displayId: Int): Pair<Boolean, SecondaryDisplayInfo> {
+                val info = ClusterDisplayResolver.resolveDisplay(displayManager)?.second ?: _displayInfo.value
+                val attachedOk = if (preferences.current().activityHostEnabled) {
+                    ClusterHostActivity.isRunning()
+                } else {
+                    presentation?.isShowing == true && boundDisplayId == displayId
+                }
+                return attachedOk to info
+            }
+
+            override fun closeLocalHost() {
+                mainHandler.post { dismissAllHosts() }
+            }
+        },
+        log = ClusterDiagnosticLog.shared,
+    )
+
+    val mountState: StateFlow<ClusterMountState> = mountStateMachine.state
+
     private var presentation: ClusterPresentation? = null
     private var boundDisplayId: Int? = null
     private var attached = false
@@ -277,6 +372,7 @@ class ClusterPresentationManager private constructor(context: Context) {
         override fun onDisplayRemoved(displayId: Int) {
             if (displayId == boundDisplayId) {
                 mainHandler.post { dismissAllHosts() }
+                scope.launch { mountStateMachine.onVirtualDisplayLost() }
             }
         }
 
@@ -351,10 +447,80 @@ class ClusterPresentationManager private constructor(context: Context) {
         return _displayInfo.value
     }
 
-    /** Fecha qualquer projeção/Activity e envia restauração `18 -> (~1,09 s) -> 0` via daemon uid 2000. */
+    /** Executa a máquina de estados determinística (`STEP_01 -> STEP_07 -> CLUSTER_ACTIVE`) em background. */
+    fun startMountSequence(mode: ClusterMode = ClusterMode.FULLSCREEN) {
+        val cfg = preferences.current()
+        _activeDisplayMode.value = ClusterDisplayMode.fromClusterMode(mode)
+        val wakeCommands = when {
+            cfg.enableProfile29 && mode == ClusterMode.SPLIT_SCREEN -> listOf(
+                AutoContainerController.CMD_PROFILE_8_8,
+                AutoContainerController.CMD_FULLSCREEN,
+                AutoContainerController.CMD_SPLIT_SCREEN,
+            )
+            cfg.enableProfile29 -> listOf(
+                AutoContainerController.CMD_PROFILE_8_8,
+                AutoContainerController.CMD_FULLSCREEN,
+                AutoContainerController.CMD_FULLSCREEN,
+            )
+            mode == ClusterMode.SPLIT_SCREEN -> listOf(
+                AutoContainerController.CMD_FULLSCREEN,
+                AutoContainerController.CMD_SPLIT_SCREEN,
+            )
+            else -> List(ClusterTimingConfig.WAKE_SEND_COUNT) { AutoContainerController.CMD_FULLSCREEN }
+        }
+        scope.launch {
+            mountStateMachine.mount(wakeCommands)
+        }
+    }
+
+    /** Fecha qualquer projeção/Activity e envia restauração `18 -> (~1,08 s) -> 0` via daemon uid 2000. */
     fun closeAndRestoreByd() {
         mainHandler.post { dismissAllHosts() }
-        ClusterDaemonManager.controller(appContext).restorePanelByd()
+        scope.launch {
+            if (mountStateMachine.current().step == ClusterMountStep.CLUSTER_ACTIVE) {
+                mountStateMachine.closeOrdered()
+            } else {
+                ClusterDaemonManager.controller(appContext).restorePanelBydBlocking()
+                ClusterDiagnosticLog.shared.appendStep(
+                    stepId = ClusterMountStep.STEP_90_FALLBACK_RESTORE.name,
+                    elapsedMs = 0L,
+                    dtMs = 0L,
+                    displayInfo = _displayInfo.value,
+                    rc = 0,
+                    msg = "Restauração manual 18→0 executada",
+                )
+            }
+        }
+    }
+
+    private fun openPresentationOnDisplay(targetDisplay: Display, effectiveInfo: SecondaryDisplayInfo): Boolean {
+        val existing = presentation
+        if (existing != null && existing.isShowing && boundDisplayId == targetDisplay.displayId) {
+            return true
+        }
+        dismissPresentationOnly()
+        return try {
+            telemetryBridge.acquireClusterFeed()
+            val created = ClusterPresentation(
+                outerContext = appContext,
+                display = targetDisplay,
+                preferences = preferences,
+                telemetryBridge = telemetryBridge,
+                displayModeFlow = _activeDisplayMode,
+                displayInfoFlow = _displayInfo,
+                kartEngine = kartEngine,
+            )
+            created.show()
+            presentation = created
+            boundDisplayId = targetDisplay.displayId
+            _presentationShowing.value = true
+            Log.i(TAG, "ClusterPresentation ativa em ${effectiveInfo.summary()}")
+            true
+        } catch (t: Throwable) {
+            Log.w(TAG, "Falha ao abrir ClusterPresentation: ${t.message}")
+            dismissPresentationOnly()
+            false
+        }
     }
 
     private fun syncWithDaemon(snap: ClusterDaemonSnapshot) {

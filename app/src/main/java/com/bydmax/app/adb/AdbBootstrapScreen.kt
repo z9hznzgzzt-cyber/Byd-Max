@@ -29,9 +29,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.bydmax.app.cluster.ClusterDaemonPanel
-import com.bydmax.app.cluster.ClusterDaemonSnapshot
-import com.bydmax.app.cluster.ClusterMode
 import com.bydmax.app.ui.theme.DashboardShapes
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -42,12 +39,6 @@ fun AdbBootstrapScreen(
     snapshot: AdbBootstrapSnapshot,
     onTestReconnect: () -> Unit,
     onBack: () -> Unit,
-    clusterSnapshot: ClusterDaemonSnapshot? = null,
-    onStartClusterDaemon: () -> Unit = {},
-    onStopClusterDaemon: () -> Unit = {},
-    onSelectClusterMode: (ClusterMode) -> Unit = {},
-    onRestorePanelByd: () -> Unit = { onSelectClusterMode(ClusterMode.ORIGINAL_BYD) },
-    clusterSkinsSection: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colors
     val mutedColor = colors.onSurface.copy(alpha = 0.72f)
@@ -253,18 +244,6 @@ fun AdbBootstrapScreen(
                 )
             }
         }
-
-        if (clusterSnapshot != null) {
-            ClusterDaemonPanel(
-                snapshot = clusterSnapshot,
-                onStartDaemon = onStartClusterDaemon,
-                onStopDaemon = onStopClusterDaemon,
-                onSelectMode = onSelectClusterMode,
-                onRestorePanelByd = onRestorePanelByd,
-            )
-        }
-
-        clusterSkinsSection?.invoke()
     }
 }
 

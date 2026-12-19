@@ -23,6 +23,7 @@
                 <include android:id="@+id/units" layout="@layout/settings_row"/>
                 <include android:id="@+id/automation" layout="@layout/settings_row"/>
                 <include android:id="@+id/valet_mode" layout="@layout/settings_row"/>
+                <include android:id="@+id/secondary_display" layout="@layout/settings_row"/>
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:text="@string/settings_group_system" android:padding="10dp" android:textSize="14sp"/>
                 <include android:id="@+id/hidden_apps" layout="@layout/settings_row"/>

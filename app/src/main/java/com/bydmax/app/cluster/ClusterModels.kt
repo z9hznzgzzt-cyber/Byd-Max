@@ -50,11 +50,12 @@ data class SecondaryDisplayInfo(
     }
 }
 
-/** Resultado bruto de uma chamada `AutoContainer.sendInfo`. */
+/** Resultado bruto de uma chamada `AutoContainer.sendInfo` ou registro de callback Binder. */
 data class AutoContainerCallResult(
     val success: Boolean,
     val viaShellFallback: Boolean = false,
     val detail: String? = null,
+    val returnCode: Int? = null,
 )
 
 /** Resultado estruturado de uma transição de modo no `AutoContainerController`. */

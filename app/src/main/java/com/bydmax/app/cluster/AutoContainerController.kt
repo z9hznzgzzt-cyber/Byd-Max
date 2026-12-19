@@ -29,6 +29,19 @@ class AutoContainerController(
 
     fun inspectDisplay(): SecondaryDisplayInfo = displayInspector.inspect()
 
+    fun dumpInterfaceSignatures(): List<String> = transport.dumpInterfaceSignatures()
+
+    fun registerCallback(): AutoContainerCallResult {
+        if (!transport.isServiceAvailable()) {
+            return AutoContainerCallResult(
+                success = false,
+                detail = "Serviço AutoContainer indisponível neste dispositivo",
+                returnCode = -1,
+            )
+        }
+        return transport.registerCallback()
+    }
+
     /** Envia um comando bruto somente se aprovado pela whitelist estrita. */
     fun sendRawCommand(cmd: Int): AutoContainerCallResult = synchronized(lock) {
         val rejection = validateCommand(cmd)

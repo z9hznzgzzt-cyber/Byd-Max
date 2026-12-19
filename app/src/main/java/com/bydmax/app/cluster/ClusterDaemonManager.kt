@@ -267,6 +267,64 @@ class ClusterDaemonControllerClient(
         return ok
     }
 
+    internal fun registerCallbackBlocking(): AutoContainerCallResult {
+        val client = activeClient ?: return AutoContainerCallResult(
+            success = false,
+            detail = "Daemon inativo ao registrar callback",
+            returnCode = -1,
+        )
+        return try {
+            val resp = client.registerCallback()
+            AutoContainerCallResult(
+                success = resp.ok,
+                detail = resp.detail ?: resp.error,
+                returnCode = if (resp.ok) 0 else -4,
+            )
+        } catch (t: Throwable) {
+            AutoContainerCallResult(success = false, detail = t.message ?: t.javaClass.simpleName, returnCode = -1)
+        }
+    }
+
+    internal fun dumpSignaturesBlocking(): List<String> {
+        val client = activeClient ?: return emptyList()
+        return try {
+            val resp = client.dumpSignatures()
+            resp.detail?.split(" | ")?.filter { it.isNotBlank() } ?: emptyList()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    internal fun sendWhitelistedRawBlocking(cmd: Int): AutoContainerCallResult {
+        val rejection = AutoContainerController.validateCommand(cmd)
+        if (rejection != null) {
+            return AutoContainerCallResult(success = false, detail = rejection, returnCode = -1)
+        }
+        val client = activeClient
+        if (client != null) {
+            return try {
+                val resp = client.send(
+                    ClusterIpcRequest(token = null, cmd = ClusterIpcProtocol.CMD_RAW_CMD, rawCode = cmd),
+                    readTimeoutMs = ClusterIpcClient.MODE_TIMEOUT_MS,
+                )
+                AutoContainerCallResult(
+                    success = resp.ok,
+                    detail = resp.detail ?: resp.error,
+                    returnCode = if (resp.ok) 0 else -4,
+                )
+            } catch (t: Throwable) {
+                AutoContainerCallResult(success = false, detail = t.message ?: t.javaClass.simpleName, returnCode = -1)
+            }
+        }
+        val res = adbExecutor.runShell("service call AutoContainer 2 i32 1000 i32 $cmd s16 ''")
+        return AutoContainerCallResult(
+            success = res.success,
+            viaShellFallback = true,
+            detail = res.stderr.ifBlank { res.stdout }.ifBlank { if (res.success) "ok" else "erro" },
+            returnCode = if (res.success) 0 else -1,
+        )
+    }
+
     /** Lança a `ClusterHostActivity` dedicada diretamente no `displayId` do cluster sob uid 2000. */
     fun launchClusterActivityOnDisplay(displayId: Int, onResult: ((Boolean, String?) -> Unit)? = null) {
         scheduler.execute {

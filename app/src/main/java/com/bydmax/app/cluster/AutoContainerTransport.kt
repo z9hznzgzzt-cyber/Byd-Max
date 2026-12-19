@@ -1,15 +1,19 @@
 package com.bydmax.app.cluster
 
+import android.os.Binder
 import android.os.IBinder
 import android.os.Parcel
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.lang.reflect.Proxy
 import java.util.concurrent.TimeUnit
 
-/** Contrato de transporte para `AutoContainer.sendInfo(type, infoInt, infoStr)`. */
+/** Contrato de transporte para `AutoContainer` (checagem, dump de assinaturas, callback Binder e `sendInfo`). */
 interface AutoContainerTransport {
     fun isServiceAvailable(): Boolean
     fun sendInfo(type: Int, infoInt: Int, infoStr: String): AutoContainerCallResult
+    fun dumpInterfaceSignatures(): List<String> = emptyList()
+    fun registerCallback(): AutoContainerCallResult = AutoContainerCallResult(success = true, detail = "callback noop", returnCode = 0)
 }
 
 /** Contrato de inspeção do display secundário (cluster virtual). */
@@ -43,13 +47,21 @@ object HiddenApiExemption {
 
 /**
  * Transporte real do serviço `AutoContainer` dentro do daemon `app_process64`:
- * 1. Tenta chamada direta via Binder (`ServiceManager.getService("AutoContainer")`, transação #2).
- * 2. Se a reflexão ou Binder falhar, faz fallback automático para
- *    `service call AutoContainer 2 i32 1000 i32 <cmd> s16 ""`.
+ * 1. Verifica disponibilidade via `ServiceManager.getService("AutoContainer")` antes de qualquer envio.
+ * 2. Faz dump por reflexão dos métodos/assinaturas de `android.os.IAutoContainer`.
+ * 3. Registra callback Binder (`checkCallbackPermission`) via proxy/stub detectado por reflexão.
+ * 4. Executa `sendInfo(type, infoInt, infoStr)` lendo retorno bruto Binder (`0`, `-4`, etc.).
  */
 class AndroidAutoContainerTransport(
     private val shellRunner: (List<String>) -> ShellOutput = ::defaultShellRunner,
+    private val logSink: (String) -> Unit = { line -> ClusterDiagnosticLog.shared.append(line) },
 ) : AutoContainerTransport {
+
+    @Volatile
+    private var registeredCallbackStub: Any? = null
+
+    @Volatile
+    private var cachedProxy: Any? = null
 
     init {
         HiddenApiExemption.exempt()
@@ -61,13 +73,98 @@ class AndroidAutoContainerTransport(
         return check.exitCode == 0 && !check.stdout.contains("not found", ignoreCase = true)
     }
 
+    override fun dumpInterfaceSignatures(): List<String> {
+        val binder = resolveBinder()
+        val descriptor = runCatching { binder?.interfaceDescriptor }.getOrNull()
+        val interfaceClass = resolveInterfaceClass(descriptor)
+        if (interfaceClass == null) {
+            val msg = "IAutoContainer indisponível por reflexão (descriptor=${descriptor ?: "null"})"
+            logSink("[IAutoContainer] $msg")
+            return listOf(msg)
+        }
+        val methods = interfaceClass.declaredMethods
+            .sortedBy { it.name }
+            .map { m ->
+                val params = m.parameterTypes.joinToString(", ") { it.simpleName }
+                "${m.name}($params): ${m.returnType.simpleName}"
+            }
+        logSink("[IAutoContainer] descriptor=${descriptor ?: interfaceClass.name} methods=${methods.size}")
+        methods.forEach { sig -> logSink("[IAutoContainer]   $sig") }
+        return methods
+    }
+
+    override fun registerCallback(): AutoContainerCallResult {
+        val binder = resolveBinder()
+        if (binder == null) {
+            val detail = "Serviço AutoContainer indisponível no ServiceManager"
+            logSink("[IAutoContainer] registerCallback FALHA: $detail")
+            return AutoContainerCallResult(success = false, detail = detail, returnCode = -1)
+        }
+        if (registeredCallbackStub != null) {
+            return AutoContainerCallResult(success = true, detail = "Callback já registrado nesta sessão", returnCode = 0)
+        }
+
+        val descriptor = runCatching { binder.interfaceDescriptor }.getOrNull()
+        val interfaceClass = resolveInterfaceClass(descriptor)
+        val proxy = resolveAsInterface(binder, interfaceClass)
+        if (interfaceClass == null || proxy == null) {
+            val detail = "IAutoContainer.Stub.asInterface indisponível (descriptor=${descriptor ?: "null"})"
+            logSink("[IAutoContainer] registerCallback FALHA: $detail")
+            return AutoContainerCallResult(success = false, detail = detail, returnCode = -2)
+        }
+
+        val regMethod = interfaceClass.methods.firstOrNull { m ->
+            val lower = m.name.lowercase()
+            (lower.contains("register") || lower.contains("callback") || lower.contains("listener")) &&
+                !lower.contains("unregister") &&
+                m.parameterTypes.size in 1..2
+        }
+        if (regMethod == null) {
+            val detail = "Nenhum método registerCallback encontrado em ${interfaceClass.name}"
+            logSink("[IAutoContainer] registerCallback FALHA: $detail")
+            return AutoContainerCallResult(success = false, detail = detail, returnCode = -3)
+        }
+
+        return try {
+            val args = regMethod.parameterTypes.map { paramType ->
+                createCallbackArgument(paramType)
+            }.toTypedArray()
+            val ret = regMethod.invoke(proxy, *args)
+            val rc = (ret as? Number)?.toInt() ?: 0
+            val ok = rc >= 0
+            if (ok) {
+                registeredCallbackStub = args.firstOrNull()
+                cachedProxy = proxy
+            }
+            val detail = "${regMethod.name}(${regMethod.parameterTypes.joinToString(",") { it.simpleName }}) -> rc=$rc"
+            logSink("[IAutoContainer] $detail")
+            AutoContainerCallResult(success = ok, viaShellFallback = false, detail = detail, returnCode = rc)
+        } catch (t: Throwable) {
+            val cause = t.cause ?: t
+            val detail = "${regMethod.name} exceção ${cause.javaClass.simpleName}: ${cause.message}"
+            logSink("[IAutoContainer] $detail")
+            AutoContainerCallResult(success = false, viaShellFallback = false, detail = detail, returnCode = -1)
+        }
+    }
+
     override fun sendInfo(type: Int, infoInt: Int, infoStr: String): AutoContainerCallResult {
         val binder = resolveBinder()
         if (binder != null) {
             val binderResult = transactBinder(binder, type, infoInt, infoStr)
+            logSink(
+                "[IAutoContainer] sendInfo(type=$type, cmd=$infoInt) via=Binder ok=${binderResult.success} rc=${binderResult.returnCode} detail=${binderResult.detail ?: "ok"}",
+            )
             if (binderResult.success) return binderResult
+            // Se o Binder respondeu com código explícito (ex: -4 sem callback), preserva o rc em vez de mascarar.
+            if (binderResult.returnCode != null && binderResult.returnCode < 0) {
+                return binderResult
+            }
         }
-        return sendViaShellFallback(type, infoInt, infoStr)
+        val fallback = sendViaShellFallback(type, infoInt, infoStr)
+        logSink(
+            "[IAutoContainer] sendInfo(type=$type, cmd=$infoInt) via=shell ok=${fallback.success} rc=${fallback.returnCode} detail=${fallback.detail ?: "ok"}",
+        )
+        return fallback
     }
 
     private fun resolveBinder(): IBinder? {
@@ -78,6 +175,82 @@ class AndroidAutoContainerTransport(
         } catch (_: Throwable) {
             null
         }
+    }
+
+    private fun resolveInterfaceClass(descriptor: String?): Class<*>? {
+        val candidates = buildList {
+            if (!descriptor.isNullOrBlank()) add(descriptor)
+            add("android.os.IAutoContainer")
+        }
+        for (name in candidates) {
+            try {
+                return Class.forName(name)
+            } catch (_: Throwable) {
+            }
+        }
+        return null
+    }
+
+    private fun resolveAsInterface(binder: IBinder, interfaceClass: Class<*>?): Any? {
+        if (interfaceClass == null) return null
+        return try {
+            val stubClass = Class.forName("${interfaceClass.name}\$Stub")
+            val asInterface = stubClass.getMethod("asInterface", IBinder::class.java)
+            asInterface.invoke(null, binder)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun createCallbackArgument(paramType: Class<*>): Any? {
+        if (paramType == IBinder::class.java) {
+            return Binder()
+        }
+        if (paramType == String::class.java) {
+            return ClusterDaemonLauncher.PACKAGE_NAME
+        }
+        if (paramType == Int::class.javaPrimitiveType || paramType == Int::class.java) {
+            return 0
+        }
+        if (paramType.isInterface) {
+            val localBinder = object : Binder() {
+                override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+                    return try {
+                        if (code == INTERFACE_TRANSACTION) {
+                            reply?.writeString(paramType.name)
+                            true
+                        } else {
+                            reply?.writeNoException()
+                            true
+                        }
+                    } catch (_: Throwable) {
+                        super.onTransact(code, data, reply, flags)
+                    }
+                }
+            }
+            return Proxy.newProxyInstance(
+                paramType.classLoader,
+                arrayOf(paramType),
+            ) { proxy, method, args ->
+                when (method.name) {
+                    "asBinder" -> localBinder
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> args != null && args.isNotEmpty() && proxy === args[0]
+                    "toString" -> "BydMaxAutoContainerCallback"
+                    else -> defaultReturnValue(method.returnType)
+                }
+            }
+        }
+        return null
+    }
+
+    private fun defaultReturnValue(type: Class<*>): Any? = when (type) {
+        Boolean::class.javaPrimitiveType -> false
+        Int::class.javaPrimitiveType -> 0
+        Long::class.javaPrimitiveType -> 0L
+        Float::class.javaPrimitiveType -> 0f
+        Double::class.javaPrimitiveType -> 0.0
+        else -> null
     }
 
     private fun transactBinder(
@@ -105,14 +278,22 @@ class AndroidAutoContainerTransport(
             val ok = binder.transact(TRANSACTION_SEND_INFO, data, reply, 0)
             if (ok) {
                 reply.readException()
-                AutoContainerCallResult(success = true, viaShellFallback = false)
+                val rc = if (reply.dataAvail() >= 4) reply.readInt() else 0
+                val succeeded = rc >= 0
+                AutoContainerCallResult(
+                    success = succeeded,
+                    viaShellFallback = false,
+                    detail = if (succeeded) "ok (rc=$rc)" else "Binder retornou rc=$rc",
+                    returnCode = rc,
+                )
             } else {
-                AutoContainerCallResult(success = false, detail = "Binder transact retornou false")
+                AutoContainerCallResult(success = false, detail = "Binder transact retornou false", returnCode = -1)
             }
         } catch (t: Throwable) {
             AutoContainerCallResult(
                 success = false,
                 detail = "Falha Binder (${t.javaClass.simpleName}): ${t.message}",
+                returnCode = -1,
             )
         } finally {
             try {
@@ -152,12 +333,14 @@ class AndroidAutoContainerTransport(
                 success = true,
                 viaShellFallback = true,
                 detail = combined.take(120).ifEmpty { "ok" },
+                returnCode = 0,
             )
         } else {
             AutoContainerCallResult(
                 success = false,
                 viaShellFallback = true,
                 detail = combined.take(160).ifEmpty { "service call falhou (exit=${output.exitCode})" },
+                returnCode = output.exitCode,
             )
         }
     }
