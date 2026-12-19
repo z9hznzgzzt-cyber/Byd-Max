@@ -50,7 +50,7 @@ data class ClusterPalette(
                 ClusterThemeMode.AUTO -> !appColors.isLight
             }
 
-            val bg = if (isDark) Color(0xFF0A0E16) else Color(0xFFF3F6FA)
+            val bg = if (isDark) Color(0xFF000000) else Color(0xFFF3F6FA)
             val surface = if (isDark) Color(0xFF111827) else Color(0xFFFFFFFF)
             val hairline = if (isDark) Color(0xFF233044) else Color(0xFFD5DDE8)
             val textPrimary = if (isDark) Color(0xFFF8FAFC) else Color(0xFF111827)

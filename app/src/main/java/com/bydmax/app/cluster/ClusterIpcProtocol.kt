@@ -35,6 +35,7 @@ data class ClusterIpcRequest(
     val rawCode: Int? = null,
     val step35: Boolean = false,
     val force: Boolean = false,
+    val profile30: Boolean = false,
 )
 
 /** Resposta NDJSON devolvida pelo daemon ao app. */
@@ -68,6 +69,7 @@ object ClusterIpcProtocol {
         if (req.rawCode != null) parts.add("\"rawCode\":${req.rawCode}")
         if (req.step35) parts.add("\"step35\":true")
         if (req.force) parts.add("\"force\":true")
+        if (req.profile30) parts.add("\"profile30\":true")
         return "{${parts.joinToString(",")}}"
     }
 
@@ -81,6 +83,7 @@ object ClusterIpcProtocol {
             rawCode = fields["rawCode"]?.toIntOrNull(),
             step35 = fields["step35"] == "true",
             force = fields["force"] == "true",
+            profile30 = fields["profile30"] == "true",
         )
     }
 

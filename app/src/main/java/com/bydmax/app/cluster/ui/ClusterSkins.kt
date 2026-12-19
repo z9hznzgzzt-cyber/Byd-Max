@@ -47,6 +47,39 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+/** Resultado geométrico do arco bidirecional de potência/regeneração do Sport Dual-Dial. */
+data class PowerDialArc(
+    val startAngle: Float,
+    val sweepAngle: Float,
+    val zeroAngle: Float,
+)
+
+/**
+ * Calcula ângulo inicial e varredura do arco de potência/regen (`-55..+145 kW`):
+ * - `|powerKw| < 0.5`: sweep `0f` (nenhum arco aceso em 0 kW).
+ * - `powerKw < -0.5`: sweep negativo a partir de `zeroAngle` (zona de regeneração).
+ * - `powerKw > 0.5`: sweep positivo a partir de `zeroAngle` (zona de potência).
+ */
+fun computePowerDialArc(
+    powerKw: Float,
+    dialStartAngle: Float = 140f,
+    dialSweepTotal: Float = 260f,
+): PowerDialArc {
+    val zeroFraction = 55f / 200f
+    val zeroAngle = dialStartAngle + dialSweepTotal * zeroFraction
+    if (abs(powerKw) < 0.5f) {
+        return PowerDialArc(startAngle = zeroAngle, sweepAngle = 0f, zeroAngle = zeroAngle)
+    }
+    val sweep = if (powerKw < 0f) {
+        val regenFrac = (abs(powerKw) / 55f).coerceIn(0f, 1f)
+        -(regenFrac * (dialSweepTotal * zeroFraction))
+    } else {
+        val powerFrac = (powerKw / 145f).coerceIn(0f, 1f)
+        powerFrac * (dialSweepTotal * (1f - zeroFraction))
+    }
+    return PowerDialArc(startAngle = zeroAngle, sweepAngle = sweep, zeroAngle = zeroAngle)
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. SKIN MINIMALISTA (MINIMAL)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -60,20 +93,23 @@ fun MinimalSkin(
     displayMode: ClusterDisplayMode,
     palette: ClusterPalette,
     clockText: String,
+    hideNativeDuplicateBars: Boolean = false,
 ) {
     val isHalf = displayMode == ClusterDisplayMode.HALF_17
     Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = if (hideNativeDuplicateBars) Arrangement.SpaceEvenly else Arrangement.SpaceBetween,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ClusterTopBar(
-            telemetry = telemetry,
-            palette = palette,
-            clockText = clockText,
-            compact = isHalf,
-            pillBadges = true,
-        )
+        if (!hideNativeDuplicateBars) {
+            ClusterTopBar(
+                telemetry = telemetry,
+                palette = palette,
+                clockText = clockText,
+                compact = isHalf,
+                pillBadges = true,
+            )
+        }
 
         // Velocímetro grande na metade superior (acima do aro do volante)
         Column(
@@ -118,7 +154,9 @@ fun MinimalSkin(
                 .height(if (isHalf) 76.dp else 82.dp),
         )
 
-        ClusterBottomEnergyBar(telemetry = telemetry, palette = palette, compact = isHalf)
+        if (!hideNativeDuplicateBars) {
+            ClusterBottomEnergyBar(telemetry = telemetry, palette = palette, compact = isHalf)
+        }
     }
 }
 
@@ -135,6 +173,7 @@ fun SportDualDialSkin(
     displayMode: ClusterDisplayMode,
     palette: ClusterPalette,
     clockText: String,
+    hideNativeDuplicateBars: Boolean = false,
 ) {
     val isHalf = displayMode == ClusterDisplayMode.HALF_17
     Column(
@@ -142,13 +181,15 @@ fun SportDualDialSkin(
         verticalArrangement = Arrangement.SpaceBetween,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ClusterTopBar(
-            telemetry = telemetry,
-            palette = palette,
-            clockText = clockText,
-            compact = isHalf,
-            pillBadges = false,
-        )
+        if (!hideNativeDuplicateBars) {
+            ClusterTopBar(
+                telemetry = telemetry,
+                palette = palette,
+                clockText = clockText,
+                compact = isHalf,
+                pillBadges = false,
+            )
+        }
 
         if (!isHalf) {
             // Modo 16: dois arcos circulares simétricos + ClusterCenterWidget STANDARD no centro
@@ -229,7 +270,9 @@ fun SportDualDialSkin(
             }
         }
 
-        ClusterBottomEnergyBar(telemetry = telemetry, palette = palette, compact = isHalf)
+        if (!hideNativeDuplicateBars) {
+            ClusterBottomEnergyBar(telemetry = telemetry, palette = palette, compact = isHalf)
+        }
     }
 }
 
@@ -274,15 +317,16 @@ private fun PowerCircularDial(
     diameter: Dp,
     powerFontSize: androidx.compose.ui.unit.TextUnit,
 ) {
-    // Faixa -55..+145 kW mapeada para 0..1 no arco
-    val fraction = ((powerKw + 55f) / 200f).coerceIn(0f, 1f)
+    val arc = computePowerDialArc(powerKw)
     val activeColor = palette.powerColor(powerKw.toDouble())
     Box(
         modifier = Modifier.size(diameter),
         contentAlignment = Alignment.Center,
     ) {
         DialArcCanvas(
-            fraction = fraction,
+            activeStartAngle = arc.startAngle,
+            activeSweepAngle = arc.sweepAngle,
+            zeroMarkerAngle = arc.zeroAngle,
             activeColor = activeColor,
             trackColor = palette.trackBackground,
             tickColor = palette.textMuted.copy(alpha = 0.55f),
@@ -313,7 +357,10 @@ private fun PowerCircularDial(
 
 @Composable
 private fun DialArcCanvas(
-    fraction: Float,
+    fraction: Float = 0f,
+    activeStartAngle: Float? = null,
+    activeSweepAngle: Float? = null,
+    zeroMarkerAngle: Float? = null,
     activeColor: Color,
     trackColor: Color,
     tickColor: Color,
@@ -338,16 +385,37 @@ private fun DialArcCanvas(
             style = Stroke(width = strokeW, cap = StrokeCap.Round),
         )
 
-        // Arco ativo
-        if (fraction > 0.005f) {
+        // Arco ativo (unidirecional para velocidade ou bidirecional a partir de 0 kW)
+        val resolvedStart = activeStartAngle ?: startAngle
+        val resolvedSweep = activeSweepAngle ?: (sweepTotal * fraction)
+        if (abs(resolvedSweep) > 0.5f) {
             drawArc(
                 color = activeColor,
-                startAngle = startAngle,
-                sweepAngle = sweepTotal * fraction,
+                startAngle = resolvedStart,
+                sweepAngle = resolvedSweep,
                 useCenter = false,
                 topLeft = topLeft,
                 size = arcSize,
                 style = Stroke(width = strokeW, cap = StrokeCap.Round),
+            )
+        }
+
+        // Marcação radial de 0 kW no dial bidirecional
+        if (zeroMarkerAngle != null) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val r = (size.minDimension / 2f) - inset
+            val rad = zeroMarkerAngle * PI / 180.0
+            val x1 = cx + ((r + strokeW * 0.55f) * cos(rad)).toFloat()
+            val y1 = cy + ((r + strokeW * 0.55f) * sin(rad)).toFloat()
+            val x2 = cx + ((r - strokeW * 0.65f) * cos(rad)).toFloat()
+            val y2 = cy + ((r - strokeW * 0.65f) * sin(rad)).toFloat()
+            drawLine(
+                color = tickColor.copy(alpha = 0.95f),
+                start = Offset(x1, y1),
+                end = Offset(x2, y2),
+                strokeWidth = 2.dp.toPx(),
+                cap = StrokeCap.Round,
             )
         }
 
@@ -389,6 +457,7 @@ fun TelemetryCleanSkin(
     displayMode: ClusterDisplayMode,
     palette: ClusterPalette,
     clockText: String,
+    hideNativeDuplicateBars: Boolean = false,
 ) {
     val isHalf = displayMode == ClusterDisplayMode.HALF_17
     val systemItems = buildSystemTelemetryItems(telemetry, palette, includeAmbient = isHalf)
@@ -397,13 +466,15 @@ fun TelemetryCleanSkin(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        ClusterTopBar(
-            telemetry = telemetry,
-            palette = palette,
-            clockText = clockText,
-            compact = isHalf,
-            pillBadges = false,
-        )
+        if (!hideNativeDuplicateBars) {
+            ClusterTopBar(
+                telemetry = telemetry,
+                palette = palette,
+                clockText = clockText,
+                compact = isHalf,
+                pillBadges = false,
+            )
+        }
 
         if (!isHalf) {
             // Modo 16: 3 blocos lado a lado com divisores hairline
@@ -596,7 +667,9 @@ fun TelemetryCleanSkin(
             }
         }
 
-        ClusterBottomEnergyBar(telemetry = telemetry, palette = palette, compact = isHalf)
+        if (!hideNativeDuplicateBars) {
+            ClusterBottomEnergyBar(telemetry = telemetry, palette = palette, compact = isHalf)
+        }
     }
 }
 
@@ -650,6 +723,7 @@ fun KartModeSkin(
     colorStyle: ClusterColorStyle,
     palette: ClusterPalette,
     clockText: String,
+    hideNativeDuplicateBars: Boolean = false,
 ) {
     val isHalf = displayMode == ClusterDisplayMode.HALF_17
     val ledCount = if (isHalf) 12 else 16
@@ -666,14 +740,16 @@ fun KartModeSkin(
                 colorStyle = colorStyle,
                 palette = palette,
             )
-            ClusterTopBar(
-                telemetry = telemetry,
-                palette = palette,
-                clockText = clockText,
-                compact = isHalf,
-                pillBadges = false,
-                leftPrefix = "KART",
-            )
+            if (!hideNativeDuplicateBars) {
+                ClusterTopBar(
+                    telemetry = telemetry,
+                    palette = palette,
+                    clockText = clockText,
+                    compact = isHalf,
+                    pillBadges = false,
+                    leftPrefix = "KART",
+                )
+            }
         }
 
         if (!isHalf) {
@@ -777,7 +853,9 @@ fun KartModeSkin(
             }
         }
 
-        ClusterBottomEnergyBar(telemetry = telemetry, palette = palette, compact = isHalf)
+        if (!hideNativeDuplicateBars) {
+            ClusterBottomEnergyBar(telemetry = telemetry, palette = palette, compact = isHalf)
+        }
     }
 }
 

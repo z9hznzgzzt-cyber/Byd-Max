@@ -30,15 +30,17 @@ import com.bydmax.app.ui.theme.DashboardTheme
  */
 class AdbBootstrapActivity : ComponentActivity() {
     private lateinit var clusterPrefs: ClusterPreferencesRepository
+    private lateinit var telemetryBridge: ClusterTelemetryBridge
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val repository = AdbBootstrapManager.repository(this)
         val clusterController = ClusterDaemonManager.controller(this)
         clusterPrefs = ClusterPreferencesRepository.shared(this)
-        val telemetryBridge = ClusterTelemetryBridge.shared(this)
+        telemetryBridge = ClusterTelemetryBridge.shared(this)
         val presentationManager = ClusterPresentationManager.shared(this)
         val kartEngine = ClusterKartEngine.shared
+        clusterController.setProfile30Enabled(clusterPrefs.current().enableProfile30)
         presentationManager.attach()
 
         setContent {
@@ -66,13 +68,26 @@ class AdbBootstrapActivity : ComponentActivity() {
                     }
                 }
 
-                DisposableEffect(appearanceConfig.steeringProbeEnabled) {
-                    SteeringProbeManager.setBroadcastListening(
-                        this@AdbBootstrapActivity,
-                        appearanceConfig.steeringProbeEnabled,
+                DisposableEffect(
+                    appearanceConfig.steeringProbeEnabled,
+                    appearanceConfig.wheelPageControlEnabled,
+                ) {
+                    SteeringProbeManager.configureWheelControl(
+                        probeEnabled = appearanceConfig.steeringProbeEnabled,
+                        wheelPageControlEnabled = appearanceConfig.wheelPageControlEnabled,
+                        onStepPage = { delta ->
+                            clusterPrefs.stepCenterPage(
+                                delta,
+                                telemetryBridge.telemetry.value.availableCenterPages(),
+                            )
+                        },
                     )
+                    val listen = appearanceConfig.steeringProbeEnabled || appearanceConfig.wheelPageControlEnabled
+                    SteeringProbeManager.setBroadcastListening(this@AdbBootstrapActivity, listen)
                     onDispose {
-                        SteeringProbeManager.setBroadcastListening(this@AdbBootstrapActivity, false)
+                        if (!clusterPrefs.current().wheelPageControlEnabled) {
+                            SteeringProbeManager.setBroadcastListening(this@AdbBootstrapActivity, false)
+                        }
                     }
                 }
 
@@ -111,6 +126,12 @@ class AdbBootstrapActivity : ComponentActivity() {
                             onUpdateSafeArea = { clusterPrefs.setSafeAreaInsets(it) },
                             onResetSafeArea = { clusterPrefs.resetSafeArea() },
                             onToggleSteeringProbe = { clusterPrefs.setSteeringProbeEnabled(it) },
+                            onToggleHideDuplicateBars = { clusterPrefs.setHideNativeDuplicateBars(it) },
+                            onToggleProfile30 = { enabled ->
+                                clusterPrefs.setEnableProfile30(enabled)
+                                clusterController.setProfile30Enabled(enabled)
+                            },
+                            onToggleWheelPageControl = { clusterPrefs.setWheelPageControlEnabled(it) },
                             onClearSteeringEvents = { SteeringProbeManager.clear() },
                             onCopyCalibrationSummary = { summary ->
                                 val cm = getSystemService(ClipboardManager::class.java)
@@ -131,8 +152,23 @@ class AdbBootstrapActivity : ComponentActivity() {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (::clusterPrefs.isInitialized && clusterPrefs.current().steeringProbeEnabled) {
-            SteeringProbeManager.onKeyEvent(event, enabled = true)
+        if (::clusterPrefs.isInitialized) {
+            val cfg = clusterPrefs.current()
+            if (cfg.steeringProbeEnabled) {
+                SteeringProbeManager.onKeyEvent(event, enabled = true)
+            }
+            if (cfg.wheelPageControlEnabled && ::telemetryBridge.isInitialized) {
+                val handled = SteeringProbeManager.handleWheelPageKeyEvent(
+                    event = event,
+                    wheelPageControlEnabled = true,
+                ) { delta ->
+                    clusterPrefs.stepCenterPage(
+                        delta,
+                        telemetryBridge.telemetry.value.availableCenterPages(),
+                    )
+                }
+                if (handled) return true
+            }
         }
         return super.onKeyUp(keyCode, event)
     }

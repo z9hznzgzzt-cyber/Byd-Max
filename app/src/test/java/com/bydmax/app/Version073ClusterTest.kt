@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
 import androidx.test.core.app.ApplicationProvider
+import com.bydmax.app.cluster.AutoContainerCallResult
+import com.bydmax.app.cluster.AutoContainerController
+import com.bydmax.app.cluster.AutoContainerTransport
 import com.bydmax.app.cluster.CalibrationGridMode
 import com.bydmax.app.cluster.ClusterAlertSeverity
 import com.bydmax.app.cluster.ClusterAppearanceConfig
@@ -11,6 +14,7 @@ import com.bydmax.app.cluster.ClusterCenterPage
 import com.bydmax.app.cluster.ClusterColorStyle
 import com.bydmax.app.cluster.ClusterDisplayMode
 import com.bydmax.app.cluster.ClusterKartEngine
+import com.bydmax.app.cluster.ClusterMode
 import com.bydmax.app.cluster.ClusterPreferencesRepository
 import com.bydmax.app.cluster.ClusterSkinId
 import com.bydmax.app.cluster.ClusterTelemetrySanitizer
@@ -19,7 +23,10 @@ import com.bydmax.app.cluster.ClusterThemeMode
 import com.bydmax.app.cluster.ClusterTpmsState
 import com.bydmax.app.cluster.KartZeroToHundredPhase
 import com.bydmax.app.cluster.SafeAreaInsetsDp
+import com.bydmax.app.cluster.SecondaryDisplayInfo
+import com.bydmax.app.cluster.SecondaryDisplayInspector
 import com.bydmax.app.cluster.SteeringProbeManager
+import com.bydmax.app.cluster.ui.computePowerDialArc
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -70,6 +77,9 @@ class Version073ClusterTest {
         assertEquals(CalibrationGridMode.OFF, def.calibrationGridMode)
         assertEquals(SafeAreaInsetsDp(8, 12, 8, 12), def.safeAreaInsetsDp)
         assertFalse(def.steeringProbeEnabled)
+        assertTrue(def.hideNativeDuplicateBars)
+        assertFalse(def.enableProfile30)
+        assertFalse(def.wheelPageControlEnabled)
 
         // Atualiza e verifica clamping de Safe Area e valores inválidos de auto-ciclo
         repo1.setSkin(ClusterSkinId.TELEMETRY)
@@ -80,6 +90,9 @@ class Version073ClusterTest {
         repo1.setCalibrationGridMode(CalibrationGridMode.OVERLAY_TRANSPARENT)
         repo1.setSafeAreaInsets(SafeAreaInsetsDp(top = 99, right = 120, bottom = -5, left = 45))
         repo1.setSteeringProbeEnabled(true)
+        repo1.setHideNativeDuplicateBars(false)
+        repo1.setEnableProfile30(true)
+        repo1.setWheelPageControlEnabled(true)
 
         val updated = repo1.current()
         assertEquals(SafeAreaInsetsDp(top = 40, right = 60, bottom = 0, left = 45), updated.safeAreaInsetsDp)
@@ -236,6 +249,11 @@ class Version073ClusterTest {
     @Test
     fun steeringProbeCapturesBydHandleMediaKeyAndCleansUpReceiver() {
         SteeringProbeManager.clear()
+        SteeringProbeManager.configureWheelControl(
+            probeEnabled = true,
+            wheelPageControlEnabled = false,
+            onStepPage = null,
+        )
         SteeringProbeManager.setBroadcastListening(context, false)
 
         // Ativa escuta e confirma registro
@@ -264,5 +282,128 @@ class Version073ClusterTest {
         SteeringProbeManager.setBroadcastListening(context, false)
         assertFalse(SteeringProbeManager.isListening())
         SteeringProbeManager.clear()
+    }
+
+    @Test
+    fun sportPowerDialArcSweepIsZeroAtZeroKwNegativeInRegenPositiveInPower() {
+        val zero = computePowerDialArc(0f)
+        assertEquals(0f, zero.sweepAngle, 0.0001f)
+
+        val deadbandPos = computePowerDialArc(0.4f)
+        assertEquals(0f, deadbandPos.sweepAngle, 0.0001f)
+
+        val deadbandNeg = computePowerDialArc(-0.4f)
+        assertEquals(0f, deadbandNeg.sweepAngle, 0.0001f)
+
+        val regen = computePowerDialArc(-27.5f)
+        assertEquals(regen.zeroAngle, regen.startAngle, 0.0001f)
+        assertTrue("Regen deve gerar sweep negativo", regen.sweepAngle < 0f)
+
+        val power = computePowerDialArc(72.5f)
+        assertEquals(power.zeroAngle, power.startAngle, 0.0001f)
+        assertTrue("Potência deve gerar sweep positivo", power.sweepAngle > 0f)
+    }
+
+    @Test
+    fun autoContainerWhitelistAllowsProfile30AndStillBlocksCommand1() {
+        assertTrue(AutoContainerController.isCommandAllowed(AutoContainerController.CMD_PROFILE_12_3))
+        assertNull(AutoContainerController.validateCommand(30))
+        assertFalse(AutoContainerController.isCommandAllowed(AutoContainerController.CMD_FORBIDDEN_DISCONNECT))
+        assertNotNull(AutoContainerController.validateCommand(1))
+
+        val sent = mutableListOf<Int>()
+        val sleeps = mutableListOf<Long>()
+        val controller = AutoContainerController(
+            transport = object : AutoContainerTransport {
+                override fun isServiceAvailable(): Boolean = true
+                override fun sendInfo(type: Int, cmd: Int, extra: String): AutoContainerCallResult {
+                    sent.add(cmd)
+                    return AutoContainerCallResult(success = true)
+                }
+            },
+            displayInspector = object : SecondaryDisplayInspector {
+                override fun inspect(): SecondaryDisplayInfo =
+                    SecondaryDisplayInfo(available = true, displayId = 2, width = 1280, height = 720, dpi = 320)
+            },
+            sleeper = { ms -> sleeps.add(ms) },
+        )
+
+        // Ativação com perfil 30 + step 35 -> 30, aguarda 800ms, 16, 35
+        val openRes = controller.setMode(
+            target = ClusterMode.FULLSCREEN,
+            enableStep35 = true,
+            enableProfile30 = true,
+        )
+        assertTrue(openRes.success)
+        assertEquals(listOf(30, 16, 35), openRes.sentCommands)
+        assertEquals(listOf(AutoContainerController.PROFILE_30_DELAY_MS), sleeps)
+
+        // Restauração após uso do perfil 30 -> 30, 18, 0
+        val restoreRes = controller.restoreOriginal(force = true)
+        assertTrue(restoreRes.success)
+        assertEquals(listOf(30, 18, 0), restoreRes.sentCommands)
+
+        // Comando 1 segue estritamente bloqueado
+        val blocked = controller.sendRawCommand(1)
+        assertFalse(blocked.success)
+    }
+
+    @Test
+    fun wheelPrevNextChangesCenterPageOnlyOnActionUpWithDebounceWhenEnabled() {
+        SteeringProbeManager.resetWheelDebounce()
+        val prefs = context.getSharedPreferences(ClusterPreferencesRepository.PREFS_NAME, Context.MODE_PRIVATE)
+        val repo = ClusterPreferencesRepository(prefs)
+        val pages = listOf(
+            ClusterCenterPage.RANGE,
+            ClusterCenterPage.AVG_CONSUMPTION,
+            ClusterCenterPage.INSTANT_CONSUMPTION,
+            ClusterCenterPage.TRIP_AB,
+        )
+        assertEquals(ClusterCenterPage.RANGE, repo.current().centerPage)
+
+        // Desabilitado -> ignora completamente
+        val ignoredWhenOff = SteeringProbeManager.handleWheelPageKeyEvent(
+            event = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT),
+            wheelPageControlEnabled = false,
+            nowElapsedMs = 1_000L,
+        ) { delta -> repo.stepCenterPage(delta, pages) }
+        assertFalse(ignoredWhenOff)
+        assertEquals(ClusterCenterPage.RANGE, repo.current().centerPage)
+
+        // ACTION_DOWN -> nunca dispara
+        val ignoredDown = SteeringProbeManager.handleWheelPageKeyEvent(
+            event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT),
+            wheelPageControlEnabled = true,
+            nowElapsedMs = 1_000L,
+        ) { delta -> repo.stepCenterPage(delta, pages) }
+        assertFalse(ignoredDown)
+        assertEquals(ClusterCenterPage.RANGE, repo.current().centerPage)
+
+        // ACTION_UP NEXT -> avança 1 página
+        val nextAccepted = SteeringProbeManager.handleWheelPageKeyEvent(
+            event = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT),
+            wheelPageControlEnabled = true,
+            nowElapsedMs = 1_000L,
+        ) { delta -> repo.stepCenterPage(delta, pages) }
+        assertTrue(nextAccepted)
+        assertEquals(ClusterCenterPage.AVG_CONSUMPTION, repo.current().centerPage)
+
+        // Repique dentro de 250 ms -> bloqueado pelo debounce
+        val debounced = SteeringProbeManager.handleWheelPageKeyEvent(
+            event = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT),
+            wheelPageControlEnabled = true,
+            nowElapsedMs = 1_180L,
+        ) { delta -> repo.stepCenterPage(delta, pages) }
+        assertFalse(debounced)
+        assertEquals(ClusterCenterPage.AVG_CONSUMPTION, repo.current().centerPage)
+
+        // Após 250 ms, ACTION_UP PREVIOUS -> volta 1 página
+        val prevAccepted = SteeringProbeManager.handleWheelPageKeyEvent(
+            event = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PREVIOUS),
+            wheelPageControlEnabled = true,
+            nowElapsedMs = 1_300L,
+        ) { delta -> repo.stepCenterPage(delta, pages) }
+        assertTrue(prevAccepted)
+        assertEquals(ClusterCenterPage.RANGE, repo.current().centerPage)
     }
 }

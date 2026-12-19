@@ -2,6 +2,9 @@ package com.bydmax.app.cluster
 
 import android.app.Presentation
 import android.content.Context
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.ColorDrawable
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
@@ -10,6 +13,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display
+import android.view.Window
 import android.view.WindowManager
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -62,6 +66,7 @@ private class ClusterPresentation(
         get() = savedStateRegistryController.savedStateRegistry
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        requestWindowFeature(Window.FEATURE_NO_TITLE)
         super.onCreate(savedInstanceState)
         if (!savedStateAttached) {
             savedStateRegistryController.performAttach()
@@ -70,6 +75,8 @@ private class ClusterPresentation(
         savedStateRegistryController.performRestore(savedInstanceState)
 
         window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.BLACK))
+            setFormat(PixelFormat.OPAQUE)
             addFlags(
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -79,6 +86,10 @@ private class ClusterPresentation(
             if (Settings.canDrawOverlays(context)) {
                 setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
             }
+            setLayout(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+            )
             decorView.setViewTreeLifecycleOwner(this@ClusterPresentation)
             decorView.setViewTreeSavedStateRegistryOwner(this@ClusterPresentation)
         }
@@ -219,6 +230,18 @@ class ClusterPresentationManager private constructor(context: Context) {
         }
         configJob = scope.launch {
             preferences.config.collect { cfg ->
+                ClusterDaemonManager.controller(appContext).setProfile30Enabled(cfg.enableProfile30)
+                SteeringProbeManager.configureWheelControl(
+                    probeEnabled = cfg.steeringProbeEnabled,
+                    wheelPageControlEnabled = cfg.wheelPageControlEnabled,
+                    onStepPage = { delta ->
+                        preferences.stepCenterPage(delta, telemetryBridge.telemetry.value.availableCenterPages())
+                    },
+                )
+                SteeringProbeManager.setBroadcastListening(
+                    appContext,
+                    cfg.steeringProbeEnabled || cfg.wheelPageControlEnabled,
+                )
                 if (cfg.skinId == ClusterSkinId.KART) {
                     gForceProvider.start()
                 } else {
@@ -235,6 +258,7 @@ class ClusterPresentationManager private constructor(context: Context) {
         displayManager?.unregisterDisplayListener(displayListener)
         telemetryJob?.cancel()
         configJob?.cancel()
+        SteeringProbeManager.setBroadcastListening(appContext, false)
         gForceProvider.stop()
         mainHandler.post { dismissPresentation() }
     }

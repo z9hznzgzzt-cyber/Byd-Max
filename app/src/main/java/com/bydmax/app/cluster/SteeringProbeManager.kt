@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import android.os.SystemClock
 import android.view.KeyEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,12 +22,13 @@ data class SteeringProbeEvent(
 )
 
 /**
- * Sonda diagnóstica opt-in para validar se eventos de botões do volante (KeyEvent ou broadcasts
- * de mídia/volante da central DiLink) chegam ao processo Android.
+ * Sonda diagnóstica opt-in e controlador opcional da Tela Central pelos botões Prev/Next do volante
+ * (`KEYCODE_MEDIA_PREVIOUS = 88` / `KEYCODE_MEDIA_NEXT = 87`, validados no Song Pro DiLink 3.0).
  */
 object SteeringProbeManager {
     const val ACTION_BYD_HANDLE_MEDIA_KEY = "byd.intent.action.HANDLE_MEDIA_KEY"
     const val ACTION_BYD_STEERING_WHEEL_KEY = "com.byd.action.STEERING_WHEEL_KEY"
+    const val WHEEL_DEBOUNCE_MS = 250L
 
     private const val MAX_EVENTS = 25
     private val lock = Any()
@@ -37,13 +39,79 @@ object SteeringProbeManager {
     @Volatile
     private var receiverRegistered = false
 
+    @Volatile
+    private var probeLoggingEnabled = true
+
+    @Volatile
+    private var wheelControlEnabled = false
+
+    @Volatile
+    private var wheelStepHandler: ((Int) -> Unit)? = null
+
+    private var lastWheelStepElapsedMs: Long = -1L
+
     private val mediaReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             handleBroadcastIntent(intent)
         }
     }
 
-    internal fun handleBroadcastIntent(intent: Intent?) {
+    fun configureWheelControl(
+        probeEnabled: Boolean,
+        wheelPageControlEnabled: Boolean,
+        onStepPage: ((Int) -> Unit)?,
+    ) {
+        synchronized(lock) {
+            probeLoggingEnabled = probeEnabled
+            wheelControlEnabled = wheelPageControlEnabled
+            wheelStepHandler = onStepPage
+        }
+    }
+
+    /**
+     * Processa `KeyEvent` para troca da Tela Central pelo volante:
+     * - Somente quando `wheelPageControlEnabled == true`
+     * - Somente em `KeyEvent.ACTION_UP` (nunca em `ACTION_DOWN`)
+     * - Debounce monotônico de `250 ms`
+     * - `KEYCODE_MEDIA_NEXT (87)` -> `+1`, `KEYCODE_MEDIA_PREVIOUS (88)` -> `-1`
+     */
+    fun handleWheelPageKeyEvent(
+        event: KeyEvent,
+        wheelPageControlEnabled: Boolean,
+        nowElapsedMs: Long = SystemClock.elapsedRealtime(),
+        onStep: (Int) -> Unit,
+    ): Boolean {
+        if (!wheelPageControlEnabled) return false
+        if (event.action != KeyEvent.ACTION_UP) return false
+        val delta = when (event.keyCode) {
+            KeyEvent.KEYCODE_MEDIA_NEXT -> +1
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> -1
+            else -> return false
+        }
+        val accepted = synchronized(lock) {
+            if (lastWheelStepElapsedMs >= 0L && nowElapsedMs - lastWheelStepElapsedMs < WHEEL_DEBOUNCE_MS) {
+                false
+            } else {
+                lastWheelStepElapsedMs = nowElapsedMs
+                true
+            }
+        }
+        if (accepted) {
+            onStep(delta)
+        }
+        return accepted
+    }
+
+    internal fun resetWheelDebounce() {
+        synchronized(lock) {
+            lastWheelStepElapsedMs = -1L
+        }
+    }
+
+    internal fun handleBroadcastIntent(
+        intent: Intent?,
+        nowElapsedMs: Long = SystemClock.elapsedRealtime(),
+    ) {
         if (intent == null) return
         val action = intent.action ?: return
         val parts = mutableListOf(action)
@@ -58,7 +126,18 @@ object SteeringProbeManager {
             parts.add(
                 "keyCode=${keyEvent.keyCode} (${KeyEvent.keyCodeToString(keyEvent.keyCode)}) action=${keyEvent.action}",
             )
+            val handler = wheelStepHandler
+            if (wheelControlEnabled && handler != null) {
+                handleWheelPageKeyEvent(
+                    event = keyEvent,
+                    wheelPageControlEnabled = true,
+                    nowElapsedMs = nowElapsedMs,
+                    onStep = handler,
+                )
+            }
         }
+
+        if (!probeLoggingEnabled) return
 
         val extrasSummary = try {
             val bundle = intent.extras

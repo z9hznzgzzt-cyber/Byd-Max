@@ -121,6 +121,9 @@ data class ClusterAppearanceConfig(
     val calibrationGridMode: CalibrationGridMode = CalibrationGridMode.OFF,
     val safeAreaInsetsDp: SafeAreaInsetsDp = SafeAreaInsetsDp.DEFAULT,
     val steeringProbeEnabled: Boolean = false,
+    val hideNativeDuplicateBars: Boolean = true,
+    val enableProfile30: Boolean = false,
+    val wheelPageControlEnabled: Boolean = false,
 ) {
     fun normalized(): ClusterAppearanceConfig = copy(
         centerAutoCycleSec = if (centerAutoCycleSec in ALLOWED_AUTO_CYCLE_SEC) centerAutoCycleSec else 0,
@@ -145,6 +148,9 @@ data class ClusterAppearanceConfig(
             appendLine("Tela central: ${centerPage.label} · Auto-ciclo: ${if (centerAutoCycleSec == 0) "Desligado" else "${centerAutoCycleSec}s"}")
             appendLine("Grade: ${calibrationGridMode.label}")
             appendLine("Safe Area (T/R/B/L): ${safeAreaInsetsDp.top}/${safeAreaInsetsDp.right}/${safeAreaInsetsDp.bottom}/${safeAreaInsetsDp.left} dp")
+            appendLine("Ocultar barras duplicadas BYD: ${if (hideNativeDuplicateBars) "Sim" else "Não"}")
+            appendLine("Perfil 12.3\" (30→16→35): ${if (enableProfile30) "Ativo" else "Inativo"}")
+            appendLine("Volante troca Tela Central (Prev/Next): ${if (wheelPageControlEnabled) "Ativo" else "Inativo"}")
             append("Sonda volante: ${if (steeringProbeEnabled) "Ativa" else "Inativa"}")
         }
     }
@@ -204,6 +210,18 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
         it.copy(steeringProbeEnabled = enabled)
     }
 
+    fun setHideNativeDuplicateBars(hidden: Boolean) = update {
+        it.copy(hideNativeDuplicateBars = hidden)
+    }
+
+    fun setEnableProfile30(enabled: Boolean) = update {
+        it.copy(enableProfile30 = enabled)
+    }
+
+    fun setWheelPageControlEnabled(enabled: Boolean) = update {
+        it.copy(wheelPageControlEnabled = enabled)
+    }
+
     private fun loadFromPrefs(): ClusterAppearanceConfig {
         val skin = ClusterSkinId.fromId(prefs.getString(KEY_SKIN_ID, ClusterSkinId.MINIMAL.id))
         val theme = ClusterThemeMode.fromId(prefs.getString(KEY_THEME_MODE, ClusterThemeMode.DARK.id))
@@ -218,6 +236,9 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
             left = prefs.getInt(KEY_SAFE_LEFT, SafeAreaInsetsDp.DEFAULT_LEFT),
         )
         val probe = prefs.getBoolean(KEY_STEERING_PROBE, false)
+        val hideDup = prefs.getBoolean(KEY_HIDE_DUPLICATE_BARS, true)
+        val prof30 = prefs.getBoolean(KEY_ENABLE_PROFILE_30, false)
+        val wheelCtrl = prefs.getBoolean(KEY_WHEEL_PAGE_CONTROL, false)
         return ClusterAppearanceConfig(
             skinId = skin,
             themeMode = theme,
@@ -227,6 +248,9 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
             calibrationGridMode = grid,
             safeAreaInsetsDp = safe,
             steeringProbeEnabled = probe,
+            hideNativeDuplicateBars = hideDup,
+            enableProfile30 = prof30,
+            wheelPageControlEnabled = wheelCtrl,
         ).normalized()
     }
 
@@ -243,6 +267,9 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
             .putInt(KEY_SAFE_BOTTOM, cfg.safeAreaInsetsDp.bottom)
             .putInt(KEY_SAFE_LEFT, cfg.safeAreaInsetsDp.left)
             .putBoolean(KEY_STEERING_PROBE, cfg.steeringProbeEnabled)
+            .putBoolean(KEY_HIDE_DUPLICATE_BARS, cfg.hideNativeDuplicateBars)
+            .putBoolean(KEY_ENABLE_PROFILE_30, cfg.enableProfile30)
+            .putBoolean(KEY_WHEEL_PAGE_CONTROL, cfg.wheelPageControlEnabled)
             .apply()
     }
 
@@ -259,6 +286,9 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
         private const val KEY_SAFE_BOTTOM = "safe_bottom_dp"
         private const val KEY_SAFE_LEFT = "safe_left_dp"
         private const val KEY_STEERING_PROBE = "steering_probe_enabled"
+        private const val KEY_HIDE_DUPLICATE_BARS = "hide_native_duplicate_bars"
+        private const val KEY_ENABLE_PROFILE_30 = "enable_profile_30"
+        private const val KEY_WHEEL_PAGE_CONTROL = "wheel_page_control_enabled"
 
         private val lock = Any()
 

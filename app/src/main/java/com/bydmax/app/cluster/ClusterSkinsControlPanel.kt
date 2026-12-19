@@ -74,6 +74,9 @@ fun ClusterSkinsControlPanel(
     onUpdateSafeArea: (SafeAreaInsetsDp) -> Unit,
     onResetSafeArea: () -> Unit,
     onToggleSteeringProbe: (Boolean) -> Unit,
+    onToggleHideDuplicateBars: (Boolean) -> Unit = {},
+    onToggleProfile30: (Boolean) -> Unit = {},
+    onToggleWheelPageControl: (Boolean) -> Unit = {},
     onClearSteeringEvents: () -> Unit,
     onCopyCalibrationSummary: (String) -> Unit,
 ) {
@@ -84,11 +87,14 @@ fun ClusterSkinsControlPanel(
     var previewModeOverride by remember { mutableStateOf<ClusterDisplayMode?>(null) }
     var copiedNotice by remember { mutableStateOf(false) }
 
-    // Garante cleanup automático do BroadcastReceiver opt-in ao desligar a sonda ou sair da tela.
-    DisposableEffect(context, config.steeringProbeEnabled) {
-        SteeringProbeManager.setBroadcastListening(context, config.steeringProbeEnabled)
+    // Mantém o receiver ativo enquanto a sonda ou o controle pelo volante estiverem ligados e garante cleanup.
+    val needsBroadcastListener = config.steeringProbeEnabled || config.wheelPageControlEnabled
+    DisposableEffect(context, needsBroadcastListener, config.steeringProbeEnabled, config.wheelPageControlEnabled) {
+        SteeringProbeManager.setBroadcastListening(context, needsBroadcastListener)
         onDispose {
-            SteeringProbeManager.setBroadcastListening(context, false)
+            if (!config.wheelPageControlEnabled) {
+                SteeringProbeManager.setBroadcastListening(context, false)
+            }
         }
     }
 
@@ -245,6 +251,32 @@ fun ClusterSkinsControlPanel(
                         )
                     }
                 }
+
+                // Toggle Ocultar barras duplicadas (topo/base BYD)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Ocultar barras duplicadas (topo/base BYD)",
+                            color = colors.onSurface,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Evita duplicar relógio/marcha e bateria/combustível com o overlay nativo do Song Pro",
+                            color = mutedColor,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    Switch(
+                        checked = config.hideNativeDuplicateBars,
+                        onCheckedChange = onToggleHideDuplicateBars,
+                        modifier = Modifier.testTag("cluster_hide_duplicate_bars_switch"),
+                    )
+                }
             }
         }
 
@@ -375,6 +407,32 @@ fun ClusterSkinsControlPanel(
                     ) {
                         Text("Zerar Trip B", color = colors.onSurface, fontSize = 13.sp)
                     }
+                }
+
+                // Toggle Trocar Tela Central pelo Volante (Prev/Next)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Trocar Tela Central pelo Volante (Prev/Next)",
+                            color = colors.onSurface,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Usa os botões Anterior/Próxima do volante (KEYCODE_MEDIA_PREVIOUS/NEXT) com debounce 250 ms",
+                            color = mutedColor,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    Switch(
+                        checked = config.wheelPageControlEnabled,
+                        onCheckedChange = onToggleWheelPageControl,
+                        modifier = Modifier.testTag("cluster_wheel_page_control_switch"),
+                    )
                 }
 
                 // Controles do cronômetro Kart quando KART estiver ativo
@@ -514,6 +572,32 @@ fun ClusterSkinsControlPanel(
                     maxDp = SafeAreaInsetsDp.MAX_HORIZONTAL_DP,
                     onValueChange = { onUpdateSafeArea(safe.copy(right = it)) },
                 )
+
+                // Perfil experimental 12.3" (30 → 16 → 35)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Perfil 12.3\" (30 → 16 → 35)",
+                            color = colors.onSurface,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Experimental opt-in: envia perfil 30 (800 ms) antes de 16 e restaura com 30 → 18 → 0",
+                            color = mutedColor,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    Switch(
+                        checked = config.enableProfile30,
+                        onCheckedChange = onToggleProfile30,
+                        modifier = Modifier.testTag("cluster_profile_30_switch"),
+                    )
+                }
 
                 // Sonda de Botões do Volante (opt-in)
                 Row(

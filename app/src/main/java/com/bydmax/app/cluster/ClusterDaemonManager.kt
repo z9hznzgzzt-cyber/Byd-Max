@@ -81,6 +81,10 @@ class ClusterDaemonControllerClient(
         updateSnapshot { it.copy(step35Enabled = enabled) }
     }
 
+    fun setProfile30Enabled(enabled: Boolean) {
+        updateSnapshot { it.copy(profile30Enabled = enabled) }
+    }
+
     fun startDaemon() {
         val safety = AdbSafetyBridge.evaluate(latestSpeedKmh, forcedMoving)
         if (safety.moving || safety.simulation) {
@@ -261,11 +265,13 @@ class ClusterDaemonControllerClient(
         }
         try {
             val force = target == ClusterMode.ORIGINAL_BYD
-            val resp = client.setMode(
-                mode = target,
-                step35 = currentSnapshot.step35Enabled && target == ClusterMode.FULLSCREEN,
-                force = force,
-            )
+            val useStep35 = currentSnapshot.step35Enabled && target == ClusterMode.FULLSCREEN
+            val useProfile30 = currentSnapshot.profile30Enabled && target == ClusterMode.FULLSCREEN
+            val resp = if (useProfile30) {
+                client.setMode(mode = target, step35 = useStep35, force = force, profile30 = true)
+            } else {
+                client.setMode(mode = target, step35 = useStep35, force = force)
+            }
             applyIpcResponse(resp, ClusterDaemonStatus.ACTIVE)
         } catch (t: Throwable) {
             handleLostConnection("Falha IPC ao aplicar ${target.label}: ${t.message ?: t.javaClass.simpleName}")

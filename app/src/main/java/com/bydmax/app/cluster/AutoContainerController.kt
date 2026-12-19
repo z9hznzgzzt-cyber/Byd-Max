@@ -21,6 +21,9 @@ class AutoContainerController(
     @Volatile
     private var currentMode: ClusterMode = ClusterMode.UNKNOWN
 
+    @Volatile
+    private var profile30Used: Boolean = false
+
     fun currentMode(): ClusterMode = currentMode
 
     fun isServiceAvailable(): Boolean = transport.isServiceAvailable()
@@ -47,6 +50,7 @@ class AutoContainerController(
         target: ClusterMode,
         enableStep35: Boolean = false,
         force: Boolean = false,
+        enableProfile30: Boolean = false,
     ): ModeTransitionResult = synchronized(lock) {
         if (target == ClusterMode.UNKNOWN) {
             return ModeTransitionResult(
@@ -84,6 +88,12 @@ class AutoContainerController(
         val sent = mutableListOf<Int>()
         when (target) {
             ClusterMode.FULLSCREEN -> {
+                if (enableProfile30) {
+                    val r30 = dispatchChecked(CMD_PROFILE_12_3, sent)
+                    if (!r30.success) return failureResult(sent, r30.detail)
+                    profile30Used = true
+                    sleeper(PROFILE_30_DELAY_MS)
+                }
                 val r16 = dispatchChecked(CMD_FULLSCREEN, sent)
                 if (!r16.success) return failureResult(sent, r16.detail)
                 if (enableStep35) {
@@ -105,6 +115,11 @@ class AutoContainerController(
             }
 
             ClusterMode.ORIGINAL_BYD -> {
+                if (profile30Used || enableProfile30) {
+                    val r30 = dispatchChecked(CMD_PROFILE_12_3, sent)
+                    if (!r30.success) return failureResult(sent, r30.detail)
+                    profile30Used = false
+                }
                 val r18 = dispatchChecked(CMD_ORIGINAL_BYD, sent)
                 if (!r18.success) return failureResult(sent, r18.detail)
                 val r0 = dispatchChecked(CMD_QT_REFRESH, sent)
@@ -158,14 +173,17 @@ class AutoContainerController(
         const val CMD_FULLSCREEN = 16
         const val CMD_SPLIT_SCREEN = 17
         const val CMD_ORIGINAL_BYD = 18
+        const val CMD_PROFILE_12_3 = 30
         const val CMD_VIRTUAL_DISPLAY_STEP = 35
         const val QUIRK_16_TO_17_DELAY_MS = 1_000L
+        const val PROFILE_30_DELAY_MS = 800L
 
         val ALLOWED_COMMANDS: Set<Int> = setOf(
             CMD_FULLSCREEN,
             CMD_SPLIT_SCREEN,
             CMD_ORIGINAL_BYD,
             CMD_QT_REFRESH,
+            CMD_PROFILE_12_3,
             CMD_VIRTUAL_DISPLAY_STEP,
         )
 
