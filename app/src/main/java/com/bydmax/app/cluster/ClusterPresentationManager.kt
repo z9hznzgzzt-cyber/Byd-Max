@@ -6,15 +6,17 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.ColorDrawable
 import android.hardware.display.DisplayManager
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.DisplayMetrics
+import android.util.Log
 import android.view.Display
 import android.view.Window
 import android.view.WindowManager
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
@@ -33,13 +35,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * `Presentation` Compose vinculada ao display secundário (`displayId = 2`).
+ * `Presentation` Compose vinculada dinamicamente ao display secundário do cluster.
  *
  * Mantém uma única superfície viva enquanto o modo for `16` ou `17`: todas as alterações de skin,
  * tema, estilo de cor, página central, grade de calibração e Safe Area propagam via `StateFlow`
@@ -105,6 +108,13 @@ private class ClusterPresentation(
                     val info by displayInfoFlow.collectAsState()
                     val kart by kartEngine.state.collectAsState()
 
+                    LaunchedEffect(kart.lapRunning) {
+                        while (kart.lapRunning) {
+                            kartEngine.tick(SystemClock.elapsedRealtime())
+                            delay(40L)
+                        }
+                    }
+
                     ClusterSkinHost(
                         telemetry = telemetry,
                         config = config,
@@ -167,8 +177,63 @@ private class ClusterPresentation(
 }
 
 /**
- * Coordena o ciclo de vida da `ClusterPresentation` no `displayId = 2` em sincronia com o
- * `ClusterDaemonControllerClient` sem interferir no protocolo `AutoContainer` (16/17/18).
+ * Resolve dinamicamente o display do cluster procurando por `fission_bg_xdjaVirtualSurface`
+ * (fallback: display != 0 com `FLAG_PRESENTATION`, depois qualquer display != 0).
+ */
+object ClusterDisplayResolver {
+    const val PREFERRED_DISPLAY_NAME = "fission_bg_xdjaVirtualSurface"
+
+    data class DisplayCandidate(
+        val displayId: Int,
+        val name: String?,
+        val flags: Int,
+        val width: Int,
+        val height: Int,
+        val dpi: Int,
+    )
+
+    fun selectCandidate(candidates: List<DisplayCandidate>): DisplayCandidate? {
+        val secondary = candidates.filter { it.displayId != Display.DEFAULT_DISPLAY }
+        if (secondary.isEmpty()) return null
+        secondary.firstOrNull {
+            it.name?.contains(PREFERRED_DISPLAY_NAME, ignoreCase = true) == true
+        }?.let { return it }
+        secondary.firstOrNull { (it.flags and Display.FLAG_PRESENTATION) != 0 }?.let { return it }
+        return secondary.first()
+    }
+
+    fun resolveDisplay(displayManager: DisplayManager?): Pair<Display, SecondaryDisplayInfo>? {
+        val displays = displayManager?.displays ?: return null
+        val mapped = displays.map { d ->
+            val metrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            d.getRealMetrics(metrics)
+            d to DisplayCandidate(
+                displayId = d.displayId,
+                name = d.name,
+                flags = d.flags,
+                width = metrics.widthPixels,
+                height = metrics.heightPixels,
+                dpi = metrics.densityDpi,
+            )
+        }
+        val selected = selectCandidate(mapped.map { it.second }) ?: return null
+        val display = mapped.first { it.second.displayId == selected.displayId }.first
+        val info = SecondaryDisplayInfo(
+            available = true,
+            displayId = selected.displayId,
+            name = selected.name,
+            width = selected.width,
+            height = selected.height,
+            dpi = selected.dpi,
+        )
+        return display to info
+    }
+}
+
+/**
+ * Coordena o ciclo de vida da `ClusterPresentation` / `ClusterHostActivity` no display do cluster
+ * em sincronia com o `ClusterDaemonControllerClient` sem interferir no protocolo `AutoContainer`.
  */
 class ClusterPresentationManager private constructor(context: Context) {
     private val appContext = context.applicationContext
@@ -203,6 +268,7 @@ class ClusterPresentationManager private constructor(context: Context) {
         override fun onDisplayAdded(displayId: Int) {
             if (displayId != Display.DEFAULT_DISPLAY) {
                 mainHandler.post {
+                    refreshDetectedDisplayInfo()
                     syncWithDaemon(ClusterDaemonManager.controller(appContext).snapshot())
                 }
             }
@@ -210,16 +276,21 @@ class ClusterPresentationManager private constructor(context: Context) {
 
         override fun onDisplayRemoved(displayId: Int) {
             if (displayId == boundDisplayId) {
-                mainHandler.post { dismissPresentation() }
+                mainHandler.post { dismissAllHosts() }
             }
         }
 
-        override fun onDisplayChanged(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId != Display.DEFAULT_DISPLAY) {
+                mainHandler.post { refreshDetectedDisplayInfo() }
+            }
+        }
     }
 
     fun attach() {
         if (attached) return
         attached = true
+        refreshDetectedDisplayInfo()
         ClusterDaemonManager.controller(appContext).addListener(daemonListener)
         displayManager?.registerDisplayListener(displayListener, mainHandler)
 
@@ -230,7 +301,7 @@ class ClusterPresentationManager private constructor(context: Context) {
         }
         configJob = scope.launch {
             preferences.config.collect { cfg ->
-                ClusterDaemonManager.controller(appContext).setProfile30Enabled(cfg.enableProfile30)
+                ClusterDaemonManager.controller(appContext).setProfile29Enabled(cfg.enableProfile29)
                 SteeringProbeManager.configureWheelControl(
                     probeEnabled = cfg.steeringProbeEnabled,
                     wheelPageControlEnabled = cfg.wheelPageControlEnabled,
@@ -260,24 +331,73 @@ class ClusterPresentationManager private constructor(context: Context) {
         configJob?.cancel()
         SteeringProbeManager.setBroadcastListening(appContext, false)
         gForceProvider.stop()
-        mainHandler.post { dismissPresentation() }
+        mainHandler.post { dismissAllHosts() }
+    }
+
+    fun reportObservedDisplayInfo(info: SecondaryDisplayInfo) {
+        if (info.available) {
+            _displayInfo.value = info
+            Log.i(TAG, "Cluster display observado: ${info.summary()}")
+        }
+    }
+
+    fun refreshDetectedDisplayInfo(): SecondaryDisplayInfo {
+        val resolved = ClusterDisplayResolver.resolveDisplay(displayManager)?.second
+        if (resolved != null) {
+            _displayInfo.value = resolved
+            Log.i(TAG, "Cluster display detectado dinamicamente: ${resolved.summary()}")
+            return resolved
+        }
+        return _displayInfo.value
+    }
+
+    /** Fecha qualquer projeção/Activity e envia restauração `18 -> (~1,09 s) -> 0` via daemon uid 2000. */
+    fun closeAndRestoreByd() {
+        mainHandler.post { dismissAllHosts() }
+        ClusterDaemonManager.controller(appContext).restorePanelByd()
     }
 
     private fun syncWithDaemon(snap: ClusterDaemonSnapshot) {
-        _displayInfo.value = snap.displayInfo
+        val resolved = ClusterDisplayResolver.resolveDisplay(displayManager)
+        val effectiveInfo = resolved?.second ?: snap.displayInfo
+        if (effectiveInfo.available) {
+            _displayInfo.value = effectiveInfo
+        }
+
         val shouldShow = snap.status == ClusterDaemonStatus.ACTIVE &&
             (snap.currentMode == ClusterMode.FULLSCREEN || snap.currentMode == ClusterMode.SPLIT_SCREEN)
 
         if (!shouldShow) {
-            dismissPresentation()
+            dismissAllHosts()
             return
         }
 
-        // Atualiza modo ativo reativamente (sem recriar a Presentation ao alternar 16 <-> 17!)
+        // Atualiza modo ativo reativamente (sem recriar a superfície ao alternar 16 <-> 17!)
         _activeDisplayMode.value = ClusterDisplayMode.fromClusterMode(snap.currentMode)
 
-        val targetDisplay = resolveSecondaryDisplay(snap.displayInfo.displayId) ?: run {
-            dismissPresentation()
+        val targetDisplay = resolved?.first
+        val targetDisplayId = targetDisplay?.displayId ?: effectiveInfo.displayId
+        if (targetDisplayId == null) {
+            dismissAllHosts()
+            return
+        }
+
+        if (preferences.current().activityHostEnabled) {
+            // Modo experimental opt-in: Activity real direto no display do cluster via uid 2000
+            dismissPresentationOnly()
+            if (!ClusterHostActivity.isRunning()) {
+                Log.i(TAG, "Lançando ClusterHostActivity no displayId=$targetDisplayId (${effectiveInfo.summary()})")
+                ClusterDaemonManager.controller(appContext).launchClusterActivityOnDisplay(targetDisplayId)
+            }
+            boundDisplayId = targetDisplayId
+            _presentationShowing.value = true
+            return
+        }
+
+        // Modo padrão: Presentation Compose vinculada ao Display secundário
+        ClusterHostActivity.finishActiveIfAny()
+        if (targetDisplay == null) {
+            dismissPresentationOnly()
             return
         }
 
@@ -286,8 +406,9 @@ class ClusterPresentationManager private constructor(context: Context) {
             return
         }
 
-        dismissPresentation()
+        dismissPresentationOnly()
         try {
+            telemetryBridge.acquireClusterFeed()
             val created = ClusterPresentation(
                 outerContext = appContext,
                 display = targetDisplay,
@@ -301,32 +422,34 @@ class ClusterPresentationManager private constructor(context: Context) {
             presentation = created
             boundDisplayId = targetDisplay.displayId
             _presentationShowing.value = true
-        } catch (_: Throwable) {
-            dismissPresentation()
+            Log.i(TAG, "ClusterPresentation ativa em ${effectiveInfo.summary()}")
+        } catch (t: Throwable) {
+            Log.w(TAG, "Falha ao abrir ClusterPresentation: ${t.message}")
+            dismissPresentationOnly()
         }
     }
 
-    private fun resolveSecondaryDisplay(preferredId: Int?): Display? {
-        val dm = displayManager ?: return null
-        val all = dm.displays ?: return null
-        if (preferredId != null) {
-            all.firstOrNull { it.displayId == preferredId }?.let { return it }
-        }
-        all.firstOrNull { it.displayId == 2 }?.let { return it }
-        return all.firstOrNull { it.displayId != Display.DEFAULT_DISPLAY }
-    }
-
-    private fun dismissPresentation() {
+    private fun dismissPresentationOnly() {
+        val hadPresentation = presentation != null
         try {
             presentation?.dismiss()
         } catch (_: Throwable) {
         }
         presentation = null
+        if (hadPresentation) {
+            telemetryBridge.releaseClusterFeed()
+        }
+    }
+
+    private fun dismissAllHosts() {
+        dismissPresentationOnly()
+        ClusterHostActivity.finishActiveIfAny()
         boundDisplayId = null
         _presentationShowing.value = false
     }
 
     companion object {
+        private const val TAG = "BydMaxCluster"
         private val lock = Any()
 
         @Volatile

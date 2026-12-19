@@ -40,7 +40,7 @@ class AdbBootstrapActivity : ComponentActivity() {
         telemetryBridge = ClusterTelemetryBridge.shared(this)
         val presentationManager = ClusterPresentationManager.shared(this)
         val kartEngine = ClusterKartEngine.shared
-        clusterController.setProfile30Enabled(clusterPrefs.current().enableProfile30)
+        clusterController.setProfile29Enabled(clusterPrefs.current().enableProfile29)
         presentationManager.attach()
 
         setContent {
@@ -51,6 +51,7 @@ class AdbBootstrapActivity : ComponentActivity() {
                 val telemetry by telemetryBridge.telemetry.collectAsState()
                 val kartState by kartEngine.state.collectAsState()
                 val presentationShowing by presentationManager.presentationShowing.collectAsState()
+                val detectedDisplayInfo by presentationManager.displayInfo.collectAsState()
                 val steeringEvents by SteeringProbeManager.events.collectAsState()
 
                 DisposableEffect(repository, clusterController) {
@@ -99,14 +100,19 @@ class AdbBootstrapActivity : ComponentActivity() {
                     onStartClusterDaemon = { clusterController.startDaemon() },
                     onStopClusterDaemon = { clusterController.stopDaemon() },
                     onSelectClusterMode = { mode -> clusterController.requestMode(mode) },
-                    onToggleStep35 = { enabled -> clusterController.setStep35Enabled(enabled) },
+                    onRestorePanelByd = { presentationManager.closeAndRestoreByd() },
                     clusterSkinsSection = {
+                        val effectiveDisplayInfo = if (detectedDisplayInfo.available) {
+                            detectedDisplayInfo
+                        } else {
+                            clusterSnapshot.displayInfo
+                        }
                         ClusterSkinsControlPanel(
                             config = appearanceConfig,
                             telemetry = telemetry,
                             kartState = kartState,
                             activeDisplayMode = ClusterDisplayMode.fromClusterMode(clusterSnapshot.currentMode),
-                            displayInfo = clusterSnapshot.displayInfo,
+                            displayInfo = effectiveDisplayInfo,
                             presentationShowing = presentationShowing,
                             steeringEvents = steeringEvents,
                             onSelectSkin = { clusterPrefs.setSkin(it) },
@@ -125,12 +131,15 @@ class AdbBootstrapActivity : ComponentActivity() {
                             onSelectCalibrationGrid = { clusterPrefs.setCalibrationGridMode(it) },
                             onUpdateSafeArea = { clusterPrefs.setSafeAreaInsets(it) },
                             onResetSafeArea = { clusterPrefs.resetSafeArea() },
+                            onApplyDefaultBydSafeArea = { clusterPrefs.applyDefaultBydBarsSafeArea() },
+                            onRestorePanelByd = { presentationManager.closeAndRestoreByd() },
                             onToggleSteeringProbe = { clusterPrefs.setSteeringProbeEnabled(it) },
                             onToggleHideDuplicateBars = { clusterPrefs.setHideNativeDuplicateBars(it) },
-                            onToggleProfile30 = { enabled ->
-                                clusterPrefs.setEnableProfile30(enabled)
-                                clusterController.setProfile30Enabled(enabled)
+                            onToggleProfile29 = { enabled ->
+                                clusterPrefs.setEnableProfile29(enabled)
+                                clusterController.setProfile29Enabled(enabled)
                             },
+                            onToggleActivityHost = { clusterPrefs.setActivityHostEnabled(it) },
                             onToggleWheelPageControl = { clusterPrefs.setWheelPageControlEnabled(it) },
                             onClearSteeringEvents = { SteeringProbeManager.clear() },
                             onCopyCalibrationSummary = { summary ->
@@ -173,10 +182,25 @@ class AdbBootstrapActivity : ComponentActivity() {
         return super.onKeyUp(keyCode, event)
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (::telemetryBridge.isInitialized) {
+            telemetryBridge.acquireClusterFeed()
+        }
+    }
+
+    override fun onStop() {
+        if (::telemetryBridge.isInitialized) {
+            telemetryBridge.releaseClusterFeed()
+        }
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         AdbBootstrapManager.repository(this).refreshSafetyStatus()
         ClusterDaemonManager.controller(this).refreshSafetyStatus()
+        ClusterPresentationManager.shared(this).refreshDetectedDisplayInfo()
         ClusterTelemetryBridge.shared(this).refreshFromCurrentState()
     }
 }

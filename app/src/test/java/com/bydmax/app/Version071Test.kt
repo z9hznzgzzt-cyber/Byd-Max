@@ -241,12 +241,14 @@ class Version071Test {
         }
         assertTrue("Nenhum comando não autorizado deve chegar ao transporte", fake.sentCommands.isEmpty())
 
-        // Comandos permitidos na whitelist: {16, 17, 18, 0, 35}
-        for (ok in listOf(16, 17, 18, 0, 35)) {
+        // Comandos permitidos na whitelist: {16, 17, 18, 0, 29} (30 e 35 removidos por segurança)
+        assertFalse(AutoContainerController.isCommandAllowed(30))
+        assertFalse(AutoContainerController.isCommandAllowed(35))
+        for (ok in listOf(16, 17, 18, 0, 29)) {
             assertTrue(AutoContainerController.isCommandAllowed(ok))
             assertTrue(controller.sendRawCommand(ok).success)
         }
-        assertEquals(listOf(16, 17, 18, 0, 35), fake.sentCommands)
+        assertEquals(listOf(16, 17, 18, 0, 29), fake.sentCommands)
     }
 
     @Test
@@ -270,8 +272,9 @@ class Version071Test {
         assertTrue(to18Again.success)
         assertTrue(to18Again.sentCommands.isEmpty())
 
-        // Transição 18 -> 17: deve enviar 16, aguardar ~1 s, depois enviar 17
+        // Transição 18 -> 17: deve enviar 16, aguardar ~1,08 s, depois enviar 17
         fake.sentCommands.clear()
+        sleeps.clear()
         val to17 = controller.setMode(ClusterMode.SPLIT_SCREEN)
         assertTrue(to17.success)
         assertEquals(ClusterMode.SPLIT_SCREEN, to17.mode)
@@ -283,12 +286,14 @@ class Version071Test {
         assertTrue(to17Again.success)
         assertTrue(to17Again.sentCommands.isEmpty())
 
-        // Modo 16 com passo opcional 35
+        // Modo 16 com perfil opcional 8.8" (29) -> 29, aguarda ~1,08 s, 16 (sem passo 35)
         fake.sentCommands.clear()
-        val to16Step35 = controller.setMode(ClusterMode.FULLSCREEN, enableStep35 = true)
-        assertTrue(to16Step35.success)
-        assertEquals(ClusterMode.FULLSCREEN, to16Step35.mode)
-        assertEquals(listOf(16, 35), to16Step35.sentCommands)
+        sleeps.clear()
+        val to16Profile29 = controller.setMode(ClusterMode.FULLSCREEN, enableProfile29 = true)
+        assertTrue(to16Profile29.success)
+        assertEquals(ClusterMode.FULLSCREEN, to16Profile29.mode)
+        assertEquals(listOf(29, 16), to16Profile29.sentCommands)
+        assertEquals(listOf(AutoContainerController.PROFILE_29_DELAY_MS), sleeps)
 
         // Idempotência: pedir 16 novamente -> no-op
         val to16Again = controller.setMode(ClusterMode.FULLSCREEN)
@@ -526,7 +531,7 @@ class Version071Test {
                 return okResponse
             }
 
-            override fun setMode(mode: ClusterMode, step35: Boolean, force: Boolean): ClusterIpcResponse {
+            override fun setMode(mode: ClusterMode, profile29: Boolean, force: Boolean): ClusterIpcResponse {
                 return okResponse.copy(mode = mode)
             }
 

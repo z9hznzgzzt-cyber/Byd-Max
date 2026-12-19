@@ -94,6 +94,7 @@ fun MinimalSkin(
     palette: ClusterPalette,
     clockText: String,
     hideNativeDuplicateBars: Boolean = false,
+    compactHeight: Boolean = false,
 ) {
     val isHalf = displayMode == ClusterDisplayMode.HALF_17
     Column(
@@ -106,29 +107,34 @@ fun MinimalSkin(
                 telemetry = telemetry,
                 palette = palette,
                 clockText = clockText,
-                compact = isHalf,
+                compact = isHalf || compactHeight,
                 pillBadges = true,
             )
         }
 
         // Velocímetro grande na metade superior (acima do aro do volante)
+        val speedSp = when {
+            compactHeight -> 48.sp
+            isHalf -> 56.sp
+            else -> 72.sp
+        }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(top = if (isHalf) 2.dp else 4.dp),
+            modifier = Modifier.padding(top = if (isHalf || compactHeight) 0.dp else 4.dp),
         ) {
             Text(
                 text = animatedSpeed.roundToInt().toString(),
                 style = tabularStyle(
-                    fontSize = if (isHalf) 56.sp else 72.sp,
+                    fontSize = speedSp,
                     color = palette.textPrimary,
                     fontWeight = FontWeight.Bold,
                 ),
-                lineHeight = if (isHalf) 58.sp else 74.sp,
+                lineHeight = speedSp,
             )
             Text(
                 text = "KM/H",
-                style = tabularStyle(10.sp, palette.textMuted, FontWeight.SemiBold, 1.5.sp),
+                style = tabularStyle(9.sp, palette.textMuted, FontWeight.SemiBold, 1.4.sp),
             )
         }
 
@@ -137,10 +143,10 @@ fun MinimalSkin(
             powerKw = animatedPowerKw,
             palette = palette,
             showLabels = true,
-            barHeight = if (isHalf) 5.dp else 6.dp,
+            barHeight = if (isHalf || compactHeight) 4.5.dp else 6.dp,
             modifier = Modifier
-                .fillMaxWidth(if (isHalf) 0.94f else 0.72f)
-                .padding(vertical = 2.dp),
+                .fillMaxWidth(if (isHalf) 0.92f else 0.72f)
+                .padding(vertical = if (compactHeight) 1.dp else 2.dp),
         )
 
         // Tela Central em layout HORIZONTAL
@@ -150,12 +156,12 @@ fun MinimalSkin(
             layout = CenterWidgetLayout.HORIZONTAL,
             palette = palette,
             modifier = Modifier
-                .fillMaxWidth(if (isHalf) 0.96f else 0.72f)
-                .height(if (isHalf) 76.dp else 82.dp),
+                .fillMaxWidth(if (isHalf) 0.94f else 0.72f)
+                .height(if (compactHeight) 64.dp else if (isHalf) 74.dp else 82.dp),
         )
 
         if (!hideNativeDuplicateBars) {
-            ClusterBottomEnergyBar(telemetry = telemetry, palette = palette, compact = isHalf)
+            ClusterBottomEnergyBar(telemetry = telemetry, palette = palette, compact = isHalf || compactHeight)
         }
     }
 }
@@ -174,6 +180,7 @@ fun SportDualDialSkin(
     palette: ClusterPalette,
     clockText: String,
     hideNativeDuplicateBars: Boolean = false,
+    compactHeight: Boolean = false,
 ) {
     val isHalf = displayMode == ClusterDisplayMode.HALF_17
     Column(
@@ -186,26 +193,27 @@ fun SportDualDialSkin(
                 telemetry = telemetry,
                 palette = palette,
                 clockText = clockText,
-                compact = isHalf,
+                compact = isHalf || compactHeight,
                 pillBadges = false,
             )
         }
 
         if (!isHalf) {
             // Modo 16: dois arcos circulares simétricos + ClusterCenterWidget STANDARD no centro
+            val dialSize = if (compactHeight) 152.dp else 192.dp
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(vertical = 6.dp),
+                    .padding(vertical = if (compactHeight) 2.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 SpeedCircularDial(
                     speedKmh = animatedSpeed,
                     palette = palette,
-                    diameter = 192.dp,
-                    speedFontSize = 44.sp,
+                    diameter = dialSize,
+                    speedFontSize = if (compactHeight) 36.sp else 44.sp,
                 )
 
                 ClusterCenterWidget(
@@ -215,7 +223,7 @@ fun SportDualDialSkin(
                     palette = palette,
                     modifier = Modifier
                         .width(156.dp)
-                        .height(166.dp),
+                        .height(if (compactHeight) 142.dp else 166.dp),
                 )
 
                 PowerCircularDial(
@@ -223,17 +231,18 @@ fun SportDualDialSkin(
                     engineRpm = if (telemetry.isBevOnly) null else telemetry.engineRpm,
                     showIceSub = !telemetry.isBevOnly,
                     palette = palette,
-                    diameter = 192.dp,
-                    powerFontSize = 36.sp,
+                    diameter = dialSize,
+                    powerFontSize = if (compactHeight) 28.sp else 36.sp,
                 )
             }
         } else {
             // Modo 17: arcos menores acima + ClusterCenterWidget HORIZONTAL abaixo
+            val dialSize = if (compactHeight) 104.dp else 132.dp
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 2.dp),
                 verticalArrangement = Arrangement.SpaceEvenly,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -245,16 +254,16 @@ fun SportDualDialSkin(
                     SpeedCircularDial(
                         speedKmh = animatedSpeed,
                         palette = palette,
-                        diameter = 132.dp,
-                        speedFontSize = 32.sp,
+                        diameter = dialSize,
+                        speedFontSize = if (compactHeight) 26.sp else 32.sp,
                     )
                     PowerCircularDial(
                         powerKw = animatedPowerKw,
                         engineRpm = if (telemetry.isBevOnly) null else telemetry.engineRpm,
                         showIceSub = !telemetry.isBevOnly,
                         palette = palette,
-                        diameter = 132.dp,
-                        powerFontSize = 26.sp,
+                        diameter = dialSize,
+                        powerFontSize = if (compactHeight) 22.sp else 26.sp,
                     )
                 }
 
@@ -264,14 +273,14 @@ fun SportDualDialSkin(
                     layout = CenterWidgetLayout.HORIZONTAL,
                     palette = palette,
                     modifier = Modifier
-                        .fillMaxWidth(0.96f)
-                        .height(74.dp),
+                        .fillMaxWidth(0.94f)
+                        .height(if (compactHeight) 62.dp else 74.dp),
                 )
             }
         }
 
         if (!hideNativeDuplicateBars) {
-            ClusterBottomEnergyBar(telemetry = telemetry, palette = palette, compact = isHalf)
+            ClusterBottomEnergyBar(telemetry = telemetry, palette = palette, compact = isHalf || compactHeight)
         }
     }
 }
@@ -458,6 +467,7 @@ fun TelemetryCleanSkin(
     palette: ClusterPalette,
     clockText: String,
     hideNativeDuplicateBars: Boolean = false,
+    compactHeight: Boolean = false,
 ) {
     val isHalf = displayMode == ClusterDisplayMode.HALF_17
     val systemItems = buildSystemTelemetryItems(telemetry, palette, includeAmbient = isHalf)
@@ -471,7 +481,7 @@ fun TelemetryCleanSkin(
                 telemetry = telemetry,
                 palette = palette,
                 clockText = clockText,
-                compact = isHalf,
+                compact = isHalf || compactHeight,
                 pillBadges = false,
             )
         }
@@ -482,7 +492,7 @@ fun TelemetryCleanSkin(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = if (compactHeight) 3.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -491,29 +501,30 @@ fun TelemetryCleanSkin(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.Center,
                 ) {
+                    val spdSp = if (compactHeight) 48.sp else 62.sp
                     Text(
                         text = animatedSpeed.roundToInt().toString(),
-                        style = tabularStyle(62.sp, palette.textPrimary, FontWeight.Bold),
-                        lineHeight = 64.sp,
+                        style = tabularStyle(spdSp, palette.textPrimary, FontWeight.Bold),
+                        lineHeight = spdSp,
                     )
                     Text(
                         text = "KM/H",
-                        style = tabularStyle(10.sp, palette.textMuted, FontWeight.SemiBold, 1.4.sp),
+                        style = tabularStyle(9.5.sp, palette.textMuted, FontWeight.SemiBold, 1.4.sp),
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(if (compactHeight) 8.dp else 14.dp))
                     val sign = if (animatedPowerKw > 0.4f) "+" else ""
                     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = "$sign${animatedPowerKw.roundToInt()}",
-                            style = tabularStyle(22.sp, palette.powerColor(animatedPowerKw.toDouble()), FontWeight.Bold),
+                            style = tabularStyle(if (compactHeight) 19.sp else 22.sp, palette.powerColor(animatedPowerKw.toDouble()), FontWeight.Bold),
                         )
                         Text(
                             text = "kW",
                             style = tabularStyle(10.sp, palette.textMuted, FontWeight.Medium),
-                            modifier = Modifier.padding(bottom = 3.dp),
+                            modifier = Modifier.padding(bottom = 2.dp),
                         )
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(5.dp))
                     ClusterBidirectionalPowerBar(
                         powerKw = animatedPowerKw,
                         palette = palette,
@@ -531,13 +542,13 @@ fun TelemetryCleanSkin(
                     palette = palette,
                     modifier = Modifier
                         .width(196.dp)
-                        .height(174.dp),
+                        .height(if (compactHeight) 144.dp else 174.dp),
                 )
 
                 // Direita: Lista limpa de Sistema (sem caixas, apenas divisores hairline)
                 Column(
                     modifier = Modifier.weight(1.1f),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compactHeight) 4.dp else 7.dp),
                 ) {
                     Text(
                         text = "SISTEMA",
@@ -554,12 +565,12 @@ fun TelemetryCleanSkin(
                         ) {
                             Text(
                                 text = item.label,
-                                style = tabularStyle(10.5.sp, palette.textMuted, FontWeight.Normal),
+                                style = tabularStyle(10.sp, palette.textMuted, FontWeight.Normal),
                                 maxLines = 1,
                             )
                             Text(
                                 text = item.value,
-                                style = tabularStyle(11.5.sp, item.color, FontWeight.Bold),
+                                style = tabularStyle(11.sp, item.color, FontWeight.Bold),
                                 maxLines = 1,
                             )
                         }
@@ -572,7 +583,7 @@ fun TelemetryCleanSkin(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 2.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 // Bloco 1 (Topo): Velocidade (esq) + Potência kW e barra bidirecional (dir)
@@ -582,33 +593,34 @@ fun TelemetryCleanSkin(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column {
+                        val spdSp = if (compactHeight) 36.sp else 48.sp
                         Text(
                             text = animatedSpeed.roundToInt().toString(),
-                            style = tabularStyle(48.sp, palette.textPrimary, FontWeight.Bold),
-                            lineHeight = 50.sp,
+                            style = tabularStyle(spdSp, palette.textPrimary, FontWeight.Bold),
+                            lineHeight = spdSp,
                         )
                         Text(
                             text = "KM/H",
-                            style = tabularStyle(9.sp, palette.textMuted, FontWeight.SemiBold, 1.2.sp),
+                            style = tabularStyle(8.5.sp, palette.textMuted, FontWeight.SemiBold, 1.2.sp),
                         )
                     }
                     Column(
-                        modifier = Modifier.width(142.dp),
+                        modifier = Modifier.width(156.dp),
                         horizontalAlignment = Alignment.End,
                     ) {
                         val sign = if (animatedPowerKw > 0.4f) "+" else ""
                         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 text = "$sign${animatedPowerKw.roundToInt()}",
-                                style = tabularStyle(22.sp, palette.powerColor(animatedPowerKw.toDouble()), FontWeight.Bold),
+                                style = tabularStyle(if (compactHeight) 18.sp else 22.sp, palette.powerColor(animatedPowerKw.toDouble()), FontWeight.Bold),
                             )
                             Text(
                                 text = "kW",
-                                style = tabularStyle(9.5.sp, palette.textMuted),
-                                modifier = Modifier.padding(bottom = 3.dp),
+                                style = tabularStyle(9.sp, palette.textMuted),
+                                modifier = Modifier.padding(bottom = 2.dp),
                             )
                         }
-                        Spacer(modifier = Modifier.height(5.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         ClusterBidirectionalPowerBar(
                             powerKw = animatedPowerKw,
                             palette = palette,
@@ -627,7 +639,7 @@ fun TelemetryCleanSkin(
                     palette = palette,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(74.dp),
+                        .height(if (compactHeight) 60.dp else 74.dp),
                 )
 
                 // Bloco 3 (Abaixo): Grade compacta de 2 linhas sem caixas com dados de Sistema
@@ -635,7 +647,7 @@ fun TelemetryCleanSkin(
                 val row2 = systemItems.drop(3).take(3)
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compactHeight) 3.dp else 6.dp),
                 ) {
                     if (row1.isNotEmpty()) {
                         Row(
@@ -644,8 +656,8 @@ fun TelemetryCleanSkin(
                         ) {
                             row1.forEach { item ->
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(item.shortLabel, style = tabularStyle(8.sp, palette.textMuted, FontWeight.SemiBold, 0.7.sp), maxLines = 1)
-                                    Text(item.value, style = tabularStyle(12.sp, item.color, FontWeight.Bold), maxLines = 1)
+                                    Text(item.shortLabel, style = tabularStyle(7.5.sp, palette.textMuted, FontWeight.SemiBold, 0.7.sp), maxLines = 1)
+                                    Text(item.value, style = tabularStyle(11.sp, item.color, FontWeight.Bold), maxLines = 1)
                                 }
                             }
                         }
@@ -657,8 +669,8 @@ fun TelemetryCleanSkin(
                         ) {
                             row2.forEach { item ->
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(item.shortLabel, style = tabularStyle(8.sp, palette.textMuted, FontWeight.SemiBold, 0.7.sp), maxLines = 1)
-                                    Text(item.value, style = tabularStyle(12.sp, item.color, FontWeight.Bold), maxLines = 1)
+                                    Text(item.shortLabel, style = tabularStyle(7.5.sp, palette.textMuted, FontWeight.SemiBold, 0.7.sp), maxLines = 1)
+                                    Text(item.value, style = tabularStyle(11.sp, item.color, FontWeight.Bold), maxLines = 1)
                                 }
                             }
                         }
@@ -668,7 +680,7 @@ fun TelemetryCleanSkin(
         }
 
         if (!hideNativeDuplicateBars) {
-            ClusterBottomEnergyBar(telemetry = telemetry, palette = palette, compact = isHalf)
+            ClusterBottomEnergyBar(telemetry = telemetry, palette = palette, compact = isHalf || compactHeight)
         }
     }
 }
@@ -724,6 +736,7 @@ fun KartModeSkin(
     palette: ClusterPalette,
     clockText: String,
     hideNativeDuplicateBars: Boolean = false,
+    compactHeight: Boolean = false,
 ) {
     val isHalf = displayMode == ClusterDisplayMode.HALF_17
     val ledCount = if (isHalf) 12 else 16
@@ -733,7 +746,7 @@ fun KartModeSkin(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             ShiftLightLedBar(
                 count = ledCount,
                 fillFraction = powerFraction,
@@ -745,7 +758,7 @@ fun KartModeSkin(
                     telemetry = telemetry,
                     palette = palette,
                     clockText = clockText,
-                    compact = isHalf,
+                    compact = isHalf || compactHeight,
                     pillBadges = false,
                     leftPrefix = "KART",
                 )
@@ -758,7 +771,7 @@ fun KartModeSkin(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(vertical = 6.dp),
+                    .padding(vertical = if (compactHeight) 2.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -770,7 +783,7 @@ fun KartModeSkin(
                         GForceRadarBlock(
                             kartState = kartState,
                             palette = palette,
-                            radarSize = 116.dp,
+                            radarSize = if (compactHeight) 92.dp else 116.dp,
                         )
                     } else {
                         KartPowerPeaksFallbackBlock(kartState = kartState, palette = palette)
@@ -778,6 +791,7 @@ fun KartModeSkin(
                 }
 
                 // Centro: Velocímetro gigante + badge kW
+                val speedSp = if (compactHeight) 58.sp else 76.sp
                 Column(
                     modifier = Modifier.weight(1.25f),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -785,14 +799,14 @@ fun KartModeSkin(
                 ) {
                     Text(
                         text = animatedSpeed.roundToInt().toString(),
-                        style = tabularStyle(76.sp, palette.textPrimary, FontWeight.Bold),
-                        lineHeight = 78.sp,
+                        style = tabularStyle(speedSp, palette.textPrimary, FontWeight.Bold),
+                        lineHeight = speedSp,
                     )
                     Text(
                         text = "KM/H",
-                        style = tabularStyle(10.sp, palette.textMuted, FontWeight.SemiBold, 1.5.sp),
+                        style = tabularStyle(9.5.sp, palette.textMuted, FontWeight.SemiBold, 1.5.sp),
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(if (compactHeight) 5.dp else 10.dp))
                     KartPowerPill(powerKw = animatedPowerKw, palette = palette)
                 }
 
@@ -800,7 +814,7 @@ fun KartModeSkin(
                 KartMetricsColumn(
                     kartState = kartState,
                     palette = palette,
-                    compact = false,
+                    compact = compactHeight,
                     modifier = Modifier.weight(1.05f),
                 )
             }
@@ -814,13 +828,16 @@ fun KartModeSkin(
                 verticalArrangement = Arrangement.SpaceEvenly,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                val speedSp = if (compactHeight) 42.sp else 56.sp
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     Text(
                         text = animatedSpeed.roundToInt().toString(),
-                        style = tabularStyle(56.sp, palette.textPrimary, FontWeight.Bold),
-                        lineHeight = 58.sp,
+                        style = tabularStyle(speedSp, palette.textPrimary, FontWeight.Bold),
+                        lineHeight = speedSp,
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
                     KartPowerPill(powerKw = animatedPowerKw, palette = palette)
                 }
 
@@ -837,7 +854,7 @@ fun KartModeSkin(
                             GForceRadarBlock(
                                 kartState = kartState,
                                 palette = palette,
-                                radarSize = 78.dp,
+                                radarSize = if (compactHeight) 66.dp else 78.dp,
                             )
                         } else {
                             KartPowerPeaksFallbackBlock(kartState = kartState, palette = palette)
@@ -854,7 +871,7 @@ fun KartModeSkin(
         }
 
         if (!hideNativeDuplicateBars) {
-            ClusterBottomEnergyBar(telemetry = telemetry, palette = palette, compact = isHalf)
+            ClusterBottomEnergyBar(telemetry = telemetry, palette = palette, compact = isHalf || compactHeight)
         }
     }
 }

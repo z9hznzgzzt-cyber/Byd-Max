@@ -46,7 +46,7 @@ fun AdbBootstrapScreen(
     onStartClusterDaemon: () -> Unit = {},
     onStopClusterDaemon: () -> Unit = {},
     onSelectClusterMode: (ClusterMode) -> Unit = {},
-    onToggleStep35: (Boolean) -> Unit = {},
+    onRestorePanelByd: () -> Unit = { onSelectClusterMode(ClusterMode.ORIGINAL_BYD) },
     clusterSkinsSection: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colors
@@ -260,7 +260,7 @@ fun AdbBootstrapScreen(
                 onStartDaemon = onStartClusterDaemon,
                 onStopDaemon = onStopClusterDaemon,
                 onSelectMode = onSelectClusterMode,
-                onToggleStep35 = onToggleStep35,
+                onRestorePanelByd = onRestorePanelByd,
             )
         }
 

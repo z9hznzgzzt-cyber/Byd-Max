@@ -1,5 +1,6 @@
 package com.bydmax.app.cluster
 
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +27,7 @@ import androidx.compose.material.Switch
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bydmax.app.cluster.ui.ClusterSkinHost
 import com.bydmax.app.ui.theme.DashboardShapes
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
@@ -73,9 +76,12 @@ fun ClusterSkinsControlPanel(
     onSelectCalibrationGrid: (CalibrationGridMode) -> Unit,
     onUpdateSafeArea: (SafeAreaInsetsDp) -> Unit,
     onResetSafeArea: () -> Unit,
+    onApplyDefaultBydSafeArea: () -> Unit = { onUpdateSafeArea(SafeAreaInsetsDp.DEFAULT) },
+    onRestorePanelByd: () -> Unit = {},
     onToggleSteeringProbe: (Boolean) -> Unit,
     onToggleHideDuplicateBars: (Boolean) -> Unit = {},
-    onToggleProfile30: (Boolean) -> Unit = {},
+    onToggleProfile29: (Boolean) -> Unit = {},
+    onToggleActivityHost: (Boolean) -> Unit = {},
     onToggleWheelPageControl: (Boolean) -> Unit = {},
     onClearSteeringEvents: () -> Unit,
     onCopyCalibrationSummary: (String) -> Unit,
@@ -86,6 +92,14 @@ fun ClusterSkinsControlPanel(
     val availablePages = telemetry.availableCenterPages()
     var previewModeOverride by remember { mutableStateOf<ClusterDisplayMode?>(null) }
     var copiedNotice by remember { mutableStateOf(false) }
+
+    // Ticker reativo do cronômetro Modo Kart (~25 fps) enquanto estiver rodando
+    LaunchedEffect(kartState.lapRunning) {
+        while (kartState.lapRunning) {
+            ClusterKartEngine.shared.tick(SystemClock.elapsedRealtime())
+            delay(40L)
+        }
+    }
 
     // Mantém o receiver ativo enquanto a sonda ou o controle pelo volante estiverem ligados e garante cleanup.
     val needsBroadcastListener = config.steeringProbeEnabled || config.wheelPageControlEnabled
@@ -99,9 +113,35 @@ fun ClusterSkinsControlPanel(
     }
 
     val effectivePreviewMode = if (presentationShowing) activeDisplayMode else (previewModeOverride ?: activeDisplayMode)
+    val previewAspect = if (displayInfo.width != null && displayInfo.height != null && displayInfo.height > 0) {
+        (displayInfo.width.toFloat() / displayInfo.height.toFloat()).coerceIn(1.6f, 2.8f)
+    } else {
+        16f / 9f
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // 1. Card Principal: Prévia ao Vivo + Seletor Visual de Skins + Tema & Cores
+        // Botão de segurança SEMPRE visível e clicável: Restaurar painel BYD (18 → 0)
+        Button(
+            onClick = onRestorePanelByd,
+            enabled = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("cluster_always_restore_byd_button"),
+            shape = DashboardShapes.ButtonShape,
+            colors = ButtonDefaults.buttonColors(
+                backgroundColor = Color(0xFF2E7D32),
+                contentColor = Color.White,
+            ),
+        ) {
+            Text(
+                text = "Restaurar painel BYD (18 → 0)",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        // 1. Card Principal: Prévia ao Vivo + Toggle Barras Duplicadas + Seletor Visual de Skins + Tema & Cores
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -121,16 +161,16 @@ fun ClusterSkinsControlPanel(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Skins do Cluster (displayId = 2)",
+                            text = "Skins do Cluster",
                             color = colors.onSurface,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = if (presentationShowing) {
-                                "Hot-swap ao vivo ativo no display secundário (${activeDisplayMode.label})"
+                            text = if (displayInfo.available) {
+                                displayInfo.summary()
                             } else {
-                                "Prévia interativa 640×360 dp · aplica sem reiniciar o daemon"
+                                "Prévia responsiva (640×240 / 640×360 dp) · hot-swap sem reiniciar daemon"
                             },
                             color = mutedColor,
                             fontSize = 12.sp,
@@ -152,11 +192,11 @@ fun ClusterSkinsControlPanel(
                     }
                 }
 
-                // Prévia fiel 16:9 do ClusterSkinHost
+                // Prévia fiel do ClusterSkinHost (aspect dinâmico do display detectado)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
+                        .aspectRatio(previewAspect)
                         .clip(RoundedCornerShape(12.dp))
                         .border(1.dp, colors.onSurface.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
                         .testTag("cluster_live_preview"),
@@ -168,6 +208,42 @@ fun ClusterSkinsControlPanel(
                         kartState = kartState,
                         displayInfo = displayInfo,
                     )
+                }
+
+                // Toggle visível e de acesso rápido: Ocultar barras duplicadas (BYD Max)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.background.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.28f)),
+                    elevation = 0.dp,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Ocultar barras duplicadas (BYD Max)",
+                                color = colors.onSurface,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "Oculta topo (relógio/marcha) e base (bateria/combustível) próprios quando o overlay BYD já está visível",
+                                color = mutedColor,
+                                fontSize = 11.sp,
+                            )
+                        }
+                        Switch(
+                            checked = config.hideNativeDuplicateBars,
+                            onCheckedChange = onToggleHideDuplicateBars,
+                            modifier = Modifier.testTag("cluster_hide_duplicate_bars_switch"),
+                        )
+                    }
                 }
 
                 // Seletor visual de 4 skins (2×2 com mini-prévia e estado ativo)
@@ -250,32 +326,6 @@ fun ClusterSkinsControlPanel(
                             modifier = Modifier.weight(1f),
                         )
                     }
-                }
-
-                // Toggle Ocultar barras duplicadas (topo/base BYD)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Ocultar barras duplicadas (topo/base BYD)",
-                            color = colors.onSurface,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = "Evita duplicar relógio/marcha e bateria/combustível com o overlay nativo do Song Pro",
-                            color = mutedColor,
-                            fontSize = 11.sp,
-                        )
-                    }
-                    Switch(
-                        checked = config.hideNativeDuplicateBars,
-                        onCheckedChange = onToggleHideDuplicateBars,
-                        modifier = Modifier.testTag("cluster_hide_duplicate_bars_switch"),
-                    )
                 }
             }
         }
@@ -520,13 +570,34 @@ fun ClusterSkinsControlPanel(
                             fontSize = 12.sp,
                         )
                     }
+                }
+
+                // Presets rápidos de Safe Area: Barras BYD (60/70) vs Fullscreen (0 dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onApplyDefaultBydSafeArea,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                            .testTag("cluster_safe_area_byd_preset"),
+                        shape = DashboardShapes.ButtonShape,
+                        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
+                    ) {
+                        Text("Barras BYD (60/70)", color = colors.onSurface, fontSize = 12.sp)
+                    }
                     OutlinedButton(
                         onClick = onResetSafeArea,
-                        modifier = Modifier.testTag("cluster_safe_area_reset"),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                            .testTag("cluster_safe_area_reset"),
                         shape = DashboardShapes.ButtonShape,
                         border = BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.25f)),
                     ) {
-                        Text("Zerar", color = colors.onSurface, fontSize = 12.sp)
+                        Text("Fullscreen (0 dp)", color = colors.onSurface, fontSize = 12.sp)
                     }
                 }
 
@@ -573,7 +644,7 @@ fun ClusterSkinsControlPanel(
                     onValueChange = { onUpdateSafeArea(safe.copy(right = it)) },
                 )
 
-                // Perfil experimental 12.3" (30 → 16 → 35)
+                // Perfil experimental 8.8" (29)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -581,21 +652,47 @@ fun ClusterSkinsControlPanel(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Perfil 12.3\" (30 → 16 → 35)",
+                            text = "Perfil 8.8\" (29)",
                             color = colors.onSurface,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "Experimental opt-in: envia perfil 30 (800 ms) antes de 16 e restaura com 30 → 18 → 0",
+                            text = "Experimental opt-in: envia 29 → ~1,08 s → 16 (ou 29 → 16 → 17) e restaura com 18 → 0",
                             color = mutedColor,
                             fontSize = 11.sp,
                         )
                     }
                     Switch(
-                        checked = config.enableProfile30,
-                        onCheckedChange = onToggleProfile30,
-                        modifier = Modifier.testTag("cluster_profile_30_switch"),
+                        checked = config.enableProfile29,
+                        onCheckedChange = onToggleProfile29,
+                        modifier = Modifier.testTag("cluster_profile_29_switch"),
+                    )
+                }
+
+                // Modo experimental opt-in: Activity no display do cluster
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Activity no display do cluster",
+                            color = colors.onSurface,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Experimental opt-in: lança Activity dedicada (am start --display <id> -f 0x18008000) via uid 2000",
+                            color = mutedColor,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    Switch(
+                        checked = config.activityHostEnabled,
+                        onCheckedChange = onToggleActivityHost,
+                        modifier = Modifier.testTag("cluster_activity_host_switch"),
                     )
                 }
 

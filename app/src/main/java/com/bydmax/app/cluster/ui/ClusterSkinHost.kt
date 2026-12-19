@@ -105,14 +105,23 @@ fun ClusterSkinHost(
         // Camada de fundo extensível (futuro CarPlay 0.7.6 / Mapa 0.8.1)
         backgroundLayer?.invoke(this)
 
-        // Container do HUD respeitando Safe Area normalmente (tanto em Modo 16 quanto em Modo 17)
+        val viewport = com.bydmax.app.cluster.ClusterViewportMetrics.fromDp(
+            totalWidthDp = maxWidth.value.toInt().coerceAtLeast(320),
+            totalHeightDp = maxHeight.value.toInt().coerceAtLeast(160),
+            safeArea = safe,
+        )
+        val applyVerticalSafe = maxHeight.value.toInt() - safe.top - safe.bottom >= 160
+        val effectiveTop = if (applyVerticalSafe) safe.top else 0
+        val effectiveBottom = if (applyVerticalSafe) safe.bottom else 0
+
+        // Container do HUD respeitando Safe Area normalmente (tanto em 640×240 dp quanto em 640×360 dp)
         val isHalf = activeDisplayMode == ClusterDisplayMode.HALF_17
         val hudModifier = Modifier
             .fillMaxSize()
             .padding(
-                top = safe.top.dp,
+                top = effectiveTop.dp,
                 end = safe.right.dp,
-                bottom = safe.bottom.dp,
+                bottom = effectiveBottom.dp,
                 start = safe.left.dp,
             )
 
@@ -120,7 +129,7 @@ fun ClusterSkinHost(
             // Faixa discreta de alerta condicional (apenas no Modo 16)
             if (!isHalf && telemetry.activeAlert != null) {
                 ClusterAlertBanner(alert = telemetry.activeAlert, palette = palette)
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(3.dp))
             }
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -134,6 +143,7 @@ fun ClusterSkinHost(
                         palette = palette,
                         clockText = clockText,
                         hideNativeDuplicateBars = config.hideNativeDuplicateBars,
+                        compactHeight = viewport.compactHeight,
                     )
 
                     ClusterSkinId.SPORT -> SportDualDialSkin(
@@ -145,6 +155,7 @@ fun ClusterSkinHost(
                         palette = palette,
                         clockText = clockText,
                         hideNativeDuplicateBars = config.hideNativeDuplicateBars,
+                        compactHeight = viewport.compactHeight,
                     )
 
                     ClusterSkinId.TELEMETRY -> TelemetryCleanSkin(
@@ -156,6 +167,7 @@ fun ClusterSkinHost(
                         palette = palette,
                         clockText = clockText,
                         hideNativeDuplicateBars = config.hideNativeDuplicateBars,
+                        compactHeight = viewport.compactHeight,
                     )
 
                     ClusterSkinId.KART -> KartModeSkin(
@@ -168,6 +180,7 @@ fun ClusterSkinHost(
                         palette = palette,
                         clockText = clockText,
                         hideNativeDuplicateBars = config.hideNativeDuplicateBars,
+                        compactHeight = viewport.compactHeight,
                     )
                 }
             }

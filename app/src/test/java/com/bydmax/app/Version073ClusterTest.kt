@@ -2,17 +2,22 @@ package com.bydmax.app
 
 import android.content.Context
 import android.content.Intent
+import android.view.Display
 import android.view.KeyEvent
 import androidx.test.core.app.ApplicationProvider
+import com.bydmax.app.cluster.AdbShellCommandResult
 import com.bydmax.app.cluster.AutoContainerCallResult
 import com.bydmax.app.cluster.AutoContainerController
 import com.bydmax.app.cluster.AutoContainerTransport
 import com.bydmax.app.cluster.CalibrationGridMode
+import com.bydmax.app.cluster.ClusterAdbExecutor
 import com.bydmax.app.cluster.ClusterAlertSeverity
 import com.bydmax.app.cluster.ClusterAppearanceConfig
 import com.bydmax.app.cluster.ClusterCenterPage
 import com.bydmax.app.cluster.ClusterColorStyle
+import com.bydmax.app.cluster.ClusterDaemonControllerClient
 import com.bydmax.app.cluster.ClusterDisplayMode
+import com.bydmax.app.cluster.ClusterDisplayResolver
 import com.bydmax.app.cluster.ClusterKartEngine
 import com.bydmax.app.cluster.ClusterMode
 import com.bydmax.app.cluster.ClusterPreferencesRepository
@@ -21,6 +26,7 @@ import com.bydmax.app.cluster.ClusterTelemetrySanitizer
 import com.bydmax.app.cluster.ClusterTelemetryState
 import com.bydmax.app.cluster.ClusterThemeMode
 import com.bydmax.app.cluster.ClusterTpmsState
+import com.bydmax.app.cluster.ClusterViewportMetrics
 import com.bydmax.app.cluster.KartZeroToHundredPhase
 import com.bydmax.app.cluster.SafeAreaInsetsDp
 import com.bydmax.app.cluster.SecondaryDisplayInfo
@@ -75,10 +81,11 @@ class Version073ClusterTest {
         assertEquals(ClusterCenterPage.RANGE, def.centerPage)
         assertEquals(0, def.centerAutoCycleSec)
         assertEquals(CalibrationGridMode.OFF, def.calibrationGridMode)
-        assertEquals(SafeAreaInsetsDp(8, 12, 8, 12), def.safeAreaInsetsDp)
+        assertEquals(SafeAreaInsetsDp(60, 0, 70, 0), def.safeAreaInsetsDp)
         assertFalse(def.steeringProbeEnabled)
         assertTrue(def.hideNativeDuplicateBars)
-        assertFalse(def.enableProfile30)
+        assertFalse(def.enableProfile29)
+        assertFalse(def.activityHostEnabled)
         assertFalse(def.wheelPageControlEnabled)
 
         // Atualiza e verifica clamping de Safe Area e valores inválidos de auto-ciclo
@@ -88,14 +95,15 @@ class Version073ClusterTest {
         repo1.setCenterPage(ClusterCenterPage.TRIP_AB)
         repo1.setCenterAutoCycleSec(15)
         repo1.setCalibrationGridMode(CalibrationGridMode.OVERLAY_TRANSPARENT)
-        repo1.setSafeAreaInsets(SafeAreaInsetsDp(top = 99, right = 120, bottom = -5, left = 45))
+        repo1.setSafeAreaInsets(SafeAreaInsetsDp(top = 150, right = 120, bottom = -5, left = 45))
         repo1.setSteeringProbeEnabled(true)
         repo1.setHideNativeDuplicateBars(false)
-        repo1.setEnableProfile30(true)
+        repo1.setEnableProfile29(true)
+        repo1.setActivityHostEnabled(true)
         repo1.setWheelPageControlEnabled(true)
 
         val updated = repo1.current()
-        assertEquals(SafeAreaInsetsDp(top = 40, right = 60, bottom = 0, left = 45), updated.safeAreaInsetsDp)
+        assertEquals(SafeAreaInsetsDp(top = 100, right = 80, bottom = 0, left = 45), updated.safeAreaInsetsDp)
 
         // Recria repositório a partir do mesmo SharedPreferences -> confirma persistência integral
         val repo2 = ClusterPreferencesRepository(prefs)
@@ -127,9 +135,11 @@ class Version073ClusterTest {
         assertNull(ClusterTelemetrySanitizer.sanitize(500.0, 0.0, 300.0))
         assertEquals(88.5, ClusterTelemetrySanitizer.sanitize(88.5, 0.0, 300.0)!!, 0.001)
 
-        // Conversão TPMS kPa -> PSI (248 kPa ≈ 36 PSI)
+        // Conversão TPMS kPa / PSI / bar -> PSI (248 kPa ≈ 36 PSI, 2.4 bar ≈ 35 PSI)
         assertEquals(36, ClusterTpmsState.fromRawKpaOrPsi(248.0))
         assertEquals(35, ClusterTpmsState.fromRawKpaOrPsi(35.0))
+        assertEquals(35, ClusterTpmsState.fromRawKpaOrPsi(2.4))
+        assertNull(ClusterTpmsState.fromRawKpaOrPsi(0.0))
         assertNull(ClusterTpmsState.fromRawKpaOrPsi(65535.0))
 
         // Veículo BEV sem TPMS: omite TPMS na rotação e usa apenas autonomia elétrica
@@ -305,47 +315,150 @@ class Version073ClusterTest {
     }
 
     @Test
-    fun autoContainerWhitelistAllowsProfile30AndStillBlocksCommand1() {
-        assertTrue(AutoContainerController.isCommandAllowed(AutoContainerController.CMD_PROFILE_12_3))
-        assertNull(AutoContainerController.validateCommand(30))
+    fun autoContainerBlocksCmd1AndStep35AllowsProfile29AndAlwaysRestores18Then0() {
         assertFalse(AutoContainerController.isCommandAllowed(AutoContainerController.CMD_FORBIDDEN_DISCONNECT))
         assertNotNull(AutoContainerController.validateCommand(1))
+        assertFalse(AutoContainerController.isCommandAllowed(30))
+        assertFalse(AutoContainerController.isCommandAllowed(35))
+        assertTrue(AutoContainerController.isCommandAllowed(AutoContainerController.CMD_PROFILE_8_8))
+        assertNull(AutoContainerController.validateCommand(29))
 
         val sent = mutableListOf<Int>()
         val sleeps = mutableListOf<Long>()
         val controller = AutoContainerController(
             transport = object : AutoContainerTransport {
                 override fun isServiceAvailable(): Boolean = true
-                override fun sendInfo(type: Int, cmd: Int, extra: String): AutoContainerCallResult {
-                    sent.add(cmd)
+                override fun sendInfo(type: Int, infoInt: Int, infoStr: String): AutoContainerCallResult {
+                    sent.add(infoInt)
                     return AutoContainerCallResult(success = true)
                 }
             },
             displayInspector = object : SecondaryDisplayInspector {
                 override fun inspect(): SecondaryDisplayInfo =
-                    SecondaryDisplayInfo(available = true, displayId = 2, width = 1280, height = 720, dpi = 320)
+                    SecondaryDisplayInfo(available = true, displayId = 1, name = "fission_bg_xdjaVirtualSurface", width = 1280, height = 480, dpi = 320)
             },
             sleeper = { ms -> sleeps.add(ms) },
         )
 
-        // Ativação com perfil 30 + step 35 -> 30, aguarda 800ms, 16, 35
-        val openRes = controller.setMode(
-            target = ClusterMode.FULLSCREEN,
-            enableStep35 = true,
-            enableProfile30 = true,
-        )
-        assertTrue(openRes.success)
-        assertEquals(listOf(30, 16, 35), openRes.sentCommands)
-        assertEquals(listOf(AutoContainerController.PROFILE_30_DELAY_MS), sleeps)
+        // Perfil 8.8" (29) no modo 16 -> 29, aguarda 1080 ms, 16 (sem passo 35)
+        val open16 = controller.setMode(target = ClusterMode.FULLSCREEN, enableProfile29 = true)
+        assertTrue(open16.success)
+        assertEquals(listOf(29, 16), open16.sentCommands)
+        assertEquals(listOf(AutoContainerController.PROFILE_29_DELAY_MS), sleeps)
 
-        // Restauração após uso do perfil 30 -> 30, 18, 0
+        // Perfil 8.8" (29) no modo 17 -> 29, 1080 ms, 16, 1080 ms, 17
+        sleeps.clear()
+        val open17 = controller.setMode(target = ClusterMode.SPLIT_SCREEN, enableProfile29 = true)
+        assertTrue(open17.success)
+        assertEquals(listOf(29, 16, 17), open17.sentCommands)
+        assertEquals(
+            listOf(AutoContainerController.PROFILE_29_DELAY_MS, AutoContainerController.QUIRK_16_TO_17_DELAY_MS),
+            sleeps,
+        )
+
+        // Restauração sempre envia 18 -> (~1,09 s) -> 0
+        sleeps.clear()
         val restoreRes = controller.restoreOriginal(force = true)
         assertTrue(restoreRes.success)
-        assertEquals(listOf(30, 18, 0), restoreRes.sentCommands)
+        assertEquals(listOf(18, 0), restoreRes.sentCommands)
+        assertEquals(listOf(AutoContainerController.RESTORE_18_TO_0_DELAY_MS), sleeps)
 
-        // Comando 1 segue estritamente bloqueado
-        val blocked = controller.sendRawCommand(1)
-        assertFalse(blocked.success)
+        // Comandos 1 e 35 bloqueados
+        assertFalse(controller.sendRawCommand(1).success)
+        assertFalse(controller.sendRawCommand(35).success)
+    }
+
+    @Test
+    fun restorePanelBydWorksEvenWithoutActiveDaemonSession() {
+        val shellCommands = mutableListOf<String>()
+        val sleeps = mutableListOf<Long>()
+        val adb = object : ClusterAdbExecutor {
+            override fun runShell(command: String, timeoutMs: Int): AdbShellCommandResult {
+                shellCommands.add(command)
+                return AdbShellCommandResult(success = true, stdout = "Result: Parcel(00000000 '....')")
+            }
+        }
+        val manager = ClusterDaemonControllerClient(
+            apkPathProvider = { "/data/app/base.apk" },
+            adbExecutor = adb,
+            sleeper = { ms -> sleeps.add(ms) },
+        )
+
+        // Mesmo com o daemon STOPPED (sem projeção ativa), restorePanelBydBlocking envia 18 -> 1090ms -> 0 via uid 2000
+        assertTrue(manager.restorePanelBydBlocking())
+        assertEquals(2, shellCommands.size)
+        assertTrue(shellCommands[0].contains("i32 18"))
+        assertTrue(shellCommands[1].contains("i32 0"))
+        assertEquals(listOf(AutoContainerController.RESTORE_18_TO_0_DELAY_MS), sleeps)
+        assertEquals(ClusterMode.ORIGINAL_BYD, manager.snapshot().currentMode)
+
+        // Verifica comando am start da Activity no display dinâmico
+        val startCmd = ClusterDaemonControllerClient.buildStartClusterActivityCommand(1)
+        assertEquals(
+            "am start --display 1 -f 0x18008000 -n com.bydmax.app/.cluster.ClusterHostActivity",
+            startCmd,
+        )
+    }
+
+    @Test
+    fun dynamicDisplayResolverAndResponsiveMetrics640x240And640x360() {
+        val selected = ClusterDisplayResolver.selectCandidate(
+            listOf(
+                ClusterDisplayResolver.DisplayCandidate(0, "Built-in Screen", 0, 1920, 1080, 320),
+                ClusterDisplayResolver.DisplayCandidate(2, "OtherDisplay", Display.FLAG_PRESENTATION, 1280, 720, 320),
+                ClusterDisplayResolver.DisplayCandidate(1, "fission_bg_xdjaVirtualSurface", Display.FLAG_PRESENTATION, 1280, 480, 320),
+            ),
+        )
+        assertNotNull(selected)
+        assertEquals(1, selected!!.displayId)
+        assertEquals("fission_bg_xdjaVirtualSurface", selected.name)
+
+        // 1280×480 @ 320 dpi -> 640×240 dp (compactHeight = true)
+        val metrics240 = ClusterViewportMetrics.fromDisplay(1280, 480, 320, SafeAreaInsetsDp.ZERO)
+        assertEquals(640, metrics240.totalWidthDp)
+        assertEquals(240, metrics240.totalHeightDp)
+        assertTrue(metrics240.compactHeight)
+
+        // 1280×720 @ 320 dpi com Safe Area 0 -> 640×360 dp (compactHeight = false)
+        val metrics360Full = ClusterViewportMetrics.fromDisplay(1280, 720, 320, SafeAreaInsetsDp.ZERO)
+        assertEquals(640, metrics360Full.totalWidthDp)
+        assertEquals(360, metrics360Full.totalHeightDp)
+        assertFalse(metrics360Full.compactHeight)
+
+        // 1280×720 @ 320 dpi com Safe Area padrão BYD (top=60, bottom=70) -> 230 dp úteis (compactHeight = true)
+        val metrics360BydBars = ClusterViewportMetrics.fromDisplay(1280, 720, 320, SafeAreaInsetsDp.DEFAULT)
+        assertEquals(230, metrics360BydBars.usableHeightDp)
+        assertTrue(metrics360BydBars.compactHeight)
+    }
+
+    @Test
+    fun kartStopwatchAdvancesContinuouslyViaTickAndPreservesPauseResumeReset() {
+        val engine = ClusterKartEngine()
+        engine.toggleLapRunning(nowMs = 10_000L)
+        assertTrue(engine.current().lapRunning)
+
+        // Avança continuamente via tick sem depender de nova amostra de telemetria
+        engine.tick(nowMs = 10_050L)
+        assertEquals(50L, engine.current().currentLapElapsedMs)
+        engine.tick(nowMs = 11_250L)
+        assertEquals(1_250L, engine.current().currentLapElapsedMs)
+
+        // Pausa preserva tempo exato e ignora ticks subsequentes
+        engine.toggleLapRunning(nowMs = 11_500L)
+        assertFalse(engine.current().lapRunning)
+        assertEquals(1_500L, engine.current().currentLapElapsedMs)
+        engine.tick(nowMs = 15_000L)
+        assertEquals(1_500L, engine.current().currentLapElapsedMs)
+
+        // Retoma acumulando a partir do tempo pausado
+        engine.toggleLapRunning(nowMs = 20_000L)
+        engine.tick(nowMs = 20_400L)
+        assertEquals(1_900L, engine.current().currentLapElapsedMs)
+
+        // Reset zera cronômetro
+        engine.resetSession()
+        assertFalse(engine.current().lapRunning)
+        assertEquals(0L, engine.current().currentLapElapsedMs)
     }
 
     @Test

@@ -77,12 +77,8 @@ class ClusterDaemonControllerClient(
         }
     }
 
-    fun setStep35Enabled(enabled: Boolean) {
-        updateSnapshot { it.copy(step35Enabled = enabled) }
-    }
-
-    fun setProfile30Enabled(enabled: Boolean) {
-        updateSnapshot { it.copy(profile30Enabled = enabled) }
+    fun setProfile29Enabled(enabled: Boolean) {
+        updateSnapshot { it.copy(profile29Enabled = enabled) }
     }
 
     fun startDaemon() {
@@ -237,6 +233,49 @@ class ClusterDaemonControllerClient(
         }
     }
 
+    /**
+     * Restauração de emergência/padrão `18 -> (~1,09 s) -> 0` via daemon uid 2000 (ou fallback direto
+     * via ADB local uid 2000 caso o daemon/projeção não esteja marcado como ativo). Nunca bloqueada.
+     */
+    fun restorePanelByd() {
+        scheduler.execute {
+            restorePanelBydBlocking()
+        }
+    }
+
+    internal fun restorePanelBydBlocking(): Boolean {
+        val client = activeClient
+        if (client != null) {
+            try {
+                val resp = client.setMode(mode = ClusterMode.ORIGINAL_BYD, profile29 = false, force = true)
+                applyIpcResponse(resp, ClusterDaemonStatus.ACTIVE)
+                if (resp.ok) return true
+            } catch (_: Throwable) {
+                // Cai para fallback direto via ADB shell uid 2000 abaixo
+            }
+        }
+        val cmd18 = adbExecutor.runShell("service call AutoContainer 2 i32 1000 i32 18 s16 ''")
+        sleeper(AutoContainerController.RESTORE_18_TO_0_DELAY_MS)
+        val cmd0 = adbExecutor.runShell("service call AutoContainer 2 i32 1000 i32 0 s16 ''")
+        val ok = cmd18.success && cmd0.success
+        updateSnapshot {
+            it.copy(
+                currentMode = if (ok) ClusterMode.ORIGINAL_BYD else it.currentMode,
+                lastError = if (ok) null else (cmd18.stderr.ifBlank { cmd0.stderr }.ifBlank { "Falha ao restaurar 18 → 0 via ADB" }),
+            )
+        }
+        return ok
+    }
+
+    /** Lança a `ClusterHostActivity` dedicada diretamente no `displayId` do cluster sob uid 2000. */
+    fun launchClusterActivityOnDisplay(displayId: Int, onResult: ((Boolean, String?) -> Unit)? = null) {
+        scheduler.execute {
+            val cmd = buildStartClusterActivityCommand(displayId)
+            val result = adbExecutor.runShell(cmd)
+            onResult?.invoke(result.success, result.stderr.ifBlank { result.stdout }.ifBlank { null })
+        }
+    }
+
     fun requestMode(target: ClusterMode) {
         if (target == ClusterMode.UNKNOWN) return
         val allowed = AdbSafetyBridge.isClusterModeAllowed(latestSpeedKmh, forcedMoving, target.code)
@@ -265,13 +304,13 @@ class ClusterDaemonControllerClient(
         }
         try {
             val force = target == ClusterMode.ORIGINAL_BYD
-            val useStep35 = currentSnapshot.step35Enabled && target == ClusterMode.FULLSCREEN
-            val useProfile30 = currentSnapshot.profile30Enabled && target == ClusterMode.FULLSCREEN
-            val resp = if (useProfile30) {
-                client.setMode(mode = target, step35 = useStep35, force = force, profile30 = true)
-            } else {
-                client.setMode(mode = target, step35 = useStep35, force = force)
-            }
+            val useProfile29 = currentSnapshot.profile29Enabled &&
+                (target == ClusterMode.FULLSCREEN || target == ClusterMode.SPLIT_SCREEN)
+            val resp = client.setMode(
+                mode = target,
+                profile29 = useProfile29,
+                force = force,
+            )
             applyIpcResponse(resp, ClusterDaemonStatus.ACTIVE)
         } catch (t: Throwable) {
             handleLostConnection("Falha IPC ao aplicar ${target.label}: ${t.message ?: t.javaClass.simpleName}")
@@ -366,6 +405,9 @@ class ClusterDaemonControllerClient(
         private const val STARTUP_PROBE_ATTEMPTS = 12
         private const val STARTUP_PROBE_DELAY_MS = 250L
         const val MAX_CONSECUTIVE_HEARTBEAT_FAILURES = 2
+
+        fun buildStartClusterActivityCommand(displayId: Int): String =
+            "am start --display $displayId -f 0x18008000 -n ${ClusterDaemonLauncher.PACKAGE_NAME}/.cluster.ClusterHostActivity"
 
         private fun defaultExecutor(): ScheduledExecutorService =
             Executors.newSingleThreadScheduledExecutor { r ->

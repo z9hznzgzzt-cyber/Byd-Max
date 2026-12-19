@@ -1,5 +1,12 @@
 # Histórico do BYD Max
 
+## 0.7.3-fix.3 · código 42
+
+- **Segurança AutoContainer e Restauração sempre disponível:** removido o perfil `30 → 16 → 35` e o passo `35` (causavam travamento no DiLink 3.0), mantido bloqueio absoluto do comando `1`, adicionado botão sempre clicável **"Restaurar painel BYD (18 → 0)"** (`18 → ~1,09 s → 0` via uid 2000 mesmo sem sessão ativa) e perfil experimental opt-in **"Perfil 8.8\" (29)"** (`29 → ~1,08 s → 16` / `29 → 16 → 17`).
+- **Display dinâmico e layout responsivo (`640×240 dp` / `640×360 dp`):** detecção dinâmica de `fission_bg_xdjaVirtualSurface` (`DisplayManager.displays` com fallback `FLAG_PRESENTATION`, sem assumir `displayId = 2`), leitura real de resolução/DPI refletida na `CalibrationGridOverlay`, adaptação responsiva de `ClusterSkinHost` e das 4 skins para `1280×480` e `1280×720`, Safe Area padrão calibrada (`top = 60 dp`, `bottom = 70 dp`, `left/right = 0 dp`) com preset rápido `Fullscreen (0 dp)` e toggle visível **"Ocultar barras duplicadas (BYD Max)"**.
+- **Modo experimental opt-in "Activity no display do cluster":** `ClusterHostActivity` dedicada (`singleTask`, `#000000`, `FLAG_KEEP_SCREEN_ON`) lançada via `am start --display <id> -f 0x18008000` sob uid 2000 reutilizando `ClusterSkinHost` + `StateFlow` e restaurando `18 → 0` ao fechar.
+- **Modo Kart & TPMS:** ticker reativo em Compose (`40 ms`) mantendo o cronômetro do Modo Kart ao vivo em execução; `ClusterTelemetryBridge` mantendo assinatura ativa do `VehicleFeed` enquanto o cluster/controle estão abertos e suporte TPMS a kPa, PSI e bar.
+
 ## 0.7.3 · código 42
 
 - **Skins do Cluster Secundário (`displayId = 2`, 640×360 dp) em Kotlin + Jetpack Compose:**

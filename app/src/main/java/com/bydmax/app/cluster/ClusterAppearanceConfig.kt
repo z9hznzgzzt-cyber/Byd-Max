@@ -5,8 +5,9 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.math.roundToInt
 
-/** Skins disponíveis para o cluster secundário (`displayId = 2`, 640×360 dp). */
+/** Skins disponíveis para o cluster secundário (`640×240 dp` / `640×360 dp`). */
 enum class ClusterSkinId(val id: String, val label: String, val shortLabel: String) {
     MINIMAL("MINIMAL", "Minimalista", "Minimal"),
     SPORT("SPORT", "Sport Dual-Dial", "Sport"),
@@ -82,7 +83,57 @@ enum class ClusterDisplayMode(val code: Int, val label: String) {
     }
 }
 
-/** Margens internas de Safe Area em `dp` para evitar recorte pelo aro do volante ou overscan. */
+/** Métricas calculadas do viewport útil do cluster (`640×240 dp` vs `640×360 dp`). */
+data class ClusterViewportMetrics(
+    val totalWidthDp: Int,
+    val totalHeightDp: Int,
+    val usableWidthDp: Int,
+    val usableHeightDp: Int,
+    val compactHeight: Boolean,
+) {
+    companion object {
+        const val COMPACT_HEIGHT_THRESHOLD_DP = 255
+
+        fun fromDisplay(
+            widthPx: Int,
+            heightPx: Int,
+            dpi: Int,
+            safeArea: SafeAreaInsetsDp = SafeAreaInsetsDp.ZERO,
+        ): ClusterViewportMetrics {
+            val scale = (dpi.coerceAtLeast(120) / 160f)
+            val totalW = (widthPx / scale).roundToInt().coerceAtLeast(320)
+            val totalH = (heightPx / scale).roundToInt().coerceAtLeast(160)
+            return fromDp(totalW, totalH, safeArea)
+        }
+
+        fun fromDp(
+            totalWidthDp: Int,
+            totalHeightDp: Int,
+            safeArea: SafeAreaInsetsDp = SafeAreaInsetsDp.ZERO,
+        ): ClusterViewportMetrics {
+            val clamped = safeArea.clamped()
+            // Quando o display nativo já tem altura <= 255 dp (ex: 640x240 dp), aplica apenas safe area
+            // se não reduzir a área útil abaixo de 160 dp.
+            val effectiveTop = if (totalHeightDp - clamped.top - clamped.bottom < 160) 0 else clamped.top
+            val effectiveBottom = if (totalHeightDp - clamped.top - clamped.bottom < 160) 0 else clamped.bottom
+            val usableW = (totalWidthDp - clamped.left - clamped.right).coerceAtLeast(240)
+            val usableH = (totalHeightDp - effectiveTop - effectiveBottom).coerceAtLeast(160)
+            return ClusterViewportMetrics(
+                totalWidthDp = totalWidthDp,
+                totalHeightDp = totalHeightDp,
+                usableWidthDp = usableW,
+                usableHeightDp = usableH,
+                compactHeight = usableH <= COMPACT_HEIGHT_THRESHOLD_DP,
+            )
+        }
+    }
+}
+
+/**
+ * Margens internas de Safe Area em `dp`.
+ * Padrão calibrado no Song Pro DM-i 2025 (modo `16` sobre 640×360 dp com barras BYD):
+ * `top = 60 dp`, `bottom = 70 dp`, `left = 0 dp`, `right = 0 dp`.
+ */
 data class SafeAreaInsetsDp(
     val top: Int = DEFAULT_TOP,
     val right: Int = DEFAULT_RIGHT,
@@ -99,12 +150,12 @@ data class SafeAreaInsetsDp(
     fun compactLabel(): String = "$top/$right/$bottom/$left dp"
 
     companion object {
-        const val DEFAULT_TOP = 8
-        const val DEFAULT_RIGHT = 12
-        const val DEFAULT_BOTTOM = 8
-        const val DEFAULT_LEFT = 12
-        const val MAX_VERTICAL_DP = 40
-        const val MAX_HORIZONTAL_DP = 60
+        const val DEFAULT_TOP = 60
+        const val DEFAULT_RIGHT = 0
+        const val DEFAULT_BOTTOM = 70
+        const val DEFAULT_LEFT = 0
+        const val MAX_VERTICAL_DP = 100
+        const val MAX_HORIZONTAL_DP = 80
 
         val DEFAULT = SafeAreaInsetsDp()
         val ZERO = SafeAreaInsetsDp(0, 0, 0, 0)
@@ -122,7 +173,8 @@ data class ClusterAppearanceConfig(
     val safeAreaInsetsDp: SafeAreaInsetsDp = SafeAreaInsetsDp.DEFAULT,
     val steeringProbeEnabled: Boolean = false,
     val hideNativeDuplicateBars: Boolean = true,
-    val enableProfile30: Boolean = false,
+    val enableProfile29: Boolean = false,
+    val activityHostEnabled: Boolean = false,
     val wheelPageControlEnabled: Boolean = false,
 ) {
     fun normalized(): ClusterAppearanceConfig = copy(
@@ -137,7 +189,7 @@ data class ClusterAppearanceConfig(
         val displayLine = if (displayInfo.available) {
             displayInfo.summary()
         } else {
-            "displayId=2 · 1280×720 @320dpi (640×360dp)"
+            "Display secundário não detectado"
         }
         return buildString {
             appendLine("BYD Max 0.7.3 — Resumo de Calibração do Cluster")
@@ -148,8 +200,9 @@ data class ClusterAppearanceConfig(
             appendLine("Tela central: ${centerPage.label} · Auto-ciclo: ${if (centerAutoCycleSec == 0) "Desligado" else "${centerAutoCycleSec}s"}")
             appendLine("Grade: ${calibrationGridMode.label}")
             appendLine("Safe Area (T/R/B/L): ${safeAreaInsetsDp.top}/${safeAreaInsetsDp.right}/${safeAreaInsetsDp.bottom}/${safeAreaInsetsDp.left} dp")
-            appendLine("Ocultar barras duplicadas BYD: ${if (hideNativeDuplicateBars) "Sim" else "Não"}")
-            appendLine("Perfil 12.3\" (30→16→35): ${if (enableProfile30) "Ativo" else "Inativo"}")
+            appendLine("Ocultar barras duplicadas (BYD Max): ${if (hideNativeDuplicateBars) "Sim" else "Não"}")
+            appendLine("Perfil 8.8\" (29): ${if (enableProfile29) "Ativo" else "Inativo"}")
+            appendLine("Activity no display do cluster: ${if (activityHostEnabled) "Ativo" else "Inativo"}")
             appendLine("Volante troca Tela Central (Prev/Next): ${if (wheelPageControlEnabled) "Ativo" else "Inativo"}")
             append("Sonda volante: ${if (steeringProbeEnabled) "Ativa" else "Inativa"}")
         }
@@ -206,6 +259,8 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
 
     fun resetSafeArea() = setSafeAreaInsets(SafeAreaInsetsDp.ZERO)
 
+    fun applyDefaultBydBarsSafeArea() = setSafeAreaInsets(SafeAreaInsetsDp.DEFAULT)
+
     fun setSteeringProbeEnabled(enabled: Boolean) = update {
         it.copy(steeringProbeEnabled = enabled)
     }
@@ -214,8 +269,12 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
         it.copy(hideNativeDuplicateBars = hidden)
     }
 
-    fun setEnableProfile30(enabled: Boolean) = update {
-        it.copy(enableProfile30 = enabled)
+    fun setEnableProfile29(enabled: Boolean) = update {
+        it.copy(enableProfile29 = enabled)
+    }
+
+    fun setActivityHostEnabled(enabled: Boolean) = update {
+        it.copy(activityHostEnabled = enabled)
     }
 
     fun setWheelPageControlEnabled(enabled: Boolean) = update {
@@ -237,7 +296,8 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
         )
         val probe = prefs.getBoolean(KEY_STEERING_PROBE, false)
         val hideDup = prefs.getBoolean(KEY_HIDE_DUPLICATE_BARS, true)
-        val prof30 = prefs.getBoolean(KEY_ENABLE_PROFILE_30, false)
+        val prof29 = prefs.getBoolean(KEY_ENABLE_PROFILE_29, false)
+        val actHost = prefs.getBoolean(KEY_ACTIVITY_HOST_ENABLED, false)
         val wheelCtrl = prefs.getBoolean(KEY_WHEEL_PAGE_CONTROL, false)
         return ClusterAppearanceConfig(
             skinId = skin,
@@ -249,7 +309,8 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
             safeAreaInsetsDp = safe,
             steeringProbeEnabled = probe,
             hideNativeDuplicateBars = hideDup,
-            enableProfile30 = prof30,
+            enableProfile29 = prof29,
+            activityHostEnabled = actHost,
             wheelPageControlEnabled = wheelCtrl,
         ).normalized()
     }
@@ -268,7 +329,8 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
             .putInt(KEY_SAFE_LEFT, cfg.safeAreaInsetsDp.left)
             .putBoolean(KEY_STEERING_PROBE, cfg.steeringProbeEnabled)
             .putBoolean(KEY_HIDE_DUPLICATE_BARS, cfg.hideNativeDuplicateBars)
-            .putBoolean(KEY_ENABLE_PROFILE_30, cfg.enableProfile30)
+            .putBoolean(KEY_ENABLE_PROFILE_29, cfg.enableProfile29)
+            .putBoolean(KEY_ACTIVITY_HOST_ENABLED, cfg.activityHostEnabled)
             .putBoolean(KEY_WHEEL_PAGE_CONTROL, cfg.wheelPageControlEnabled)
             .apply()
     }
@@ -287,7 +349,8 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
         private const val KEY_SAFE_LEFT = "safe_left_dp"
         private const val KEY_STEERING_PROBE = "steering_probe_enabled"
         private const val KEY_HIDE_DUPLICATE_BARS = "hide_native_duplicate_bars"
-        private const val KEY_ENABLE_PROFILE_30 = "enable_profile_30"
+        private const val KEY_ENABLE_PROFILE_29 = "enable_profile_29"
+        private const val KEY_ACTIVITY_HOST_ENABLED = "activity_host_enabled"
         private const val KEY_WHEEL_PAGE_CONTROL = "wheel_page_control_enabled"
 
         private val lock = Any()

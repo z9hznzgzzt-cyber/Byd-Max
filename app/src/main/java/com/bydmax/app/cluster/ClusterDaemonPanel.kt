@@ -41,7 +41,7 @@ fun ClusterDaemonPanel(
     onStartDaemon: () -> Unit,
     onStopDaemon: () -> Unit,
     onSelectMode: (ClusterMode) -> Unit,
-    onToggleStep35: (Boolean) -> Unit,
+    onRestorePanelByd: () -> Unit = { onSelectMode(ClusterMode.ORIGINAL_BYD) },
 ) {
     val colors = MaterialTheme.colors
     val mutedColor = colors.onSurface.copy(alpha = 0.72f)
@@ -49,8 +49,6 @@ fun ClusterDaemonPanel(
     val isStarting = snapshot.status == ClusterDaemonStatus.STARTING
     val startBlocked = isActive || isStarting || snapshot.blockedByMotion || snapshot.blockedBySimulation
     val modes16And17Enabled = isActive && !snapshot.blockedByMotion && !snapshot.blockedBySimulation
-    // SafetyGate: restauração para modo 18 (Original BYD) NUNCA é bloqueada por velocidade/simulação.
-    val restore18Enabled = isActive
 
     Surface(
         modifier = Modifier
@@ -110,31 +108,6 @@ fun ClusterDaemonPanel(
                 tag = "cluster_display_info",
                 mutedColor = mutedColor,
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Passo opcional 35 no modo 16",
-                        color = colors.onSurface,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        text = "Criação sob demanda do VirtualDisplay no DiLink 3.0",
-                        color = mutedColor,
-                        fontSize = 11.sp,
-                    )
-                }
-                Switch(
-                    checked = snapshot.step35Enabled,
-                    onCheckedChange = onToggleStep35,
-                    modifier = Modifier.testTag("cluster_step35_switch"),
-                )
-            }
 
             if (!snapshot.lastError.isNullOrBlank()) {
                 Text(
@@ -225,8 +198,8 @@ fun ClusterDaemonPanel(
                 }
 
                 Button(
-                    onClick = { onSelectMode(ClusterMode.ORIGINAL_BYD) },
-                    enabled = restore18Enabled,
+                    onClick = onRestorePanelByd,
+                    enabled = true,
                     modifier = Modifier
                         .weight(1f)
                         .height(46.dp)
@@ -237,7 +210,7 @@ fun ClusterDaemonPanel(
                         contentColor = Color.White,
                     ),
                 ) {
-                    Text("Original 18", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Restaurar (18→0)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

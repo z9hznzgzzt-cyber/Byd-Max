@@ -59,11 +59,16 @@ data class ClusterTpmsState(
         const val LOW_PSI_THRESHOLD = 28
         const val HIGH_PSI_THRESHOLD = 45
         private const val KPA_TO_PSI = 0.1450377377
+        private const val BAR_TO_PSI = 14.50377377
 
         fun fromRawKpaOrPsi(raw: Double?): Int? {
-            val clean = ClusterTelemetrySanitizer.sanitize(raw, 10.0, 600.0) ?: return null
-            // Leituras HAL BYD são em kPa (~200-300 kPa). Valores <= 80 já estão em PSI.
-            val psi = if (clean > 80.0) clean * KPA_TO_PSI else clean
+            val clean = ClusterTelemetrySanitizer.sanitize(raw, 0.5, 600.0) ?: return null
+            // Leituras HAL BYD podem vir em kPa (~200-300), PSI (~28-45) ou bar (~2.0-3.5).
+            val psi = when {
+                clean > 80.0 -> clean * KPA_TO_PSI
+                clean <= 8.0 -> clean * BAR_TO_PSI
+                else -> clean
+            }
             return psi.roundToInt().takeIf { it in 10..80 }
         }
     }

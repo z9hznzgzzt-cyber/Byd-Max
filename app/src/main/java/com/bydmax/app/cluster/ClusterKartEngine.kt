@@ -71,6 +71,18 @@ class ClusterKartEngine {
 
     fun current(): ClusterKartState = _state.value
 
+    /** Avança o cronômetro de volta ao vivo (chamado pelo ticker reativo em Compose enquanto `lapRunning`). */
+    fun tick(nowMs: Long) {
+        synchronized(lock) {
+            val s = _state.value
+            if (!s.lapRunning || lapStartBaseMs < 0L) return
+            val nextElapsed = lapAccumulatedMs + (nowMs - lapStartBaseMs).coerceAtLeast(0L)
+            if (nextElapsed != s.currentLapElapsedMs) {
+                _state.value = s.copy(currentLapElapsedMs = nextElapsed)
+            }
+        }
+    }
+
     fun onTelemetrySample(speedKmh: Double?, powerKw: Double?, nowMs: Long) {
         synchronized(lock) {
             var s = _state.value

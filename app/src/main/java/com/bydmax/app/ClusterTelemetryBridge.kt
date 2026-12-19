@@ -1,6 +1,8 @@
 package com.bydmax.app
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import com.bydmax.app.cluster.ClusterTelemetrySanitizer
 import com.bydmax.app.cluster.ClusterTelemetryState
@@ -13,6 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.function.Consumer
 import kotlin.math.abs
 
 /**
@@ -23,9 +27,30 @@ class ClusterTelemetryBridge private constructor(context: Context) {
     private val appContext = context.applicationContext
     private val tripTracker = ClusterTripTracker.shared(appContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val feedRefs = AtomicInteger(0)
+    private val keepAliveObserver = Consumer<VehicleSnapshot> { snap ->
+        if (!VehicleCommandController.shared.demo) {
+            _telemetry.value = mapSnapshot(snap)
+        }
+    }
 
     private val _telemetry = MutableStateFlow(ClusterTelemetryState.demoSample(speedKmh = 0.0))
     val telemetry: StateFlow<ClusterTelemetryState> = _telemetry.asStateFlow()
+
+    /** Mantém o `VehicleFeed` ativo (incluindo TPMS) enquanto o cluster ou a tela de controle estiverem abertos. */
+    fun acquireClusterFeed() {
+        if (feedRefs.incrementAndGet() == 1) {
+            mainHandler.post { VehicleFeed.from(appContext).subscribe(keepAliveObserver) }
+        }
+    }
+
+    fun releaseClusterFeed() {
+        if (feedRefs.decrementAndGet().coerceAtLeast(0) == 0) {
+            feedRefs.set(0)
+            mainHandler.post { VehicleFeed.from(appContext).unsubscribe(keepAliveObserver) }
+        }
+    }
 
     // Acumuladores simples da sessão para consumo médio (kWh/100km e L/100km)
     private var lastSampleMs: Long = -1L
