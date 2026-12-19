@@ -25,6 +25,9 @@ data class SteeringProbeEvent(
  * de mídia/volante da central DiLink) chegam ao processo Android.
  */
 object SteeringProbeManager {
+    const val ACTION_BYD_HANDLE_MEDIA_KEY = "byd.intent.action.HANDLE_MEDIA_KEY"
+    const val ACTION_BYD_STEERING_WHEEL_KEY = "com.byd.action.STEERING_WHEEL_KEY"
+
     private const val MAX_EVENTS = 25
     private val lock = Any()
 
@@ -36,17 +39,64 @@ object SteeringProbeManager {
 
     private val mediaReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent == null) return
-            val action = intent.action ?: return
-            @Suppress("DEPRECATION")
-            val keyEvent = intent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)
-            val detail = if (keyEvent != null) {
-                "$action · keyCode=${keyEvent.keyCode} (${KeyEvent.keyCodeToString(keyEvent.keyCode)}) action=${keyEvent.action}"
-            } else {
-                "$action · extras=${intent.extras?.keySet()?.joinToString(",") ?: "nenhum"}"
-            }
-            record("Broadcast", detail)
+            handleBroadcastIntent(intent)
         }
+    }
+
+    internal fun handleBroadcastIntent(intent: Intent?) {
+        if (intent == null) return
+        val action = intent.action ?: return
+        val parts = mutableListOf(action)
+
+        val keyEvent = try {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)
+        } catch (_: Throwable) {
+            null
+        }
+        if (keyEvent != null) {
+            parts.add(
+                "keyCode=${keyEvent.keyCode} (${KeyEvent.keyCodeToString(keyEvent.keyCode)}) action=${keyEvent.action}",
+            )
+        }
+
+        val extrasSummary = try {
+            val bundle = intent.extras
+            if (bundle == null || bundle.isEmpty) {
+                null
+            } else {
+                bundle.keySet()
+                    .filter { it != Intent.EXTRA_KEY_EVENT }
+                    .sorted()
+                    .take(8)
+                    .joinToString(", ") { key ->
+                        val formatted = try {
+                            @Suppress("DEPRECATION")
+                            when (val v = bundle.get(key)) {
+                                null -> "null"
+                                is Int, is Long, is Short, is Byte, is Boolean, is Float, is Double -> v.toString()
+                                is String -> v.take(32)
+                                is KeyEvent -> "KeyEvent(${v.keyCode})"
+                                else -> v.javaClass.simpleName
+                            }
+                        } catch (_: Throwable) {
+                            "<unreadable>"
+                        }
+                        "$key=$formatted"
+                    }
+                    .takeIf { it.isNotEmpty() }
+            }
+        } catch (_: Throwable) {
+            "<extras indisponíveis>"
+        }
+
+        if (extrasSummary != null) {
+            parts.add("extras={$extrasSummary}")
+        } else if (keyEvent == null) {
+            parts.add("extras=nenhum")
+        }
+
+        record("Broadcast", parts.joinToString(" · "))
     }
 
     fun setBroadcastListening(context: Context, enabled: Boolean) {
@@ -54,9 +104,10 @@ object SteeringProbeManager {
         synchronized(lock) {
             if (enabled && !receiverRegistered) {
                 val filter = IntentFilter().apply {
+                    addAction(ACTION_BYD_HANDLE_MEDIA_KEY)
                     addAction(Intent.ACTION_MEDIA_BUTTON)
                     addAction("android.intent.action.VOICE_COMMAND")
-                    addAction("com.byd.action.STEERING_WHEEL_KEY")
+                    addAction(ACTION_BYD_STEERING_WHEEL_KEY)
                 }
                 try {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -77,6 +128,8 @@ object SteeringProbeManager {
             }
         }
     }
+
+    fun isListening(): Boolean = receiverRegistered
 
     fun onKeyEvent(event: KeyEvent, enabled: Boolean) {
         if (!enabled) return

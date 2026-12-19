@@ -25,6 +25,7 @@ import androidx.compose.material.Surface
 import androidx.compose.material.Switch
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,10 +78,19 @@ fun ClusterSkinsControlPanel(
     onCopyCalibrationSummary: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colors
+    val context = LocalContext.current
     val mutedColor = colors.onSurface.copy(alpha = 0.72f)
     val availablePages = telemetry.availableCenterPages()
     var previewModeOverride by remember { mutableStateOf<ClusterDisplayMode?>(null) }
     var copiedNotice by remember { mutableStateOf(false) }
+
+    // Garante cleanup automático do BroadcastReceiver opt-in ao desligar a sonda ou sair da tela.
+    DisposableEffect(context, config.steeringProbeEnabled) {
+        SteeringProbeManager.setBroadcastListening(context, config.steeringProbeEnabled)
+        onDispose {
+            SteeringProbeManager.setBroadcastListening(context, false)
+        }
+    }
 
     val effectivePreviewMode = if (presentationShowing) activeDisplayMode else (previewModeOverride ?: activeDisplayMode)
 

@@ -1,6 +1,8 @@
 package com.bydmax.app
 
 import android.content.Context
+import android.content.Intent
+import android.view.KeyEvent
 import androidx.test.core.app.ApplicationProvider
 import com.bydmax.app.cluster.CalibrationGridMode
 import com.bydmax.app.cluster.ClusterAlertSeverity
@@ -17,6 +19,7 @@ import com.bydmax.app.cluster.ClusterThemeMode
 import com.bydmax.app.cluster.ClusterTpmsState
 import com.bydmax.app.cluster.KartZeroToHundredPhase
 import com.bydmax.app.cluster.SafeAreaInsetsDp
+import com.bydmax.app.cluster.SteeringProbeManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -228,5 +231,38 @@ class Version073ClusterTest {
         assertEquals(0L, engine.current().currentLapElapsedMs)
         assertNull(engine.current().lastZeroTo100Ms)
         assertTrue(engine.current().gForceAvailable)
+    }
+
+    @Test
+    fun steeringProbeCapturesBydHandleMediaKeyAndCleansUpReceiver() {
+        SteeringProbeManager.clear()
+        SteeringProbeManager.setBroadcastListening(context, false)
+
+        // Ativa escuta e confirma registro
+        SteeringProbeManager.setBroadcastListening(context, true)
+        assertTrue(SteeringProbeManager.isListening())
+
+        // Dispara broadcast real do Song Pro: byd.intent.action.HANDLE_MEDIA_KEY com KeyEvent e extra primitivo
+        val mediaIntent = Intent(SteeringProbeManager.ACTION_BYD_HANDLE_MEDIA_KEY).apply {
+            putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT))
+            putExtra("key_code", 87)
+        }
+        SteeringProbeManager.handleBroadcastIntent(mediaIntent)
+
+        // Dispara broadcast sem extras (não pode lançar exceção)
+        SteeringProbeManager.handleBroadcastIntent(Intent(SteeringProbeManager.ACTION_BYD_HANDLE_MEDIA_KEY))
+
+        val events = SteeringProbeManager.events.value
+        assertEquals(2, events.size)
+        assertTrue(events[0].detail.contains("byd.intent.action.HANDLE_MEDIA_KEY"))
+        assertTrue(events[0].detail.contains("extras=nenhum"))
+        assertTrue(events[1].detail, events[1].detail.contains("byd.intent.action.HANDLE_MEDIA_KEY"))
+        assertTrue(events[1].detail, events[1].detail.contains("keyCode=${KeyEvent.KEYCODE_MEDIA_NEXT}"))
+        assertTrue(events[1].detail, events[1].detail.contains("key_code=87"))
+
+        // Cleanup desregistra o receiver
+        SteeringProbeManager.setBroadcastListening(context, false)
+        assertFalse(SteeringProbeManager.isListening())
+        SteeringProbeManager.clear()
     }
 }
