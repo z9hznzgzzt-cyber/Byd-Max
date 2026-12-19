@@ -187,6 +187,19 @@ class ClusterIpcServer(
                 )
             }
 
+            ClusterIpcProtocol.CMD_PROJECTION_INFO -> {
+                val res = controller.queryProjectionDisplayInfo()
+                ClusterIpcResponse(
+                    ok = res.success,
+                    error = if (res.success) null else "projection_info_failed",
+                    detail = res.detail,
+                    mode = controller.currentMode(),
+                    serviceAvailable = controller.isServiceAvailable(),
+                    displayInfo = controller.inspectDisplay(),
+                    watchdogRemainingMs = watchdog.remainingMs(),
+                )
+            }
+
             ClusterIpcProtocol.CMD_SHUTDOWN -> {
                 val restore = controller.restoreOriginal(force = true)
                 val resp = ClusterIpcResponse(

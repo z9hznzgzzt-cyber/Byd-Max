@@ -59,6 +59,9 @@ open class ClusterIpcClient(
     open fun dumpSignatures(): ClusterIpcResponse =
         send(ClusterIpcRequest(token = token, cmd = ClusterIpcProtocol.CMD_DUMP_SIGNATURES), MODE_TIMEOUT_MS)
 
+    open fun queryProjectionDisplayInfo(): ClusterIpcResponse =
+        send(ClusterIpcRequest(token = token, cmd = ClusterIpcProtocol.CMD_PROJECTION_INFO), MODE_TIMEOUT_MS)
+
     open fun shutdown(): ClusterIpcResponse =
         send(
             ClusterIpcRequest(token = token, cmd = ClusterIpcProtocol.CMD_SHUTDOWN),

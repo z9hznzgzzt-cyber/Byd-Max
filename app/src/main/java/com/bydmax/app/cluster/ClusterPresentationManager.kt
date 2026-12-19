@@ -279,6 +279,9 @@ class ClusterPresentationManager private constructor(context: Context) {
             override fun registerCallback(): AutoContainerCallResult =
                 ClusterDaemonManager.controller(appContext).registerCallbackBlocking()
 
+            override fun queryProjectionDisplayInfo(): AutoContainerCallResult =
+                ClusterDaemonManager.controller(appContext).queryProjectionDisplayInfoBlocking()
+
             override fun sendWhitelistedCommand(cmd: Int): AutoContainerCallResult =
                 ClusterDaemonManager.controller(appContext).sendWhitelistedRawBlocking(cmd)
 
@@ -451,22 +454,15 @@ class ClusterPresentationManager private constructor(context: Context) {
     fun startMountSequence(mode: ClusterMode = ClusterMode.FULLSCREEN) {
         val cfg = preferences.current()
         _activeDisplayMode.value = ClusterDisplayMode.fromClusterMode(mode)
+        val baseSeq = cfg.wakeSequence.commands
         val wakeCommands = when {
-            cfg.enableProfile29 && mode == ClusterMode.SPLIT_SCREEN -> listOf(
-                AutoContainerController.CMD_PROFILE_8_8,
+            mode == ClusterMode.SPLIT_SCREEN -> baseSeq.dropLast(1) + listOf(
                 AutoContainerController.CMD_FULLSCREEN,
                 AutoContainerController.CMD_SPLIT_SCREEN,
             )
-            cfg.enableProfile29 -> listOf(
-                AutoContainerController.CMD_PROFILE_8_8,
-                AutoContainerController.CMD_FULLSCREEN,
-                AutoContainerController.CMD_FULLSCREEN,
-            )
-            mode == ClusterMode.SPLIT_SCREEN -> listOf(
-                AutoContainerController.CMD_FULLSCREEN,
-                AutoContainerController.CMD_SPLIT_SCREEN,
-            )
-            else -> List(ClusterTimingConfig.WAKE_SEND_COUNT) { AutoContainerController.CMD_FULLSCREEN }
+            cfg.enableProfile29 && cfg.wakeSequence == ClusterWakeSequence.WAKE_16_16_16 ->
+                ClusterWakeSequence.WAKE_29_16_16.commands
+            else -> baseSeq
         }
         scope.launch {
             mountStateMachine.mount(wakeCommands)

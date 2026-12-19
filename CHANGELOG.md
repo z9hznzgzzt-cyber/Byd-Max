@@ -1,5 +1,10 @@
 # Histórico do BYD Max
 
+## 0.7.3-fix.5 · código 42
+
+- **Seletor de sequência de abertura (`ClusterWakeSequence`):** presets validados pela whitelist `{16, 17, 18, 0, 29}` (`16 → 16 → 16`, `18 → 0 → 16`, `29 → 16 → 16`, `18 → 16 → 16`) persistidos em `ClusterPreferencesRepository`, expostos de forma compacta no Card 1 (`1. Status & Ações`) de `SecondaryDisplayScreen.kt` e registrados integralmente no log de `STEP_03_WAKE_SEQUENCE`.
+- **Log completo de `sendInfo` e diagnóstico de `getProjectionDisplayInfo`:** `AutoContainerTransport.kt` passa a logar o 3º argumento `data` em `sendInfo(type, cmd, data)` e tenta invocar `getProjectionDisplayInfo(ProjectionDisplayInfoParcel)` via reflexão no daemon (`app_process64`) antes de `STEP_03_WAKE_SEQUENCE`, gravando `rc` e campos não nulos no `ClusterDiagnosticLog`.
+
 ## 0.7.3-fix.4 · código 42
 
 - **Diagnóstico `IAutoContainer` & Callback Binder (`app_process64`):** checagem prévia de disponibilidade via `ServiceManager`, dump de assinaturas de `android.os.IAutoContainer` por reflexão, registro de callback Binder (`checkCallbackPermission`) e registro de retornos brutos (`0`, `-4`, etc.) no `ClusterDiagnosticLog`.

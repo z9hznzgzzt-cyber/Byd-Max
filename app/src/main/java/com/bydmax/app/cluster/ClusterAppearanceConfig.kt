@@ -162,6 +162,23 @@ data class SafeAreaInsetsDp(
     }
 }
 
+/** Presets de sequência de abertura (`STEP_03_WAKE_SEQUENCE`) estritamente dentro da whitelist `{16, 17, 18, 0, 29}`. */
+enum class ClusterWakeSequence(
+    val id: String,
+    val label: String,
+    val commands: List<Int>,
+) {
+    WAKE_16_16_16("WAKE_16_16_16", "16 → 16 → 16", listOf(16, 16, 16)),
+    WAKE_18_0_16("WAKE_18_0_16", "18 → 0 → 16", listOf(18, 0, 16)),
+    WAKE_29_16_16("WAKE_29_16_16", "29 → 16 → 16", listOf(29, 16, 16)),
+    WAKE_18_16_16("WAKE_18_16_16", "18 → 16 → 16", listOf(18, 16, 16));
+
+    companion object {
+        fun fromId(raw: String?): ClusterWakeSequence =
+            entries.firstOrNull { it.id == raw } ?: WAKE_16_16_16
+    }
+}
+
 /** Configuração completa e persistente de aparência e calibração do cluster secundário. */
 data class ClusterAppearanceConfig(
     val skinId: ClusterSkinId = ClusterSkinId.MINIMAL,
@@ -176,6 +193,7 @@ data class ClusterAppearanceConfig(
     val enableProfile29: Boolean = false,
     val activityHostEnabled: Boolean = false,
     val wheelPageControlEnabled: Boolean = false,
+    val wakeSequence: ClusterWakeSequence = ClusterWakeSequence.WAKE_16_16_16,
 ) {
     fun normalized(): ClusterAppearanceConfig = copy(
         centerAutoCycleSec = if (centerAutoCycleSec in ALLOWED_AUTO_CYCLE_SEC) centerAutoCycleSec else 0,
@@ -202,6 +220,7 @@ data class ClusterAppearanceConfig(
             appendLine("Safe Area (T/R/B/L): ${safeAreaInsetsDp.top}/${safeAreaInsetsDp.right}/${safeAreaInsetsDp.bottom}/${safeAreaInsetsDp.left} dp")
             appendLine("Ocultar barras duplicadas (BYD Max): ${if (hideNativeDuplicateBars) "Sim" else "Não"}")
             appendLine("Perfil 8.8\" (29): ${if (enableProfile29) "Ativo" else "Inativo"}")
+            appendLine("Sequência de abertura: ${wakeSequence.label}")
             appendLine("Activity no display do cluster: ${if (activityHostEnabled) "Ativo" else "Inativo"}")
             appendLine("Volante troca Tela Central (Prev/Next): ${if (wheelPageControlEnabled) "Ativo" else "Inativo"}")
             append("Sonda volante: ${if (steeringProbeEnabled) "Ativa" else "Inativa"}")
@@ -281,6 +300,10 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
         it.copy(wheelPageControlEnabled = enabled)
     }
 
+    fun setWakeSequence(sequence: ClusterWakeSequence) = update {
+        it.copy(wakeSequence = sequence)
+    }
+
     private fun loadFromPrefs(): ClusterAppearanceConfig {
         val skin = ClusterSkinId.fromId(prefs.getString(KEY_SKIN_ID, ClusterSkinId.MINIMAL.id))
         val theme = ClusterThemeMode.fromId(prefs.getString(KEY_THEME_MODE, ClusterThemeMode.DARK.id))
@@ -299,6 +322,7 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
         val prof29 = prefs.getBoolean(KEY_ENABLE_PROFILE_29, false)
         val actHost = prefs.getBoolean(KEY_ACTIVITY_HOST_ENABLED, false)
         val wheelCtrl = prefs.getBoolean(KEY_WHEEL_PAGE_CONTROL, false)
+        val wakeSeq = ClusterWakeSequence.fromId(prefs.getString(KEY_WAKE_SEQUENCE, ClusterWakeSequence.WAKE_16_16_16.id))
         return ClusterAppearanceConfig(
             skinId = skin,
             themeMode = theme,
@@ -312,6 +336,7 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
             enableProfile29 = prof29,
             activityHostEnabled = actHost,
             wheelPageControlEnabled = wheelCtrl,
+            wakeSequence = wakeSeq,
         ).normalized()
     }
 
@@ -332,6 +357,7 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
             .putBoolean(KEY_ENABLE_PROFILE_29, cfg.enableProfile29)
             .putBoolean(KEY_ACTIVITY_HOST_ENABLED, cfg.activityHostEnabled)
             .putBoolean(KEY_WHEEL_PAGE_CONTROL, cfg.wheelPageControlEnabled)
+            .putString(KEY_WAKE_SEQUENCE, cfg.wakeSequence.id)
             .apply()
     }
 
@@ -352,6 +378,7 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
         private const val KEY_ENABLE_PROFILE_29 = "enable_profile_29"
         private const val KEY_ACTIVITY_HOST_ENABLED = "activity_host_enabled"
         private const val KEY_WHEEL_PAGE_CONTROL = "wheel_page_control_enabled"
+        private const val KEY_WAKE_SEQUENCE = "wake_sequence"
 
         private val lock = Any()
 

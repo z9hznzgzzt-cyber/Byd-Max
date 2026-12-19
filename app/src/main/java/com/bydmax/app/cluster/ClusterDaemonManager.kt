@@ -295,6 +295,24 @@ class ClusterDaemonControllerClient(
         }
     }
 
+    internal fun queryProjectionDisplayInfoBlocking(): AutoContainerCallResult {
+        val client = activeClient ?: return AutoContainerCallResult(
+            success = false,
+            detail = "Daemon inativo ao consultar getProjectionDisplayInfo",
+            returnCode = -1,
+        )
+        return try {
+            val resp = client.queryProjectionDisplayInfo()
+            AutoContainerCallResult(
+                success = resp.ok,
+                detail = resp.detail ?: resp.error,
+                returnCode = if (resp.ok) 0 else -1,
+            )
+        } catch (t: Throwable) {
+            AutoContainerCallResult(success = false, detail = t.message ?: t.javaClass.simpleName, returnCode = -1)
+        }
+    }
+
     internal fun sendWhitelistedRawBlocking(cmd: Int): AutoContainerCallResult {
         val rejection = AutoContainerController.validateCommand(cmd)
         if (rejection != null) {

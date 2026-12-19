@@ -32,6 +32,7 @@ import com.bydmax.app.cluster.ClusterThemeMode
 import com.bydmax.app.cluster.ClusterTimingConfig
 import com.bydmax.app.cluster.ClusterTpmsState
 import com.bydmax.app.cluster.ClusterViewportMetrics
+import com.bydmax.app.cluster.ClusterWakeSequence
 import com.bydmax.app.cluster.KartZeroToHundredPhase
 import com.bydmax.app.cluster.SafeAreaInsetsDp
 import com.bydmax.app.cluster.SecondaryDisplayInfo
@@ -723,5 +724,79 @@ class Version073ClusterTest {
         assertTrue(snap[2].endsWith("L4"))
         log.clear()
         assertTrue(log.snapshot().isEmpty())
+    }
+
+    @Test
+    fun wakeSequencePresetsPassWhitelistPersistAndLogProjectionInfoBeforeStep03() {
+        // Todos os presets devem passar integralmente na whitelist {16, 17, 18, 0, 29}
+        assertEquals(4, ClusterWakeSequence.entries.size)
+        for (preset in ClusterWakeSequence.entries) {
+            assertEquals(3, preset.commands.size)
+            for (cmd in preset.commands) {
+                assertTrue("Comando $cmd do preset ${preset.id} deve estar na whitelist", AutoContainerController.isCommandAllowed(cmd))
+                assertNull(AutoContainerController.validateCommand(cmd))
+            }
+        }
+        // Comandos proibidos seguem bloqueados
+        for (bad in listOf(1, 30, 35)) {
+            assertFalse(AutoContainerController.isCommandAllowed(bad))
+            assertNotNull(AutoContainerController.validateCommand(bad))
+        }
+
+        // Persistência da escolha em ClusterPreferencesRepository
+        val prefs = context.getSharedPreferences(ClusterPreferencesRepository.PREFS_NAME, Context.MODE_PRIVATE)
+        val repo1 = ClusterPreferencesRepository(prefs)
+        assertEquals(ClusterWakeSequence.WAKE_16_16_16, repo1.current().wakeSequence)
+        repo1.setWakeSequence(ClusterWakeSequence.WAKE_18_0_16)
+        val repo2 = ClusterPreferencesRepository(prefs)
+        assertEquals(ClusterWakeSequence.WAKE_18_0_16, repo2.current().wakeSequence)
+
+        // Executa STEP_03 com 18 -> 0 -> 16 e confirma getProjectionDisplayInfo logado antes de STEP_03
+        val log = ClusterDiagnosticLog(maxEntries = 100, mirrorToLogcat = false)
+        val callOrder = mutableListOf<String>()
+        val sent = mutableListOf<Int>()
+        val display = SecondaryDisplayInfo(
+            available = true,
+            displayId = 1,
+            name = "fission_bg_xdjaVirtualSurface",
+            width = 1280,
+            height = 480,
+            dpi = 320,
+        )
+        val machine = ClusterMountStateMachine(
+            actions = object : ClusterMountActions {
+                override fun checkCapability(): Pair<Boolean, String> = true to "ok"
+                override fun registerCallback(): AutoContainerCallResult =
+                    AutoContainerCallResult(success = true, returnCode = 0)
+                override fun queryProjectionDisplayInfo(): AutoContainerCallResult {
+                    callOrder.add("projectionInfo")
+                    return AutoContainerCallResult(
+                        success = true,
+                        detail = "getProjectionDisplayInfo(ProjectionDisplayInfoParcel) rc=0 fields={width=1280, height=480}",
+                        returnCode = 0,
+                    )
+                }
+                override fun sendWhitelistedCommand(cmd: Int): AutoContainerCallResult {
+                    callOrder.add("cmd:$cmd")
+                    sent.add(cmd)
+                    return AutoContainerCallResult(success = true, returnCode = 0)
+                }
+                override fun pollVirtualDisplay(): SecondaryDisplayInfo = display
+                override fun launchHostOnDisplay(displayId: Int, displayInfo: SecondaryDisplayInfo): Pair<Boolean, String> =
+                    true to "ok"
+                override fun verifyFullscreenAttached(displayId: Int): Pair<Boolean, SecondaryDisplayInfo> =
+                    true to display
+                override fun closeLocalHost() = Unit
+            },
+            log = log,
+            sleeper = {},
+        )
+
+        assertTrue(machine.mount(ClusterWakeSequence.WAKE_18_0_16.commands))
+        assertEquals(listOf(18, 0, 16), sent)
+        assertEquals(listOf("projectionInfo", "cmd:18", "cmd:0", "cmd:16"), callOrder)
+        val entries = log.snapshot()
+        assertTrue(entries.any { it.contains("getProjectionDisplayInfo") && it.contains("width=1280") })
+        assertTrue(entries.any { it.contains("[STEP_03_WAKE_SEQUENCE]") && it.contains("18 → 0 → 16") })
     }
 }

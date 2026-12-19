@@ -14,6 +14,7 @@ interface AutoContainerTransport {
     fun sendInfo(type: Int, infoInt: Int, infoStr: String): AutoContainerCallResult
     fun dumpInterfaceSignatures(): List<String> = emptyList()
     fun registerCallback(): AutoContainerCallResult = AutoContainerCallResult(success = true, detail = "callback noop", returnCode = 0)
+    fun queryProjectionDisplayInfo(): AutoContainerCallResult = AutoContainerCallResult(success = true, detail = "projectionInfo noop", returnCode = 0)
 }
 
 /** Contrato de inspeção do display secundário (cluster virtual). */
@@ -147,12 +148,71 @@ class AndroidAutoContainerTransport(
         }
     }
 
+    override fun queryProjectionDisplayInfo(): AutoContainerCallResult {
+        val binder = resolveBinder()
+        if (binder == null) {
+            val detail = "AutoContainer indisponível para getProjectionDisplayInfo"
+            logSink("[IAutoContainer] $detail")
+            return AutoContainerCallResult(success = false, detail = detail, returnCode = -1)
+        }
+        val descriptor = runCatching { binder.interfaceDescriptor }.getOrNull()
+        val interfaceClass = resolveInterfaceClass(descriptor)
+        val proxy = cachedProxy ?: resolveAsInterface(binder, interfaceClass)
+        if (interfaceClass == null || proxy == null) {
+            val detail = "IAutoContainer proxy indisponível para getProjectionDisplayInfo"
+            logSink("[IAutoContainer] $detail")
+            return AutoContainerCallResult(success = false, detail = detail, returnCode = -2)
+        }
+        val method = interfaceClass.methods.firstOrNull {
+            it.name == "getProjectionDisplayInfo" && it.parameterTypes.size == 1
+        }
+        if (method == null) {
+            val detail = "Método getProjectionDisplayInfo(1) não encontrado em ${interfaceClass.name}"
+            logSink("[IAutoContainer] $detail")
+            return AutoContainerCallResult(success = false, detail = detail, returnCode = -3)
+        }
+        return try {
+            val parcelType = method.parameterTypes[0]
+            val ctor = parcelType.getDeclaredConstructor().apply { isAccessible = true }
+            val parcelObj = ctor.newInstance()
+            val ret = method.invoke(proxy, parcelObj)
+            val rc = (ret as? Number)?.toInt() ?: 0
+            val fieldsSummary = reflectNonNullFields(parcelObj)
+            val detail = "getProjectionDisplayInfo(${parcelType.simpleName}) rc=$rc fields={$fieldsSummary}"
+            logSink("[IAutoContainer] $detail")
+            AutoContainerCallResult(success = rc >= 0, detail = detail, returnCode = rc)
+        } catch (t: Throwable) {
+            val cause = t.cause ?: t
+            val detail = "getProjectionDisplayInfo exceção ${cause.javaClass.simpleName}: ${cause.message}"
+            logSink("[IAutoContainer] $detail")
+            AutoContainerCallResult(success = false, detail = detail, returnCode = -1)
+        }
+    }
+
+    private fun reflectNonNullFields(target: Any): String {
+        val items = mutableListOf<String>()
+        var cls: Class<*>? = target.javaClass
+        while (cls != null && cls != Any::class.java) {
+            for (field in cls.declaredFields) {
+                if (java.lang.reflect.Modifier.isStatic(field.modifiers)) continue
+                try {
+                    field.isAccessible = true
+                    val value = field.get(target) ?: continue
+                    items.add("${field.name}=$value")
+                } catch (_: Throwable) {
+                }
+            }
+            cls = cls.superclass
+        }
+        return if (items.isEmpty()) "nenhum" else items.joinToString(", ")
+    }
+
     override fun sendInfo(type: Int, infoInt: Int, infoStr: String): AutoContainerCallResult {
         val binder = resolveBinder()
         if (binder != null) {
             val binderResult = transactBinder(binder, type, infoInt, infoStr)
             logSink(
-                "[IAutoContainer] sendInfo(type=$type, cmd=$infoInt) via=Binder ok=${binderResult.success} rc=${binderResult.returnCode} detail=${binderResult.detail ?: "ok"}",
+                "[IAutoContainer] sendInfo(type=$type, cmd=$infoInt, data=\"$infoStr\") via=Binder ok=${binderResult.success} rc=${binderResult.returnCode} detail=${binderResult.detail ?: "ok"}",
             )
             if (binderResult.success) return binderResult
             // Se o Binder respondeu com código explícito (ex: -4 sem callback), preserva o rc em vez de mascarar.
@@ -162,7 +222,7 @@ class AndroidAutoContainerTransport(
         }
         val fallback = sendViaShellFallback(type, infoInt, infoStr)
         logSink(
-            "[IAutoContainer] sendInfo(type=$type, cmd=$infoInt) via=shell ok=${fallback.success} rc=${fallback.returnCode} detail=${fallback.detail ?: "ok"}",
+            "[IAutoContainer] sendInfo(type=$type, cmd=$infoInt, data=\"$infoStr\") via=shell ok=${fallback.success} rc=${fallback.returnCode} detail=${fallback.detail ?: "ok"}",
         )
         return fallback
     }

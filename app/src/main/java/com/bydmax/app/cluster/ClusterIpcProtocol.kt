@@ -60,6 +60,7 @@ object ClusterIpcProtocol {
     const val CMD_RAW_CMD = "raw_cmd"
     const val CMD_REGISTER_CALLBACK = "register_callback"
     const val CMD_DUMP_SIGNATURES = "dump_signatures"
+    const val CMD_PROJECTION_INFO = "projection_info"
     const val CMD_SHUTDOWN = "shutdown"
 
     fun encodeRequest(req: ClusterIpcRequest): String {

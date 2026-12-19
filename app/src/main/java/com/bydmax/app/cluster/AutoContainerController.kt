@@ -31,6 +31,17 @@ class AutoContainerController(
 
     fun dumpInterfaceSignatures(): List<String> = transport.dumpInterfaceSignatures()
 
+    fun queryProjectionDisplayInfo(): AutoContainerCallResult {
+        if (!transport.isServiceAvailable()) {
+            return AutoContainerCallResult(
+                success = false,
+                detail = "Serviço AutoContainer indisponível neste dispositivo",
+                returnCode = -1,
+            )
+        }
+        return transport.queryProjectionDisplayInfo()
+    }
+
     fun registerCallback(): AutoContainerCallResult {
         if (!transport.isServiceAvailable()) {
             return AutoContainerCallResult(

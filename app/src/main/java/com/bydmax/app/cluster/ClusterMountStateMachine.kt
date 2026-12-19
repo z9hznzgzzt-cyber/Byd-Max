@@ -50,6 +50,8 @@ interface ClusterMountActions {
     fun checkCapability(): Pair<Boolean, String>
     fun dumpInterfaceSignatures(): List<String> = emptyList()
     fun registerCallback(): AutoContainerCallResult
+    fun queryProjectionDisplayInfo(): AutoContainerCallResult =
+        AutoContainerCallResult(success = true, detail = "projectionInfo noop", returnCode = 0)
     fun sendWhitelistedCommand(cmd: Int): AutoContainerCallResult
     fun pollVirtualDisplay(): SecondaryDisplayInfo
     fun launchHostOnDisplay(displayId: Int, displayInfo: SecondaryDisplayInfo): Pair<Boolean, String>
@@ -184,6 +186,12 @@ class ClusterMountStateMachine(
                 )
             }
 
+            // Leitura diagnóstica de getProjectionDisplayInfo antes de STEP_03_WAKE_SEQUENCE (não bloqueante)
+            val projRes = actions.queryProjectionDisplayInfo()
+            if (!projRes.detail.isNullOrBlank() && projRes.detail != "projectionInfo noop") {
+                log.append("[IAutoContainer] ${projRes.detail}")
+            }
+
             // STEP_03_WAKE_SEQUENCE (valida whitelist estrita antes de qualquer envio)
             val sanitizedWake = wakeCommands.ifEmpty {
                 List(ClusterTimingConfig.WAKE_SEND_COUNT) { AutoContainerController.CMD_FULLSCREEN }
@@ -194,10 +202,11 @@ class ClusterMountStateMachine(
                     return abortWithFallback(ClusterMountStep.STEP_03_WAKE_SEQUENCE, rejection, rc = -1)
                 }
             }
+            val seqText = sanitizedWake.joinToString(" → ")
             transition(
                 step = ClusterMountStep.STEP_03_WAKE_SEQUENCE,
                 rc = cbRes.returnCode,
-                msg = "Enviando sequência de abertura (${sanitizedWake.joinToString("→")})",
+                msg = "Sequência de abertura selecionada: $seqText (${sanitizedWake.size} envios)",
             )
             sanitizedWake.forEachIndexed { idx, cmd ->
                 val sendRes = actions.sendWhitelistedCommand(cmd)
@@ -241,7 +250,7 @@ class ClusterMountStateMachine(
             sleeper(ClusterTimingConfig.ACTIVITY_LAUNCH_DELAY_MS)
 
             // STEP_06_LAUNCH_HOST_ACTIVITY
-            val targetId = detected.displayId!!
+            val targetId = detected.displayId
             transition(
                 step = ClusterMountStep.STEP_06_LAUNCH_HOST_ACTIVITY,
                 displayInfo = detected,

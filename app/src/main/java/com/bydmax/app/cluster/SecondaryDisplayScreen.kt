@@ -74,6 +74,7 @@ fun SecondaryDisplayScreen(
     onBack: () -> Unit,
     onStartDaemon: () -> Unit,
     onStopDaemon: () -> Unit,
+    onSelectWakeSequence: (ClusterWakeSequence) -> Unit = {},
     onMountCluster: (ClusterMode) -> Unit,
     onRestorePanelByd: () -> Unit,
     onSelectSkin: (ClusterSkinId) -> Unit,
@@ -276,6 +277,42 @@ fun SecondaryDisplayScreen(
                         border = BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.25f)),
                     ) {
                         Text("Parar Daemon", color = colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                // Seletor compacto de sequência de abertura (whitelist {16, 17, 18, 0, 29})
+                Text(
+                    text = "Sequência de abertura (STEP_03)",
+                    color = mutedColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                val wakeRow1 = ClusterWakeSequence.entries.take(2)
+                val wakeRow2 = ClusterWakeSequence.entries.drop(2)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    wakeRow1.forEach { seq ->
+                        OptionPill(
+                            label = seq.label,
+                            selected = config.wakeSequence == seq,
+                            onClick = { onSelectWakeSequence(seq) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    wakeRow2.forEach { seq ->
+                        OptionPill(
+                            label = seq.label,
+                            selected = config.wakeSequence == seq,
+                            onClick = { onSelectWakeSequence(seq) },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
 
