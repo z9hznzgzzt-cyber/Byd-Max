@@ -1,5 +1,12 @@
 # Histórico do BYD Max
 
+## 0.7.3-fix.6 · código 42
+
+- **Reescrita limpa da camada de ativação (`AutoContainerController` + `ClusterMountStateMachine`):**
+  - Whitelist estrita atualizada para `{16, 17, 18, 0, 35, 29}` com bloqueio permanente de `1` (disconnect Qt) e `30` (layout 12.3" que trava o painel 8.8").
+  - Sequência validada fisicamente no Song Pro DM-i 2025: display ausente envia `16 → 1100 ms → 35` (criando `fission_*` sem travar; com `Perfil 8.8" (29)` envia `29 → 1100 ms → 16 → 1100 ms → 35`); display já existente envia apenas `16`; Modo `17` garante `16 → 35` se ausente e envia `17` após `1000 ms`; fechamento e fallback restauram com `18 → 1100 ms → 0`.
+  - Removidos os presets `ClusterWakeSequence` das preferências, da state machine e do Card 1 de `SecondaryDisplayScreen.kt`, mantendo detecção dinâmica de qualquer display virtual com prefixo `fission_` (`fission_bg_xdjaVirtualSurface`, `fission_magicsentry`, etc.) ou `FLAG_PRESENTATION`.
+
 ## 0.7.3-fix.5 · código 42
 
 - **Seletor de sequência de abertura (`ClusterWakeSequence`):** presets validados pela whitelist `{16, 17, 18, 0, 29}` (`16 → 16 → 16`, `18 → 0 → 16`, `29 → 16 → 16`, `18 → 16 → 16`) persistidos em `ClusterPreferencesRepository`, expostos de forma compacta no Card 1 (`1. Status & Ações`) de `SecondaryDisplayScreen.kt` e registrados integralmente no log de `STEP_03_WAKE_SEQUENCE`.

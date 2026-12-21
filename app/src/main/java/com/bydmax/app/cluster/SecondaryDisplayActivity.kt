@@ -72,7 +72,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     onBack = { finish() },
                     onStartDaemon = { clusterController.startDaemon() },
                     onStopDaemon = { clusterController.stopDaemon() },
-                    onSelectWakeSequence = { clusterPrefs.setWakeSequence(it) },
                     onMountCluster = { mode -> presentationManager.startMountSequence(mode) },
                     onRestorePanelByd = { presentationManager.closeAndRestoreByd() },
                     onSelectSkin = { clusterPrefs.setSkin(it) },

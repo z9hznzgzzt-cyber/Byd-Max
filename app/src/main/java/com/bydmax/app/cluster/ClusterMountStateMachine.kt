@@ -10,10 +10,10 @@ enum class ClusterMountStep(val label: String) {
     CLUSTER_IDLE("Inativo"),
     STEP_01_CHECK_CAPABILITY("01 · Verificando AutoContainer"),
     STEP_02_REGISTER_CALLBACK("02 · Registrando callback Binder"),
-    STEP_03_WAKE_SEQUENCE("03 · Enviando abertura"),
+    STEP_03_WAKE_SEQUENCE("03 · Criando/ativando display virtual"),
     STEP_04_WAIT_VIRTUAL_DISPLAY("04 · Aguardando display virtual"),
     STEP_05_SETTLE_DISPLAY("05 · Estabilizando surface"),
-    STEP_06_LAUNCH_HOST_ACTIVITY("06 · Abrindo tela no cluster"),
+    STEP_06_LAUNCH_HOST_ACTIVITY("06 · Anexando tela no cluster"),
     STEP_07_VERIFY_FULLSCREEN("07 · Confirmando tela cheia"),
     CLUSTER_ACTIVE("Ativo"),
     STEP_80_CLOSE_SEQUENCE("80 · Encerrando projeção"),
@@ -21,15 +21,14 @@ enum class ClusterMountStep(val label: String) {
     STEP_99_ABORTED_ERROR("99 · Abortado com erro"),
 }
 
-/** Constantes centralizadas de timing e watchdog anti-tela-preta. */
+/** Constantes centralizadas de timing validadas fisicamente no Song Pro DM-i 2025 (DiLink 3.0). */
 object ClusterTimingConfig {
-    const val WAKE_SEND_COUNT = 3
-    const val WAKE_SEND_INTERVAL_MS = 1_080L
-    const val CLOSE_SEND_COUNT = 2
-    const val CLOSE_SEND_INTERVAL_MS = 1_080L
+    const val WAKE_SEND_INTERVAL_MS = 1_100L
+    const val MODE_17_DELAY_MS = 1_000L
+    const val CLOSE_SEND_INTERVAL_MS = 1_100L
     const val DISPLAY_POLL_INTERVAL_MS = 250L
     const val DISPLAY_WAIT_TIMEOUT_MS = 6_000L
-    const val ACTIVITY_LAUNCH_DELAY_MS = 250L
+    const val SETTLE_DISPLAY_DELAY_MS = 300L
     const val VERIFY_FULLSCREEN_TIMEOUT_MS = 3_000L
 }
 
@@ -60,9 +59,12 @@ interface ClusterMountActions {
 }
 
 /**
- * Máquina de estados determinística com trava de execução única (mutex), logging estruturado
- * (`elapsedMs`, `dtMs`, `displayId`, `res`, `rc`) e fallback automático `18 → 0` somente quando
- * algum comando foi efetivamente enviado na sessão.
+ * Máquina de estados limpa e determinística para abertura, verificação e restauração do cluster:
+ * - Display ausente (Modo 16): `16 -> 1100 ms -> 35` (ou `29 -> 1100 ms -> 16 -> 1100 ms -> 35`).
+ * - Display já existente (Modo 16): apenas `16` (evita recriação desnecessária).
+ * - Modo 17 (Meia-tela): garante display criado (`16 -> 35` se ausente) e envia `17` após `1000 ms`.
+ * - Fechamento / Fallback (`STEP_80` / `STEP_90`): remove janela e envia `18 -> 1100 ms -> 0`.
+ * - Mutex `AtomicBoolean` anti-concorrência; jamais envia `18 -> 0` em veículo sem `AutoContainer`.
  */
 class ClusterMountStateMachine(
     private val actions: ClusterMountActions,
@@ -82,10 +84,13 @@ class ClusterMountStateMachine(
     fun isBusy(): Boolean = executionMutex.get()
 
     /**
-     * Executa o ciclo completo `STEP_01 -> STEP_07 -> CLUSTER_ACTIVE`.
+     * Executa o ciclo completo `STEP_01 -> STEP_07 -> CLUSTER_ACTIVE` para o modo alvo (`16` ou `17`).
      * Retorna `false` imediatamente se já houver outro ciclo concorrente em andamento.
      */
-    fun mount(wakeCommands: List<Int>): Boolean {
+    fun mount(
+        mode: ClusterMode = ClusterMode.FULLSCREEN,
+        enableProfile29: Boolean = false,
+    ): Boolean {
         if (!executionMutex.compareAndSet(false, true)) {
             log.append("[MUTEX] Ciclo de montagem ignorado: já existe execução em andamento")
             return false
@@ -172,10 +177,10 @@ class ClusterMountStateMachine(
                 msg = capMsg,
             )
 
-            // STEP_02_REGISTER_CALLBACK
+            // STEP_02_REGISTER_CALLBACK (não bloqueia se já registrado)
             transition(
                 step = ClusterMountStep.STEP_02_REGISTER_CALLBACK,
-                msg = "Registrando callback Binder em android.os.IAutoContainer",
+                msg = "Registrando callback Binder IContainerCallback",
             )
             val cbRes = actions.registerCallback()
             if (!cbRes.success) {
@@ -186,29 +191,34 @@ class ClusterMountStateMachine(
                 )
             }
 
-            // Leitura diagnóstica de getProjectionDisplayInfo antes de STEP_03_WAKE_SEQUENCE (não bloqueante)
+            // Diagnóstico opcional informativo (0x0 antes da criação não é erro)
             val projRes = actions.queryProjectionDisplayInfo()
             if (!projRes.detail.isNullOrBlank() && projRes.detail != "projectionInfo noop") {
-                log.append("[IAutoContainer] ${projRes.detail}")
+                log.append("[INFO] ${projRes.detail}")
             }
 
-            // STEP_03_WAKE_SEQUENCE (valida whitelist estrita antes de qualquer envio)
-            val sanitizedWake = wakeCommands.ifEmpty {
-                List(ClusterTimingConfig.WAKE_SEND_COUNT) { AutoContainerController.CMD_FULLSCREEN }
-            }
-            for (cmd in sanitizedWake) {
+            // STEP_03_WAKE_SEQUENCE — constrói sequência determinística baseada na existência do display
+            val existingBeforeWake = actions.pollVirtualDisplay()
+            val displayAlreadyExists = existingBeforeWake.available && existingBeforeWake.displayId != null
+            val wakePlan = buildWakePlan(
+                mode = mode,
+                displayAlreadyExists = displayAlreadyExists,
+                enableProfile29 = enableProfile29,
+            )
+            for ((cmd, _) in wakePlan) {
                 val rejection = AutoContainerController.validateCommand(cmd)
                 if (rejection != null) {
                     return abortWithFallback(ClusterMountStep.STEP_03_WAKE_SEQUENCE, rejection, rc = -1)
                 }
             }
-            val seqText = sanitizedWake.joinToString(" → ")
+            val planText = wakePlan.joinToString(" → ") { it.first.toString() }
             transition(
                 step = ClusterMountStep.STEP_03_WAKE_SEQUENCE,
+                displayInfo = if (displayAlreadyExists) existingBeforeWake else _state.value.displayInfo,
                 rc = cbRes.returnCode,
-                msg = "Sequência de abertura selecionada: $seqText (${sanitizedWake.size} envios)",
+                msg = "Display existente=$displayAlreadyExists · enviando $planText",
             )
-            sanitizedWake.forEachIndexed { idx, cmd ->
+            for ((cmd, delayAfterMs) in wakePlan) {
                 val sendRes = actions.sendWhitelistedCommand(cmd)
                 anyCommandSentInSession = true
                 if (!sendRes.success) {
@@ -218,15 +228,15 @@ class ClusterMountStateMachine(
                         rc = sendRes.returnCode,
                     )
                 }
-                if (idx + 1 < sanitizedWake.size) {
-                    sleeper(ClusterTimingConfig.WAKE_SEND_INTERVAL_MS)
+                if (delayAfterMs > 0L) {
+                    sleeper(delayAfterMs)
                 }
             }
 
             // STEP_04_WAIT_VIRTUAL_DISPLAY (polling 250 ms, timeout 6000 ms)
             transition(
                 step = ClusterMountStep.STEP_04_WAIT_VIRTUAL_DISPLAY,
-                msg = "Aguardando display virtual (timeout=${ClusterTimingConfig.DISPLAY_WAIT_TIMEOUT_MS}ms)",
+                msg = "Aguardando display virtual fission_* (timeout=${ClusterTimingConfig.DISPLAY_WAIT_TIMEOUT_MS}ms)",
             )
             val waitStart = clockMs()
             var detected = actions.pollVirtualDisplay()
@@ -241,20 +251,20 @@ class ClusterMountStateMachine(
                 detected = actions.pollVirtualDisplay()
             }
 
-            // STEP_05_SETTLE_DISPLAY (250 ms)
+            // STEP_05_SETTLE_DISPLAY (300 ms)
             transition(
                 step = ClusterMountStep.STEP_05_SETTLE_DISPLAY,
                 displayInfo = detected,
-                msg = "Display detectado (${detected.summary()}); estabilizando ${ClusterTimingConfig.ACTIVITY_LAUNCH_DELAY_MS} ms",
+                msg = "Display detectado (${detected.summary()}); estabilizando ${ClusterTimingConfig.SETTLE_DISPLAY_DELAY_MS} ms",
             )
-            sleeper(ClusterTimingConfig.ACTIVITY_LAUNCH_DELAY_MS)
+            sleeper(ClusterTimingConfig.SETTLE_DISPLAY_DELAY_MS)
 
-            // STEP_06_LAUNCH_HOST_ACTIVITY
+            // STEP_06_LAUNCH_HOST_ACTIVITY / Presentation
             val targetId = detected.displayId
             transition(
                 step = ClusterMountStep.STEP_06_LAUNCH_HOST_ACTIVITY,
                 displayInfo = detected,
-                msg = "Iniciando projeção no displayId=$targetId",
+                msg = "Anexando superfície no displayId=$targetId",
             )
             val (launched, launchMsg) = actions.launchHostOnDisplay(targetId, detected)
             if (!launched) {
@@ -265,7 +275,7 @@ class ClusterMountStateMachine(
             transition(
                 step = ClusterMountStep.STEP_07_VERIFY_FULLSCREEN,
                 displayInfo = detected,
-                msg = "Confirmando janela anexada e fullscreen (timeout=${ClusterTimingConfig.VERIFY_FULLSCREEN_TIMEOUT_MS}ms)",
+                msg = "Confirmando tela cheia no displayId=$targetId (timeout=${ClusterTimingConfig.VERIFY_FULLSCREEN_TIMEOUT_MS}ms)",
             )
             val verifyStart = clockMs()
             var (verified, verifiedInfo) = actions.verifyFullscreenAttached(targetId)
@@ -273,7 +283,7 @@ class ClusterMountStateMachine(
                 if (clockMs() - verifyStart >= ClusterTimingConfig.VERIFY_FULLSCREEN_TIMEOUT_MS) {
                     return abortWithFallback(
                         ClusterMountStep.STEP_07_VERIFY_FULLSCREEN,
-                        "Timeout (${ClusterTimingConfig.VERIFY_FULLSCREEN_TIMEOUT_MS} ms) confirmando janela fullscreen no displayId=$targetId",
+                        "Timeout (${ClusterTimingConfig.VERIFY_FULLSCREEN_TIMEOUT_MS} ms) confirmando tela cheia no displayId=$targetId",
                     )
                 }
                 sleeper(ClusterTimingConfig.DISPLAY_POLL_INTERVAL_MS)
@@ -296,7 +306,7 @@ class ClusterMountStateMachine(
         }
     }
 
-    /** Fechamento ordenado: `STEP_80_CLOSE_SEQUENCE` (2 envios espaçados em 1080 ms: `18 -> 0`) -> `CLUSTER_IDLE`. */
+    /** Fechamento ordenado: remove janela/Activity e envia `18 -> 1100 ms -> 0`. */
     fun closeOrdered() {
         val startMs = clockMs()
         actions.closeLocalHost()
@@ -305,7 +315,7 @@ class ClusterMountStateMachine(
             elapsedMs = 0L,
             dtMs = 0L,
             displayInfo = _state.value.displayInfo,
-            msg = "Fechamento ordenado (${ClusterTimingConfig.CLOSE_SEND_COUNT} envios: 18→0)",
+            msg = "Fechamento ordenado (18 → 1100 ms → 0)",
         )
         _state.value = _state.value.copy(step = ClusterMountStep.STEP_80_CLOSE_SEQUENCE)
         runRestore18Then0()
@@ -359,11 +369,36 @@ class ClusterMountStateMachine(
     }
 
     private fun runRestore18Then0() {
-        val cmds = listOf(AutoContainerController.CMD_ORIGINAL_BYD, AutoContainerController.CMD_QT_REFRESH)
-        cmds.forEachIndexed { idx, cmd ->
-            actions.sendWhitelistedCommand(cmd)
-            if (idx + 1 < cmds.size) {
-                sleeper(ClusterTimingConfig.CLOSE_SEND_INTERVAL_MS)
+        actions.sendWhitelistedCommand(AutoContainerController.CMD_ORIGINAL_BYD)
+        sleeper(ClusterTimingConfig.CLOSE_SEND_INTERVAL_MS)
+        actions.sendWhitelistedCommand(AutoContainerController.CMD_QT_REFRESH)
+    }
+
+    companion object {
+        /** Monta a lista determinística `(comando, esperaAposMs)` conforme existência prévia do display e modo alvo. */
+        fun buildWakePlan(
+            mode: ClusterMode,
+            displayAlreadyExists: Boolean,
+            enableProfile29: Boolean,
+        ): List<Pair<Int, Long>> = buildList {
+            if (!displayAlreadyExists) {
+                if (enableProfile29) {
+                    add(AutoContainerController.CMD_PROFILE_8_8 to ClusterTimingConfig.WAKE_SEND_INTERVAL_MS)
+                }
+                add(AutoContainerController.CMD_FULLSCREEN to ClusterTimingConfig.WAKE_SEND_INTERVAL_MS)
+                if (mode == ClusterMode.SPLIT_SCREEN) {
+                    add(AutoContainerController.CMD_CREATE_VIRTUAL_DISPLAY to ClusterTimingConfig.MODE_17_DELAY_MS)
+                    add(AutoContainerController.CMD_SPLIT_SCREEN to 0L)
+                } else {
+                    add(AutoContainerController.CMD_CREATE_VIRTUAL_DISPLAY to 0L)
+                }
+            } else {
+                if (mode == ClusterMode.SPLIT_SCREEN) {
+                    add(AutoContainerController.CMD_FULLSCREEN to ClusterTimingConfig.MODE_17_DELAY_MS)
+                    add(AutoContainerController.CMD_SPLIT_SCREEN to 0L)
+                } else {
+                    add(AutoContainerController.CMD_FULLSCREEN to 0L)
+                }
             }
         }
     }

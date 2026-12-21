@@ -177,11 +177,12 @@ private class ClusterPresentation(
 }
 
 /**
- * Resolve dinamicamente o display do cluster procurando por `fission_bg_xdjaVirtualSurface`
- * (fallback: display != 0 com `FLAG_PRESENTATION`, depois qualquer display != 0).
+ * Resolve dinamicamente o display do cluster procurando por qualquer display virtual com prefixo
+ * `fission_` (ex.: `fission_bg_xdjaVirtualSurface`, `fission_magicsentry`) ou fallback
+ * `FLAG_PRESENTATION` não-primário. Nunca usa `displayId` fixo.
  */
 object ClusterDisplayResolver {
-    const val PREFERRED_DISPLAY_NAME = "fission_bg_xdjaVirtualSurface"
+    const val FISSION_PREFIX = "fission_"
 
     data class DisplayCandidate(
         val displayId: Int,
@@ -196,7 +197,8 @@ object ClusterDisplayResolver {
         val secondary = candidates.filter { it.displayId != Display.DEFAULT_DISPLAY }
         if (secondary.isEmpty()) return null
         secondary.firstOrNull {
-            it.name?.contains(PREFERRED_DISPLAY_NAME, ignoreCase = true) == true
+            val n = it.name ?: return@firstOrNull false
+            n.startsWith(FISSION_PREFIX, ignoreCase = true) || n.contains(FISSION_PREFIX, ignoreCase = true)
         }?.let { return it }
         secondary.firstOrNull { (it.flags and Display.FLAG_PRESENTATION) != 0 }?.let { return it }
         return secondary.first()
@@ -454,18 +456,11 @@ class ClusterPresentationManager private constructor(context: Context) {
     fun startMountSequence(mode: ClusterMode = ClusterMode.FULLSCREEN) {
         val cfg = preferences.current()
         _activeDisplayMode.value = ClusterDisplayMode.fromClusterMode(mode)
-        val baseSeq = cfg.wakeSequence.commands
-        val wakeCommands = when {
-            mode == ClusterMode.SPLIT_SCREEN -> baseSeq.dropLast(1) + listOf(
-                AutoContainerController.CMD_FULLSCREEN,
-                AutoContainerController.CMD_SPLIT_SCREEN,
-            )
-            cfg.enableProfile29 && cfg.wakeSequence == ClusterWakeSequence.WAKE_16_16_16 ->
-                ClusterWakeSequence.WAKE_29_16_16.commands
-            else -> baseSeq
-        }
         scope.launch {
-            mountStateMachine.mount(wakeCommands)
+            mountStateMachine.mount(
+                mode = mode,
+                enableProfile29 = cfg.enableProfile29,
+            )
         }
     }
 

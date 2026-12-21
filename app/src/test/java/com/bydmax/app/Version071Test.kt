@@ -241,14 +241,14 @@ class Version071Test {
         }
         assertTrue("Nenhum comando não autorizado deve chegar ao transporte", fake.sentCommands.isEmpty())
 
-        // Comandos permitidos na whitelist: {16, 17, 18, 0, 29} (30 e 35 removidos por segurança)
+        // Comandos permitidos na whitelist: {16, 17, 18, 0, 35, 29} (1 e 30 bloqueados permanentemente)
+        assertFalse(AutoContainerController.isCommandAllowed(1))
         assertFalse(AutoContainerController.isCommandAllowed(30))
-        assertFalse(AutoContainerController.isCommandAllowed(35))
-        for (ok in listOf(16, 17, 18, 0, 29)) {
+        for (ok in listOf(16, 17, 18, 0, 35, 29)) {
             assertTrue(AutoContainerController.isCommandAllowed(ok))
             assertTrue(controller.sendRawCommand(ok).success)
         }
-        assertEquals(listOf(16, 17, 18, 0, 29), fake.sentCommands)
+        assertEquals(listOf(16, 17, 18, 0, 35, 29), fake.sentCommands)
     }
 
     @Test
@@ -286,14 +286,14 @@ class Version071Test {
         assertTrue(to17Again.success)
         assertTrue(to17Again.sentCommands.isEmpty())
 
-        // Modo 16 com perfil opcional 8.8" (29) -> 29, aguarda ~1,08 s, 16 (sem passo 35)
+        // Modo 16 com perfil opcional 8.8" (29) quando display já existe -> 29, 1100 ms, 16
         fake.sentCommands.clear()
         sleeps.clear()
         val to16Profile29 = controller.setMode(ClusterMode.FULLSCREEN, enableProfile29 = true)
         assertTrue(to16Profile29.success)
         assertEquals(ClusterMode.FULLSCREEN, to16Profile29.mode)
         assertEquals(listOf(29, 16), to16Profile29.sentCommands)
-        assertEquals(listOf(AutoContainerController.PROFILE_29_DELAY_MS), sleeps)
+        assertEquals(listOf(AutoContainerController.WAKE_INTERVAL_MS), sleeps)
 
         // Idempotência: pedir 16 novamente -> no-op
         val to16Again = controller.setMode(ClusterMode.FULLSCREEN)

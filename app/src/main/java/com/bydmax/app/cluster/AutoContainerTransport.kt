@@ -208,11 +208,12 @@ class AndroidAutoContainerTransport(
     }
 
     override fun sendInfo(type: Int, infoInt: Int, infoStr: String): AutoContainerCallResult {
+        val safeData = infoStr
         val binder = resolveBinder()
         if (binder != null) {
-            val binderResult = transactBinder(binder, type, infoInt, infoStr)
+            val binderResult = transactBinder(binder, type, infoInt, safeData)
             logSink(
-                "[IAutoContainer] sendInfo(type=$type, cmd=$infoInt, data=\"$infoStr\") via=Binder ok=${binderResult.success} rc=${binderResult.returnCode} detail=${binderResult.detail ?: "ok"}",
+                "[IAutoContainer] sendInfo(type=$type, cmd=$infoInt, data=\"$safeData\") via=Binder ok=${binderResult.success} rc=${binderResult.returnCode}",
             )
             if (binderResult.success) return binderResult
             // Se o Binder respondeu com código explícito (ex: -4 sem callback), preserva o rc em vez de mascarar.
@@ -220,9 +221,9 @@ class AndroidAutoContainerTransport(
                 return binderResult
             }
         }
-        val fallback = sendViaShellFallback(type, infoInt, infoStr)
+        val fallback = sendViaShellFallback(type, infoInt, safeData)
         logSink(
-            "[IAutoContainer] sendInfo(type=$type, cmd=$infoInt, data=\"$infoStr\") via=shell ok=${fallback.success} rc=${fallback.returnCode} detail=${fallback.detail ?: "ok"}",
+            "[IAutoContainer] sendInfo(type=$type, cmd=$infoInt, data=\"$safeData\") via=shell ok=${fallback.success} rc=${fallback.returnCode}",
         )
         return fallback
     }
@@ -473,7 +474,8 @@ class AndroidSecondaryDisplayInspector(
                     height = height,
                     dpi = dpi,
                 )
-                if (name != null && (name.contains("fission", ignoreCase = true) ||
+                if (name != null && (name.startsWith("fission_", ignoreCase = true) ||
+                        name.contains("fission", ignoreCase = true) ||
                         name.contains("VirtualSurface", ignoreCase = true))) {
                     return candidate
                 }

@@ -32,7 +32,6 @@ import com.bydmax.app.cluster.ClusterThemeMode
 import com.bydmax.app.cluster.ClusterTimingConfig
 import com.bydmax.app.cluster.ClusterTpmsState
 import com.bydmax.app.cluster.ClusterViewportMetrics
-import com.bydmax.app.cluster.ClusterWakeSequence
 import com.bydmax.app.cluster.KartZeroToHundredPhase
 import com.bydmax.app.cluster.SafeAreaInsetsDp
 import com.bydmax.app.cluster.SecondaryDisplayInfo
@@ -321,57 +320,55 @@ class Version073ClusterTest {
     }
 
     @Test
-    fun autoContainerBlocksCmd1AndStep35AllowsProfile29AndAlwaysRestores18Then0() {
+    fun autoContainerWhitelistAllows16_17_18_0_35_29AndPermanentlyBlocks1And30() {
         assertFalse(AutoContainerController.isCommandAllowed(AutoContainerController.CMD_FORBIDDEN_DISCONNECT))
         assertNotNull(AutoContainerController.validateCommand(1))
-        assertFalse(AutoContainerController.isCommandAllowed(30))
-        assertFalse(AutoContainerController.isCommandAllowed(35))
-        assertTrue(AutoContainerController.isCommandAllowed(AutoContainerController.CMD_PROFILE_8_8))
-        assertNull(AutoContainerController.validateCommand(29))
+        assertFalse(AutoContainerController.isCommandAllowed(AutoContainerController.CMD_FORBIDDEN_PROFILE_30))
+        assertNotNull(AutoContainerController.validateCommand(30))
+        for (allowed in listOf(16, 17, 18, 0, 35, 29)) {
+            assertTrue("Comando $allowed deve ser permitido", AutoContainerController.isCommandAllowed(allowed))
+            assertNull(AutoContainerController.validateCommand(allowed))
+        }
 
         val sent = mutableListOf<Int>()
         val sleeps = mutableListOf<Long>()
+        var displayBorn = false
         val controller = AutoContainerController(
             transport = object : AutoContainerTransport {
                 override fun isServiceAvailable(): Boolean = true
                 override fun sendInfo(type: Int, infoInt: Int, infoStr: String): AutoContainerCallResult {
                     sent.add(infoInt)
-                    return AutoContainerCallResult(success = true)
+                    if (infoInt == 35) displayBorn = true
+                    return AutoContainerCallResult(success = true, returnCode = 0)
                 }
             },
             displayInspector = object : SecondaryDisplayInspector {
                 override fun inspect(): SecondaryDisplayInfo =
-                    SecondaryDisplayInfo(available = true, displayId = 1, name = "fission_bg_xdjaVirtualSurface", width = 1280, height = 480, dpi = 320)
+                    if (displayBorn) {
+                        SecondaryDisplayInfo(available = true, displayId = 1, name = "fission_bg_xdjaVirtualSurface", width = 1280, height = 480, dpi = 320)
+                    } else {
+                        SecondaryDisplayInfo.unavailable()
+                    }
             },
             sleeper = { ms -> sleeps.add(ms) },
         )
 
-        // Perfil 8.8" (29) no modo 16 -> 29, aguarda 1080 ms, 16 (sem passo 35)
-        val open16 = controller.setMode(target = ClusterMode.FULLSCREEN, enableProfile29 = true)
+        // Display ausente no modo 16 -> 16, aguarda 1100 ms, 35
+        val open16 = controller.setMode(target = ClusterMode.FULLSCREEN, enableProfile29 = false)
         assertTrue(open16.success)
-        assertEquals(listOf(29, 16), open16.sentCommands)
-        assertEquals(listOf(AutoContainerController.PROFILE_29_DELAY_MS), sleeps)
+        assertEquals(listOf(16, 35), open16.sentCommands)
+        assertEquals(listOf(AutoContainerController.WAKE_INTERVAL_MS), sleeps)
 
-        // Perfil 8.8" (29) no modo 17 -> 29, 1080 ms, 16, 1080 ms, 17
-        sleeps.clear()
-        val open17 = controller.setMode(target = ClusterMode.SPLIT_SCREEN, enableProfile29 = true)
-        assertTrue(open17.success)
-        assertEquals(listOf(29, 16, 17), open17.sentCommands)
-        assertEquals(
-            listOf(AutoContainerController.PROFILE_29_DELAY_MS, AutoContainerController.QUIRK_16_TO_17_DELAY_MS),
-            sleeps,
-        )
-
-        // Restauração sempre envia 18 -> (~1,09 s) -> 0
+        // Restauração sempre envia 18 -> 1100 ms -> 0
         sleeps.clear()
         val restoreRes = controller.restoreOriginal(force = true)
         assertTrue(restoreRes.success)
         assertEquals(listOf(18, 0), restoreRes.sentCommands)
         assertEquals(listOf(AutoContainerController.RESTORE_18_TO_0_DELAY_MS), sleeps)
 
-        // Comandos 1 e 35 bloqueados
+        // Comandos 1 e 30 seguem permanentemente bloqueados
         assertFalse(controller.sendRawCommand(1).success)
-        assertFalse(controller.sendRawCommand(35).success)
+        assertFalse(controller.sendRawCommand(30).success)
     }
 
     @Test
@@ -408,16 +405,27 @@ class Version073ClusterTest {
 
     @Test
     fun dynamicDisplayResolverAndResponsiveMetrics640x240And640x360() {
-        val selected = ClusterDisplayResolver.selectCandidate(
+        val selectedSongPro = ClusterDisplayResolver.selectCandidate(
             listOf(
                 ClusterDisplayResolver.DisplayCandidate(0, "Built-in Screen", 0, 1920, 1080, 320),
                 ClusterDisplayResolver.DisplayCandidate(2, "OtherDisplay", Display.FLAG_PRESENTATION, 1280, 720, 320),
                 ClusterDisplayResolver.DisplayCandidate(1, "fission_bg_xdjaVirtualSurface", Display.FLAG_PRESENTATION, 1280, 480, 320),
             ),
         )
-        assertNotNull(selected)
-        assertEquals(1, selected!!.displayId)
-        assertEquals("fission_bg_xdjaVirtualSurface", selected.name)
+        assertNotNull(selectedSongPro)
+        assertEquals(1, selectedSongPro!!.displayId)
+        assertEquals("fission_bg_xdjaVirtualSurface", selectedSongPro.name)
+
+        // Também descobre fission_magicsentry dinamicamente em outros modelos/firmwares BYD
+        val selectedMagicSentry = ClusterDisplayResolver.selectCandidate(
+            listOf(
+                ClusterDisplayResolver.DisplayCandidate(0, "Built-in Screen", 0, 1920, 1080, 320),
+                ClusterDisplayResolver.DisplayCandidate(3, "fission_magicsentry", Display.FLAG_PRESENTATION, 1280, 480, 320),
+            ),
+        )
+        assertNotNull(selectedMagicSentry)
+        assertEquals(3, selectedMagicSentry!!.displayId)
+        assertEquals("fission_magicsentry", selectedMagicSentry.name)
 
         // 1280×480 @ 320 dpi -> 640×240 dp (compactHeight = true)
         val metrics240 = ClusterViewportMetrics.fromDisplay(1280, 480, 320, SafeAreaInsetsDp.ZERO)
@@ -527,11 +535,13 @@ class Version073ClusterTest {
     }
 
     @Test
-    fun mountStateMachineValidFlowLogsDtMsAndHandlesDisplayLossFallback() {
+    fun mountStateMachineValidFlowAbsentDisplaySends16Then35AndExistingDisplaySendsOnly16() {
         val log = ClusterDiagnosticLog(maxEntries = 100, mirrorToLogcat = false)
         var nowMs = 1_000L
         val sent = mutableListOf<Int>()
+        val sleeps = mutableListOf<Long>()
         var closedHost = 0
+        var displayCreated = false
         val display = SecondaryDisplayInfo(
             available = true,
             displayId = 1,
@@ -547,9 +557,11 @@ class Version073ClusterTest {
                     AutoContainerCallResult(success = true, detail = "cb ok", returnCode = 0)
                 override fun sendWhitelistedCommand(cmd: Int): AutoContainerCallResult {
                     sent.add(cmd)
+                    if (cmd == 35) displayCreated = true
                     return AutoContainerCallResult(success = true, detail = "ok", returnCode = 0)
                 }
-                override fun pollVirtualDisplay(): SecondaryDisplayInfo = display
+                override fun pollVirtualDisplay(): SecondaryDisplayInfo =
+                    if (displayCreated) display else SecondaryDisplayInfo.unavailable()
                 override fun launchHostOnDisplay(displayId: Int, displayInfo: SecondaryDisplayInfo): Pair<Boolean, String> =
                     true to "launched"
                 override fun verifyFullscreenAttached(displayId: Int): Pair<Boolean, SecondaryDisplayInfo> =
@@ -560,30 +572,43 @@ class Version073ClusterTest {
             },
             log = log,
             clockMs = { nowMs },
-            sleeper = { ms -> nowMs += ms },
+            sleeper = { ms ->
+                sleeps.add(ms)
+                nowMs += ms
+            },
         )
 
-        val ok = machine.mount(listOf(16, 16, 16))
-        assertTrue(ok)
+        // 1. Display ausente -> envia 16 -> 1100 ms -> 35, settle 300 ms -> CLUSTER_ACTIVE
+        assertTrue(machine.mount(mode = ClusterMode.FULLSCREEN, enableProfile29 = false))
         assertEquals(ClusterMountStep.CLUSTER_ACTIVE, machine.current().step)
-        assertEquals(listOf(16, 16, 16), sent)
+        assertEquals(listOf(16, 35), sent)
+        assertTrue(sleeps.contains(ClusterTimingConfig.WAKE_SEND_INTERVAL_MS))
+        assertTrue(sleeps.contains(ClusterTimingConfig.SETTLE_DISPLAY_DELAY_MS))
         assertEquals(1, machine.current().displayInfo.displayId)
 
         val entries = log.snapshot()
         assertTrue(entries.any { it.contains("[STEP_01_CHECK_CAPABILITY]") && it.contains("dtMs=") })
         assertTrue(entries.any { it.contains("[STEP_02_REGISTER_CALLBACK]") })
-        assertTrue(entries.any { it.contains("[STEP_03_WAKE_SEQUENCE]") })
+        assertTrue(entries.any { it.contains("[STEP_03_WAKE_SEQUENCE]") && it.contains("16 → 35") })
         assertTrue(entries.any { it.contains("[STEP_04_WAIT_VIRTUAL_DISPLAY]") })
         assertTrue(entries.any { it.contains("[STEP_05_SETTLE_DISPLAY]") })
         assertTrue(entries.any { it.contains("[STEP_06_LAUNCH_HOST_ACTIVITY]") })
         assertTrue(entries.any { it.contains("[STEP_07_VERIFY_FULLSCREEN]") })
         assertTrue(entries.any { it.contains("[CLUSTER_ACTIVE]") && it.contains("res=1280x480@320") })
 
-        // Se o display virtual cair durante CLUSTER_ACTIVE, restaura 18 -> 0 automaticamente
+        // 2. Display já existente -> envia apenas 16 (sem 35 desnecessário)
         sent.clear()
+        sleeps.clear()
+        assertTrue(machine.mount(mode = ClusterMode.FULLSCREEN, enableProfile29 = false))
+        assertEquals(listOf(16), sent)
+
+        // 3. Se o display virtual cair durante CLUSTER_ACTIVE, restaura 18 -> 1100 ms -> 0 automaticamente
+        sent.clear()
+        sleeps.clear()
         machine.onVirtualDisplayLost()
         assertEquals(ClusterMountStep.CLUSTER_IDLE, machine.current().step)
         assertEquals(listOf(18, 0), sent)
+        assertEquals(listOf(ClusterTimingConfig.CLOSE_SEND_INTERVAL_MS), sleeps)
         assertEquals(1, closedHost)
     }
 
@@ -614,12 +639,12 @@ class Version073ClusterTest {
             sleeper = { ms -> nowMs += ms },
         )
 
-        val ok = machine.mount(listOf(16, 16, 16))
+        val ok = machine.mount(mode = ClusterMode.FULLSCREEN, enableProfile29 = false)
         assertFalse(ok)
         assertEquals(ClusterMountStep.STEP_99_ABORTED_ERROR, machine.current().step)
         assertEquals(ClusterMountStep.STEP_04_WAIT_VIRTUAL_DISPLAY, machine.current().failedStepId)
-        // Como houve envio prévio (16,16,16), STEP_90_FALLBACK_RESTORE deve disparar 18 -> 0
-        assertEquals(listOf(16, 16, 16, 18, 0), sent)
+        // Como houve envio prévio (16, 35), STEP_90_FALLBACK_RESTORE deve disparar 18 -> 0
+        assertEquals(listOf(16, 35, 18, 0), sent)
         assertTrue(log.snapshot().any { it.contains("[STEP_90_FALLBACK_RESTORE]") })
         assertTrue(nowMs >= ClusterTimingConfig.DISPLAY_WAIT_TIMEOUT_MS)
     }
@@ -649,7 +674,7 @@ class Version073ClusterTest {
             sleeper = {},
         )
 
-        val ok = machine.mount(listOf(16, 16, 16))
+        val ok = machine.mount(mode = ClusterMode.FULLSCREEN)
         assertFalse(ok)
         assertEquals(ClusterMountStep.STEP_99_ABORTED_ERROR, machine.current().step)
         assertEquals(ClusterMountStep.STEP_01_CHECK_CAPABILITY, machine.current().failedStepId)
@@ -660,9 +685,8 @@ class Version073ClusterTest {
     }
 
     @Test
-    fun mountStateMachineBlocksForbiddenCommandsAndPreventsConcurrentRuns() {
+    fun mountStateMachinePreventsConcurrentRunsAndBuildsMode17AndProfile29Plans() {
         val log = ClusterDiagnosticLog(maxEntries = 50, mirrorToLogcat = false)
-        val sent = mutableListOf<Int>()
         val startedLatch = java.util.concurrent.CountDownLatch(1)
         val releaseLatch = java.util.concurrent.CountDownLatch(1)
 
@@ -675,10 +699,8 @@ class Version073ClusterTest {
                 }
                 override fun registerCallback(): AutoContainerCallResult =
                     AutoContainerCallResult(success = true, returnCode = 0)
-                override fun sendWhitelistedCommand(cmd: Int): AutoContainerCallResult {
-                    sent.add(cmd)
-                    return AutoContainerCallResult(success = true, returnCode = 0)
-                }
+                override fun sendWhitelistedCommand(cmd: Int): AutoContainerCallResult =
+                    AutoContainerCallResult(success = true, returnCode = 0)
                 override fun pollVirtualDisplay(): SecondaryDisplayInfo =
                     SecondaryDisplayInfo(available = true, displayId = 1, width = 1280, height = 480, dpi = 320)
                 override fun launchHostOnDisplay(displayId: Int, displayInfo: SecondaryDisplayInfo): Pair<Boolean, String> =
@@ -692,22 +714,24 @@ class Version073ClusterTest {
         )
 
         // Mutex impede dois ciclos concorrentes
-        val t1 = Thread { machine.mount(listOf(16)) }
+        val t1 = Thread { machine.mount(mode = ClusterMode.FULLSCREEN) }
         t1.start()
         assertTrue(startedLatch.await(2, java.util.concurrent.TimeUnit.SECONDS))
         assertTrue(machine.isBusy())
-        assertFalse("Segunda montagem concorrente deve ser bloqueada pelo mutex", machine.mount(listOf(16)))
+        assertFalse("Segunda montagem concorrente deve ser bloqueada pelo mutex", machine.mount(mode = ClusterMode.FULLSCREEN))
         releaseLatch.countDown()
         t1.join(2_000L)
         assertFalse(machine.isBusy())
 
-        // Comandos proibidos 1, 30, 35 são rejeitados antes de qualquer envio
-        sent.clear()
-        for (forbidden in listOf(1, 30, 35)) {
-            assertFalse(machine.mount(listOf(forbidden)))
-            assertEquals(ClusterMountStep.STEP_03_WAKE_SEQUENCE, machine.current().failedStepId)
-            assertTrue("Comando proibido $forbidden nunca pode ser enviado", sent.isEmpty())
-        }
+        // Planos determinísticos: Perfil 29 (ausente) = 29->16->35; Modo 17 (ausente) = 16->35->17
+        assertEquals(
+            listOf(29 to 1_100L, 16 to 1_100L, 35 to 0L),
+            ClusterMountStateMachine.buildWakePlan(ClusterMode.FULLSCREEN, displayAlreadyExists = false, enableProfile29 = true),
+        )
+        assertEquals(
+            listOf(16 to 1_100L, 35 to 1_000L, 17 to 0L),
+            ClusterMountStateMachine.buildWakePlan(ClusterMode.SPLIT_SCREEN, displayAlreadyExists = false, enableProfile29 = false),
+        )
     }
 
     @Test
@@ -724,79 +748,5 @@ class Version073ClusterTest {
         assertTrue(snap[2].endsWith("L4"))
         log.clear()
         assertTrue(log.snapshot().isEmpty())
-    }
-
-    @Test
-    fun wakeSequencePresetsPassWhitelistPersistAndLogProjectionInfoBeforeStep03() {
-        // Todos os presets devem passar integralmente na whitelist {16, 17, 18, 0, 29}
-        assertEquals(4, ClusterWakeSequence.entries.size)
-        for (preset in ClusterWakeSequence.entries) {
-            assertEquals(3, preset.commands.size)
-            for (cmd in preset.commands) {
-                assertTrue("Comando $cmd do preset ${preset.id} deve estar na whitelist", AutoContainerController.isCommandAllowed(cmd))
-                assertNull(AutoContainerController.validateCommand(cmd))
-            }
-        }
-        // Comandos proibidos seguem bloqueados
-        for (bad in listOf(1, 30, 35)) {
-            assertFalse(AutoContainerController.isCommandAllowed(bad))
-            assertNotNull(AutoContainerController.validateCommand(bad))
-        }
-
-        // Persistência da escolha em ClusterPreferencesRepository
-        val prefs = context.getSharedPreferences(ClusterPreferencesRepository.PREFS_NAME, Context.MODE_PRIVATE)
-        val repo1 = ClusterPreferencesRepository(prefs)
-        assertEquals(ClusterWakeSequence.WAKE_16_16_16, repo1.current().wakeSequence)
-        repo1.setWakeSequence(ClusterWakeSequence.WAKE_18_0_16)
-        val repo2 = ClusterPreferencesRepository(prefs)
-        assertEquals(ClusterWakeSequence.WAKE_18_0_16, repo2.current().wakeSequence)
-
-        // Executa STEP_03 com 18 -> 0 -> 16 e confirma getProjectionDisplayInfo logado antes de STEP_03
-        val log = ClusterDiagnosticLog(maxEntries = 100, mirrorToLogcat = false)
-        val callOrder = mutableListOf<String>()
-        val sent = mutableListOf<Int>()
-        val display = SecondaryDisplayInfo(
-            available = true,
-            displayId = 1,
-            name = "fission_bg_xdjaVirtualSurface",
-            width = 1280,
-            height = 480,
-            dpi = 320,
-        )
-        val machine = ClusterMountStateMachine(
-            actions = object : ClusterMountActions {
-                override fun checkCapability(): Pair<Boolean, String> = true to "ok"
-                override fun registerCallback(): AutoContainerCallResult =
-                    AutoContainerCallResult(success = true, returnCode = 0)
-                override fun queryProjectionDisplayInfo(): AutoContainerCallResult {
-                    callOrder.add("projectionInfo")
-                    return AutoContainerCallResult(
-                        success = true,
-                        detail = "getProjectionDisplayInfo(ProjectionDisplayInfoParcel) rc=0 fields={width=1280, height=480}",
-                        returnCode = 0,
-                    )
-                }
-                override fun sendWhitelistedCommand(cmd: Int): AutoContainerCallResult {
-                    callOrder.add("cmd:$cmd")
-                    sent.add(cmd)
-                    return AutoContainerCallResult(success = true, returnCode = 0)
-                }
-                override fun pollVirtualDisplay(): SecondaryDisplayInfo = display
-                override fun launchHostOnDisplay(displayId: Int, displayInfo: SecondaryDisplayInfo): Pair<Boolean, String> =
-                    true to "ok"
-                override fun verifyFullscreenAttached(displayId: Int): Pair<Boolean, SecondaryDisplayInfo> =
-                    true to display
-                override fun closeLocalHost() = Unit
-            },
-            log = log,
-            sleeper = {},
-        )
-
-        assertTrue(machine.mount(ClusterWakeSequence.WAKE_18_0_16.commands))
-        assertEquals(listOf(18, 0, 16), sent)
-        assertEquals(listOf("projectionInfo", "cmd:18", "cmd:0", "cmd:16"), callOrder)
-        val entries = log.snapshot()
-        assertTrue(entries.any { it.contains("getProjectionDisplayInfo") && it.contains("width=1280") })
-        assertTrue(entries.any { it.contains("[STEP_03_WAKE_SEQUENCE]") && it.contains("18 → 0 → 16") })
     }
 }
