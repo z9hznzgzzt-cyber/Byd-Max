@@ -50,6 +50,17 @@ class AutoContainerController(
         return transport.registerCallback()
     }
 
+    fun sendInfo2(channel: Int, payload: ByteArray): AutoContainerCallResult = synchronized(lock) {
+        if (!transport.isServiceAvailable()) {
+            return AutoContainerCallResult(
+                success = false,
+                detail = "Serviço AutoContainer indisponível neste dispositivo",
+                returnCode = -1,
+            )
+        }
+        transport.sendInfo2(channel, payload)
+    }
+
     /** Envia um comando bruto somente se aprovado pela whitelist estrita. */
     fun sendRawCommand(cmd: Int): AutoContainerCallResult = synchronized(lock) {
         val rejection = validateCommand(cmd)
@@ -216,7 +227,6 @@ class AutoContainerController(
             CMD_ORIGINAL_BYD,
             CMD_QT_REFRESH,
             CMD_CREATE_VIRTUAL_DISPLAY,
-            CMD_PROFILE_8_8,
         )
 
         fun isCommandAllowed(cmd: Int): Boolean = cmd in ALLOWED_COMMANDS

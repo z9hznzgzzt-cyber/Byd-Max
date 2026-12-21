@@ -313,6 +313,34 @@ class ClusterDaemonControllerClient(
         }
     }
 
+    internal fun sendInfo2Blocking(channel: Int, payload: ByteArray): AutoContainerCallResult {
+        val decoded = IntercomFlatBufferCodec.decode(payload)
+        val hex = IntercomFlatBufferCodec.toHex(payload)
+        val client = activeClient ?: return AutoContainerCallResult(
+            success = false,
+            detail = "Daemon inativo para sendInfo2(ch=$channel, cmdId=${decoded?.cmdId}, subId=${decoded?.subId}, len=${payload.size}, hex=$hex)",
+            returnCode = -1,
+        )
+        return try {
+            val resp = client.sendInfo2(channel, payload)
+            val rc = if (resp.ok) 0 else -4
+            ClusterDiagnosticLog.shared.append(
+                "[IAutoContainer] sendInfo2(ch=$channel, cmdId=${decoded?.cmdId}, subId=${decoded?.subId}, len=${payload.size}, hex=$hex) rc=$rc detail=${resp.detail ?: resp.error ?: "ok"}",
+            )
+            AutoContainerCallResult(
+                success = resp.ok,
+                detail = resp.detail ?: resp.error,
+                returnCode = rc,
+            )
+        } catch (t: Throwable) {
+            AutoContainerCallResult(
+                success = false,
+                detail = t.message ?: t.javaClass.simpleName,
+                returnCode = -1,
+            )
+        }
+    }
+
     internal fun sendWhitelistedRawBlocking(cmd: Int): AutoContainerCallResult {
         val rejection = AutoContainerController.validateCommand(cmd)
         if (rejection != null) {

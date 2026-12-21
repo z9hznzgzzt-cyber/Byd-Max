@@ -92,6 +92,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     onResetSafeArea = { clusterPrefs.resetSafeArea() },
                     onApplyDefaultBydSafeArea = { clusterPrefs.applyDefaultBydBarsSafeArea() },
                     onToggleHideDuplicateBars = { clusterPrefs.setHideNativeDuplicateBars(it) },
+                    onToggleRealFullscreenHideBydBars = { clusterPrefs.setRealFullscreenHideBydBars(it) },
                     onToggleProfile29 = { enabled ->
                         clusterPrefs.setEnableProfile29(enabled)
                         clusterController.setProfile29Enabled(enabled)

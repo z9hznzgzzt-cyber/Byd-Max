@@ -12,6 +12,8 @@ import java.util.concurrent.TimeUnit
 interface AutoContainerTransport {
     fun isServiceAvailable(): Boolean
     fun sendInfo(type: Int, infoInt: Int, infoStr: String): AutoContainerCallResult
+    fun sendInfo2(type: Int, payload: ByteArray): AutoContainerCallResult =
+        AutoContainerCallResult(success = true, detail = "sendInfo2 noop", returnCode = 0)
     fun dumpInterfaceSignatures(): List<String> = emptyList()
     fun registerCallback(): AutoContainerCallResult = AutoContainerCallResult(success = true, detail = "callback noop", returnCode = 0)
     fun queryProjectionDisplayInfo(): AutoContainerCallResult = AutoContainerCallResult(success = true, detail = "projectionInfo noop", returnCode = 0)
@@ -205,6 +207,53 @@ class AndroidAutoContainerTransport(
             cls = cls.superclass
         }
         return if (items.isEmpty()) "nenhum" else items.joinToString(", ")
+    }
+
+    override fun sendInfo2(type: Int, payload: ByteArray): AutoContainerCallResult {
+        val decoded = IntercomFlatBufferCodec.decode(payload)
+        val hex = IntercomFlatBufferCodec.toHex(payload)
+        val binder = resolveBinder()
+        if (binder == null) {
+            val detail = "AutoContainer indisponível para sendInfo2(ch=$type)"
+            logSink("[IAutoContainer] sendInfo2(ch=$type, cmdId=${decoded?.cmdId}, subId=${decoded?.subId}, len=${payload.size}, hex=$hex) rc=-1 ok=false detail=$detail")
+            return AutoContainerCallResult(success = false, detail = detail, returnCode = -1)
+        }
+        // ClusterApiManager exige registerCallback(IContainerCallback) antes de sendInfo2(8, byte[])
+        if (registeredCallbackStub == null) {
+            registerCallback()
+        }
+        val descriptor = runCatching { binder.interfaceDescriptor }.getOrNull()
+        val interfaceClass = resolveInterfaceClass(descriptor)
+        val proxy = cachedProxy ?: resolveAsInterface(binder, interfaceClass)
+        if (interfaceClass == null || proxy == null) {
+            val detail = "IAutoContainer proxy indisponível para sendInfo2"
+            logSink("[IAutoContainer] sendInfo2(ch=$type, cmdId=${decoded?.cmdId}, subId=${decoded?.subId}, len=${payload.size}, hex=$hex) rc=-2 ok=false detail=$detail")
+            return AutoContainerCallResult(success = false, detail = detail, returnCode = -2)
+        }
+        val method = interfaceClass.methods.firstOrNull {
+            it.name == "sendInfo2" &&
+                it.parameterTypes.size == 2 &&
+                it.parameterTypes[0] == Int::class.javaPrimitiveType &&
+                it.parameterTypes[1] == ByteArray::class.java
+        }
+        if (method == null) {
+            val detail = "Método sendInfo2(int, byte[]) não encontrado em ${interfaceClass.name}"
+            logSink("[IAutoContainer] sendInfo2(ch=$type, cmdId=${decoded?.cmdId}, subId=${decoded?.subId}, len=${payload.size}, hex=$hex) rc=-3 ok=false detail=$detail")
+            return AutoContainerCallResult(success = false, detail = detail, returnCode = -3)
+        }
+        return try {
+            val ret = method.invoke(proxy, type, payload)
+            val rc = (ret as? Number)?.toInt() ?: 0
+            val ok = rc == 0
+            val detail = "sendInfo2(ch=$type, cmdId=${decoded?.cmdId}, subId=${decoded?.subId}, len=${payload.size}, hex=$hex) rc=$rc"
+            logSink("[IAutoContainer] $detail ok=$ok")
+            AutoContainerCallResult(success = ok, viaShellFallback = false, detail = detail, returnCode = rc)
+        } catch (t: Throwable) {
+            val cause = t.cause ?: t
+            val detail = "sendInfo2 exceção ${cause.javaClass.simpleName}: ${cause.message}"
+            logSink("[IAutoContainer] sendInfo2(ch=$type, cmdId=${decoded?.cmdId}, subId=${decoded?.subId}, len=${payload.size}, hex=$hex) rc=-1 ok=false detail=$detail")
+            AutoContainerCallResult(success = false, viaShellFallback = false, detail = detail, returnCode = -1)
+        }
     }
 
     override fun sendInfo(type: Int, infoInt: Int, infoStr: String): AutoContainerCallResult {

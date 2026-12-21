@@ -107,6 +107,12 @@ private class ClusterPresentation(
                     val mode by displayModeFlow.collectAsState()
                     val info by displayInfoFlow.collectAsState()
                     val kart by kartEngine.state.collectAsState()
+                    val mount by ClusterPresentationManager.shared(context).mountState.collectAsState()
+                    val effectiveConfig = if (config.realFullscreenHideBydBars && mount.realFullscreenActive) {
+                        config.copy(safeAreaInsetsDp = SafeAreaInsetsDp.ZERO)
+                    } else {
+                        config
+                    }
 
                     LaunchedEffect(kart.lapRunning) {
                         while (kart.lapRunning) {
@@ -117,7 +123,7 @@ private class ClusterPresentation(
 
                     ClusterSkinHost(
                         telemetry = telemetry,
-                        config = config,
+                        config = effectiveConfig,
                         activeDisplayMode = mode,
                         kartState = kart,
                         displayInfo = info,
@@ -283,6 +289,9 @@ class ClusterPresentationManager private constructor(context: Context) {
 
             override fun queryProjectionDisplayInfo(): AutoContainerCallResult =
                 ClusterDaemonManager.controller(appContext).queryProjectionDisplayInfoBlocking()
+
+            override fun sendInfo2(channel: Int, payload: ByteArray): AutoContainerCallResult =
+                ClusterDaemonManager.controller(appContext).sendInfo2Blocking(channel, payload)
 
             override fun sendWhitelistedCommand(cmd: Int): AutoContainerCallResult =
                 ClusterDaemonManager.controller(appContext).sendWhitelistedRawBlocking(cmd)
@@ -460,6 +469,7 @@ class ClusterPresentationManager private constructor(context: Context) {
             mountStateMachine.mount(
                 mode = mode,
                 enableProfile29 = cfg.enableProfile29,
+                realFullscreenHideBydBars = cfg.realFullscreenHideBydBars,
             )
         }
     }

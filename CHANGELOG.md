@@ -1,5 +1,13 @@
 # Histórico do BYD Max
 
+## 0.7.3-fix.7 · código 42
+
+- **Modo Tela Cheia Real (ocultar barras nativas BYD via Intercom canal 8):**
+  - Novo codec FlatBuffer puro Kotlin `IntercomFlatBufferCodec` compatível byte a byte com o schema oficial `com.byd.fbs.cluster.skin.PadToClusterReq` (13 slots, `cmdId` offset 4, `subId` offset 6) extraído da ROM do Song Pro DM-i 2025.
+  - Suporte a `AutoContainer.sendInfo2(int, byte[])` via reflexão no daemon `uid 2000` (`app_process64`) com registro prévio de `IContainerCallback` e log completo de canal, `cmdId`, `subId`, hex do payload e `rc` no `ClusterDiagnosticLog`.
+  - Detecção automática de Dual-OS (`ro.build.system.fission_single_os != "1"`): em Dual-OS com o toggle **"Tela cheia real (ocultar barras BYD)"** ativo, envia `sendInfo2(8, cmdId=1001, subId=4)` → `~450 ms` → `16 → 1100 ms → 35` e aplica Safe Area `0/0/0/0`; em Single-OS ou falha (`rc != 0`), faz fallback transparente para `16 → 35` + Safe Area `60/70/0/0`. No fechamento e watchdog, restaura canal `8` (`cmdId=1001, subId=0`) + `18 → 1100 ms → 0`.
+  - Whitelist `sendInfo` mantida em `{0, 16, 17, 18, 35}` com bloqueio permanente de `1` e `30`.
+
 ## 0.7.3-fix.6 · código 42
 
 - **Reescrita limpa da camada de ativação (`AutoContainerController` + `ClusterMountStateMachine`):**

@@ -62,6 +62,17 @@ open class ClusterIpcClient(
     open fun queryProjectionDisplayInfo(): ClusterIpcResponse =
         send(ClusterIpcRequest(token = token, cmd = ClusterIpcProtocol.CMD_PROJECTION_INFO), MODE_TIMEOUT_MS)
 
+    open fun sendInfo2(channel: Int, payload: ByteArray): ClusterIpcResponse =
+        send(
+            ClusterIpcRequest(
+                token = token,
+                cmd = ClusterIpcProtocol.CMD_SEND_INFO2,
+                mode = channel,
+                payloadHex = IntercomFlatBufferCodec.toHex(payload),
+            ),
+            MODE_TIMEOUT_MS,
+        )
+
     open fun shutdown(): ClusterIpcResponse =
         send(
             ClusterIpcRequest(token = token, cmd = ClusterIpcProtocol.CMD_SHUTDOWN),

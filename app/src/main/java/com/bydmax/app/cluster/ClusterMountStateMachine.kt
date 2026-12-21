@@ -23,6 +23,7 @@ enum class ClusterMountStep(val label: String) {
 
 /** Constantes centralizadas de timing validadas fisicamente no Song Pro DM-i 2025 (DiLink 3.0). */
 object ClusterTimingConfig {
+    const val REAL_FULLSCREEN_DELAY_MS = 450L
     const val WAKE_SEND_INTERVAL_MS = 1_100L
     const val MODE_17_DELAY_MS = 1_000L
     const val CLOSE_SEND_INTERVAL_MS = 1_100L
@@ -37,6 +38,8 @@ data class ClusterMountState(
     val step: ClusterMountStep = ClusterMountStep.CLUSTER_IDLE,
     val displayInfo: SecondaryDisplayInfo = SecondaryDisplayInfo.unavailable(),
     val capabilitySupported: Boolean? = null,
+    val dualOsSupported: Boolean = true,
+    val realFullscreenActive: Boolean = false,
     val failedStepId: ClusterMountStep? = null,
     val errorMessage: String? = null,
     val lastBinderReturnCode: Int? = null,
@@ -47,10 +50,13 @@ data class ClusterMountState(
 /** Operações injetáveis (permitem 100% de cobertura determinística em testes unitários JVM). */
 interface ClusterMountActions {
     fun checkCapability(): Pair<Boolean, String>
+    fun isDualOs(): Boolean = DualOsDetector.isDualOs()
     fun dumpInterfaceSignatures(): List<String> = emptyList()
     fun registerCallback(): AutoContainerCallResult
     fun queryProjectionDisplayInfo(): AutoContainerCallResult =
         AutoContainerCallResult(success = true, detail = "projectionInfo noop", returnCode = 0)
+    fun sendInfo2(channel: Int, payload: ByteArray): AutoContainerCallResult =
+        AutoContainerCallResult(success = false, detail = "sendInfo2 não suportado", returnCode = -1)
     fun sendWhitelistedCommand(cmd: Int): AutoContainerCallResult
     fun pollVirtualDisplay(): SecondaryDisplayInfo
     fun launchHostOnDisplay(displayId: Int, displayInfo: SecondaryDisplayInfo): Pair<Boolean, String>
@@ -79,17 +85,23 @@ class ClusterMountStateMachine(
     @Volatile
     private var anyCommandSentInSession = false
 
+    @Volatile
+    private var realFullscreenSentInSession = false
+
     fun current(): ClusterMountState = _state.value
 
     fun isBusy(): Boolean = executionMutex.get()
 
     /**
      * Executa o ciclo completo `STEP_01 -> STEP_07 -> CLUSTER_ACTIVE` para o modo alvo (`16` ou `17`).
-     * Retorna `false` imediatamente se já houver outro ciclo concorrente em andamento.
+     * Quando `realFullscreenHideBydBars == true` em veículo Dual-OS, envia `sendInfo2(8, cmd1001_sub4)`
+     * (~450 ms) antes de `16 -> 1100 ms -> 35`; em Single-OS ou falha (`rc != 0`), faz fallback
+     * transparente para `16 -> 35` mantendo a Safe Area `60/70/0/0`.
      */
     fun mount(
         mode: ClusterMode = ClusterMode.FULLSCREEN,
         enableProfile29: Boolean = false,
+        realFullscreenHideBydBars: Boolean = false,
     ): Boolean {
         if (!executionMutex.compareAndSet(false, true)) {
             log.append("[MUTEX] Ciclo de montagem ignorado: já existe execução em andamento")
@@ -98,6 +110,8 @@ class ClusterMountStateMachine(
         val sessionStartMs = clockMs()
         var lastMarkMs = sessionStartMs
         anyCommandSentInSession = false
+        realFullscreenSentInSession = false
+        val dualOs = actions.isDualOs()
 
         fun transition(
             step: ClusterMountStep,
@@ -105,6 +119,7 @@ class ClusterMountStateMachine(
             rc: Int? = _state.value.lastBinderReturnCode,
             msg: String = "",
             capabilitySupported: Boolean? = _state.value.capabilitySupported,
+            realFullscreenActive: Boolean = _state.value.realFullscreenActive,
             failedStepId: ClusterMountStep? = _state.value.failedStepId,
             errorMessage: String? = _state.value.errorMessage,
         ) {
@@ -116,6 +131,8 @@ class ClusterMountStateMachine(
                 step = step,
                 displayInfo = displayInfo,
                 capabilitySupported = capabilitySupported,
+                dualOsSupported = dualOs,
+                realFullscreenActive = realFullscreenActive,
                 failedStepId = failedStepId,
                 errorMessage = errorMessage,
                 lastBinderReturnCode = rc,
@@ -197,6 +214,30 @@ class ClusterMountStateMachine(
                 log.append("[INFO] ${projRes.detail}")
             }
 
+            // Tela cheia real (ocultar barras BYD via Intercom canal 8: cmdId=1001, subId=4)
+            var realFullscreenConfirmed = false
+            if (realFullscreenHideBydBars) {
+                if (!dualOs) {
+                    log.append("[INFO] Veículo Single-OS (fission_single_os=1): fallback automático para 16→35 + Safe Area 60/70/0/0")
+                } else {
+                    val payload = IntercomFlatBufferCodec.encodeFullscreenHideBars()
+                    val info2Res = actions.sendInfo2(IntercomFlatBufferCodec.CHANNEL_INTERCOM, payload)
+                    if (info2Res.success && (info2Res.returnCode == null || info2Res.returnCode == 0)) {
+                        realFullscreenConfirmed = true
+                        realFullscreenSentInSession = true
+                        anyCommandSentInSession = true
+                        log.append(
+                            "[INFO] Tela cheia real confirmada: sendInfo2(ch=8, cmdId=1001, subId=4, hex=${IntercomFlatBufferCodec.toHex(payload)}) rc=0; aguardando ${ClusterTimingConfig.REAL_FULLSCREEN_DELAY_MS} ms",
+                        )
+                        sleeper(ClusterTimingConfig.REAL_FULLSCREEN_DELAY_MS)
+                    } else {
+                        log.append(
+                            "[WARN] sendInfo2(ch=8, cmdId=1001, subId=4) falhou (rc=${info2Res.returnCode}): fallback transparente para 16→35 + Safe Area 60/70/0/0",
+                        )
+                    }
+                }
+            }
+
             // STEP_03_WAKE_SEQUENCE — constrói sequência determinística baseada na existência do display
             val existingBeforeWake = actions.pollVirtualDisplay()
             val displayAlreadyExists = existingBeforeWake.available && existingBeforeWake.displayId != null
@@ -216,7 +257,8 @@ class ClusterMountStateMachine(
                 step = ClusterMountStep.STEP_03_WAKE_SEQUENCE,
                 displayInfo = if (displayAlreadyExists) existingBeforeWake else _state.value.displayInfo,
                 rc = cbRes.returnCode,
-                msg = "Display existente=$displayAlreadyExists · enviando $planText",
+                realFullscreenActive = realFullscreenConfirmed,
+                msg = "Display existente=$displayAlreadyExists · realFullscreen=$realFullscreenConfirmed · enviando $planText",
             )
             for ((cmd, delayAfterMs) in wakePlan) {
                 val sendRes = actions.sendWhitelistedCommand(cmd)
@@ -320,11 +362,14 @@ class ClusterMountStateMachine(
         _state.value = _state.value.copy(step = ClusterMountStep.STEP_80_CLOSE_SEQUENCE)
         runRestore18Then0()
         anyCommandSentInSession = false
+        realFullscreenSentInSession = false
         val total = (clockMs() - startMs).coerceAtLeast(0L)
         _state.value = ClusterMountState(
             step = ClusterMountStep.CLUSTER_IDLE,
             displayInfo = _state.value.displayInfo,
             capabilitySupported = _state.value.capabilitySupported,
+            dualOsSupported = _state.value.dualOsSupported,
+            realFullscreenActive = false,
             elapsedMs = total,
             lastDeltaMs = total,
         )
@@ -353,10 +398,12 @@ class ClusterMountStateMachine(
         actions.closeLocalHost()
         runRestore18Then0()
         anyCommandSentInSession = false
+        realFullscreenSentInSession = false
         val total = (clockMs() - startMs).coerceAtLeast(0L)
         _state.value = _state.value.copy(
             step = ClusterMountStep.CLUSTER_IDLE,
             displayInfo = SecondaryDisplayInfo.unavailable("Display virtual desconectado"),
+            realFullscreenActive = false,
             elapsedMs = total,
             lastDeltaMs = total,
         )
@@ -369,6 +416,11 @@ class ClusterMountStateMachine(
     }
 
     private fun runRestore18Then0() {
+        if (realFullscreenSentInSession) {
+            val restorePayload = IntercomFlatBufferCodec.encodeRestoreLayout()
+            actions.sendInfo2(IntercomFlatBufferCodec.CHANNEL_INTERCOM, restorePayload)
+            realFullscreenSentInSession = false
+        }
         actions.sendWhitelistedCommand(AutoContainerController.CMD_ORIGINAL_BYD)
         sleeper(ClusterTimingConfig.CLOSE_SEND_INTERVAL_MS)
         actions.sendWhitelistedCommand(AutoContainerController.CMD_QT_REFRESH)

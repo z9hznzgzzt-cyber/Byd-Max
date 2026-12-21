@@ -79,6 +79,12 @@ class ClusterHostActivity : ComponentActivity() {
                 val mode by presentationManager.activeDisplayMode.collectAsState()
                 val info by presentationManager.displayInfo.collectAsState()
                 val kart by kartEngine.state.collectAsState()
+                val mount by presentationManager.mountState.collectAsState()
+                val effectiveConfig = if (config.realFullscreenHideBydBars && mount.realFullscreenActive) {
+                    config.copy(safeAreaInsetsDp = SafeAreaInsetsDp.ZERO)
+                } else {
+                    config
+                }
 
                 LaunchedEffect(kart.lapRunning) {
                     while (kart.lapRunning) {
@@ -89,7 +95,7 @@ class ClusterHostActivity : ComponentActivity() {
 
                 ClusterSkinHost(
                     telemetry = telemetry,
-                    config = config,
+                    config = effectiveConfig,
                     activeDisplayMode = mode,
                     kartState = kart,
                     displayInfo = actualDisplay ?: info,

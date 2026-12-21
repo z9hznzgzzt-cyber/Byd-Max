@@ -32,6 +32,9 @@ import com.bydmax.app.cluster.ClusterThemeMode
 import com.bydmax.app.cluster.ClusterTimingConfig
 import com.bydmax.app.cluster.ClusterTpmsState
 import com.bydmax.app.cluster.ClusterViewportMetrics
+import com.bydmax.app.cluster.DualOsDetector
+import com.bydmax.app.cluster.IntercomFlatBufferCodec
+import com.bydmax.app.cluster.IntercomMessage
 import com.bydmax.app.cluster.KartZeroToHundredPhase
 import com.bydmax.app.cluster.SafeAreaInsetsDp
 import com.bydmax.app.cluster.SecondaryDisplayInfo
@@ -320,12 +323,12 @@ class Version073ClusterTest {
     }
 
     @Test
-    fun autoContainerWhitelistAllows16_17_18_0_35_29AndPermanentlyBlocks1And30() {
+    fun autoContainerWhitelistAllows0_16_17_18_35AndPermanentlyBlocks1And30() {
         assertFalse(AutoContainerController.isCommandAllowed(AutoContainerController.CMD_FORBIDDEN_DISCONNECT))
         assertNotNull(AutoContainerController.validateCommand(1))
         assertFalse(AutoContainerController.isCommandAllowed(AutoContainerController.CMD_FORBIDDEN_PROFILE_30))
         assertNotNull(AutoContainerController.validateCommand(30))
-        for (allowed in listOf(16, 17, 18, 0, 35, 29)) {
+        for (allowed in listOf(0, 16, 17, 18, 35)) {
             assertTrue("Comando $allowed deve ser permitido", AutoContainerController.isCommandAllowed(allowed))
             assertNull(AutoContainerController.validateCommand(allowed))
         }
@@ -748,5 +751,174 @@ class Version073ClusterTest {
         assertTrue(snap[2].endsWith("L4"))
         log.clear()
         assertTrue(log.snapshot().isEmpty())
+    }
+
+    @Test
+    fun intercomFlatBufferCodecRoundTripAndExactHexLayout() {
+        val fullscreenBytes = IntercomFlatBufferCodec.encodeFullscreenHideBars()
+        assertEquals(24, fullscreenBytes.size)
+        assertEquals(
+            "0C00000008000C000400080008000000E903000004000000",
+            IntercomFlatBufferCodec.toHex(fullscreenBytes),
+        )
+        val decodedFullscreen = IntercomFlatBufferCodec.decode(fullscreenBytes)
+        assertNotNull(decodedFullscreen)
+        assertEquals(IntercomFlatBufferCodec.CMD_QUERY_RESPOND, decodedFullscreen!!.cmdId)
+        assertEquals(IntercomFlatBufferCodec.SUB_TRANSLATE_FULLSCREEN, decodedFullscreen.subId)
+        assertEquals(0, decodedFullscreen.intParam1)
+
+        val restoreBytes = IntercomFlatBufferCodec.encodeRestoreLayout()
+        val decodedRestore = IntercomFlatBufferCodec.decode(restoreBytes)
+        assertNotNull(decodedRestore)
+        assertEquals(1001, decodedRestore!!.cmdId)
+        assertEquals(0, decodedRestore.subId)
+
+        val extended = IntercomFlatBufferCodec.encode(
+            IntercomMessage(cmdId = 1001, subId = 4, intParam1 = 12, intParam3 = 99),
+        )
+        val decodedExt = IntercomFlatBufferCodec.decode(extended)
+        assertNotNull(decodedExt)
+        assertEquals(1001, decodedExt!!.cmdId)
+        assertEquals(4, decodedExt.subId)
+        assertEquals(12, decodedExt.intParam1)
+        assertEquals(0, decodedExt.intParam2)
+        assertEquals(99, decodedExt.intParam3)
+
+        // Detecção Dual-OS vs Single-OS
+        assertTrue(DualOsDetector.isDualOs { "" })
+        assertTrue(DualOsDetector.isDualOs { "0" })
+        assertFalse(DualOsDetector.isDualOs { "1" })
+    }
+
+    @Test
+    fun mountStateMachineDualOsCallsSendInfo2Then16Then35AndWatchdogRestoresChannel8Plus18To0() {
+        val log = ClusterDiagnosticLog(maxEntries = 100, mirrorToLogcat = false)
+        val calls = mutableListOf<String>()
+        val sleeps = mutableListOf<Long>()
+        var displayBorn = false
+        val display = SecondaryDisplayInfo(
+            available = true,
+            displayId = 1,
+            name = "fission_bg_xdjaVirtualSurface",
+            width = 1280,
+            height = 480,
+            dpi = 320,
+        )
+        val machine = ClusterMountStateMachine(
+            actions = object : ClusterMountActions {
+                override fun checkCapability(): Pair<Boolean, String> = true to "ok"
+                override fun isDualOs(): Boolean = true
+                override fun registerCallback(): AutoContainerCallResult =
+                    AutoContainerCallResult(success = true, returnCode = 0)
+                override fun sendInfo2(channel: Int, payload: ByteArray): AutoContainerCallResult {
+                    val m = IntercomFlatBufferCodec.decode(payload)
+                    calls.add("info2:$channel:${m?.cmdId}:${m?.subId}")
+                    return AutoContainerCallResult(success = true, returnCode = 0)
+                }
+                override fun sendWhitelistedCommand(cmd: Int): AutoContainerCallResult {
+                    calls.add("info:$cmd")
+                    if (cmd == 35) displayBorn = true
+                    return AutoContainerCallResult(success = true, returnCode = 0)
+                }
+                override fun pollVirtualDisplay(): SecondaryDisplayInfo =
+                    if (displayBorn) display else SecondaryDisplayInfo.unavailable()
+                override fun launchHostOnDisplay(displayId: Int, displayInfo: SecondaryDisplayInfo): Pair<Boolean, String> =
+                    true to "ok"
+                override fun verifyFullscreenAttached(displayId: Int): Pair<Boolean, SecondaryDisplayInfo> =
+                    true to display
+                override fun closeLocalHost() = Unit
+            },
+            log = log,
+            sleeper = { ms -> sleeps.add(ms) },
+        )
+
+        assertTrue(machine.mount(mode = ClusterMode.FULLSCREEN, realFullscreenHideBydBars = true))
+        assertTrue(machine.current().realFullscreenActive)
+        assertEquals(listOf("info2:8:1001:4", "info:16", "info:35"), calls)
+        assertTrue(sleeps.contains(ClusterTimingConfig.REAL_FULLSCREEN_DELAY_MS))
+
+        // Watchdog ao perder display virtual restaura canal 8 (1001/0) + 18 -> 0
+        calls.clear()
+        machine.onVirtualDisplayLost()
+        assertFalse(machine.current().realFullscreenActive)
+        assertEquals(listOf("info2:8:1001:0", "info:18", "info:0"), calls)
+    }
+
+    @Test
+    fun mountStateMachineSingleOsAndSendInfo2FailureFallbackTo16Then35WithSafeArea() {
+        val display = SecondaryDisplayInfo(
+            available = true,
+            displayId = 1,
+            name = "fission_bg_xdjaVirtualSurface",
+            width = 1280,
+            height = 480,
+            dpi = 320,
+        )
+
+        // 1. Single-OS (fission_single_os = 1) não chama sendInfo2 e mantém realFullscreenActive = false
+        val callsSingleOs = mutableListOf<String>()
+        var bornSingle = false
+        val singleOsMachine = ClusterMountStateMachine(
+            actions = object : ClusterMountActions {
+                override fun checkCapability(): Pair<Boolean, String> = true to "ok"
+                override fun isDualOs(): Boolean = false
+                override fun registerCallback(): AutoContainerCallResult =
+                    AutoContainerCallResult(success = true, returnCode = 0)
+                override fun sendInfo2(channel: Int, payload: ByteArray): AutoContainerCallResult {
+                    callsSingleOs.add("info2:$channel")
+                    return AutoContainerCallResult(success = true, returnCode = 0)
+                }
+                override fun sendWhitelistedCommand(cmd: Int): AutoContainerCallResult {
+                    callsSingleOs.add("info:$cmd")
+                    if (cmd == 35) bornSingle = true
+                    return AutoContainerCallResult(success = true, returnCode = 0)
+                }
+                override fun pollVirtualDisplay(): SecondaryDisplayInfo =
+                    if (bornSingle) display else SecondaryDisplayInfo.unavailable()
+                override fun launchHostOnDisplay(displayId: Int, displayInfo: SecondaryDisplayInfo): Pair<Boolean, String> =
+                    true to "ok"
+                override fun verifyFullscreenAttached(displayId: Int): Pair<Boolean, SecondaryDisplayInfo> =
+                    true to display
+                override fun closeLocalHost() = Unit
+            },
+            log = ClusterDiagnosticLog(maxEntries = 50, mirrorToLogcat = false),
+            sleeper = {},
+        )
+        assertTrue(singleOsMachine.mount(mode = ClusterMode.FULLSCREEN, realFullscreenHideBydBars = true))
+        assertFalse(singleOsMachine.current().realFullscreenActive)
+        assertEquals(listOf("info:16", "info:35"), callsSingleOs)
+
+        // 2. Dual-OS com falha em sendInfo2 (rc = -4) faz fallback transparente para 16 -> 35 + Safe Area
+        val callsFail = mutableListOf<String>()
+        var bornFail = false
+        val failMachine = ClusterMountStateMachine(
+            actions = object : ClusterMountActions {
+                override fun checkCapability(): Pair<Boolean, String> = true to "ok"
+                override fun isDualOs(): Boolean = true
+                override fun registerCallback(): AutoContainerCallResult =
+                    AutoContainerCallResult(success = true, returnCode = 0)
+                override fun sendInfo2(channel: Int, payload: ByteArray): AutoContainerCallResult {
+                    callsFail.add("info2:$channel:fail")
+                    return AutoContainerCallResult(success = false, detail = "rc=-4", returnCode = -4)
+                }
+                override fun sendWhitelistedCommand(cmd: Int): AutoContainerCallResult {
+                    callsFail.add("info:$cmd")
+                    if (cmd == 35) bornFail = true
+                    return AutoContainerCallResult(success = true, returnCode = 0)
+                }
+                override fun pollVirtualDisplay(): SecondaryDisplayInfo =
+                    if (bornFail) display else SecondaryDisplayInfo.unavailable()
+                override fun launchHostOnDisplay(displayId: Int, displayInfo: SecondaryDisplayInfo): Pair<Boolean, String> =
+                    true to "ok"
+                override fun verifyFullscreenAttached(displayId: Int): Pair<Boolean, SecondaryDisplayInfo> =
+                    true to display
+                override fun closeLocalHost() = Unit
+            },
+            log = ClusterDiagnosticLog(maxEntries = 50, mirrorToLogcat = false),
+            sleeper = {},
+        )
+        assertTrue(failMachine.mount(mode = ClusterMode.FULLSCREEN, realFullscreenHideBydBars = true))
+        assertFalse(failMachine.current().realFullscreenActive)
+        assertEquals(listOf("info2:8:fail", "info:16", "info:35"), callsFail)
     }
 }

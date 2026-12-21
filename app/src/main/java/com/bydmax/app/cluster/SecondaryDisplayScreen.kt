@@ -92,6 +92,7 @@ fun SecondaryDisplayScreen(
     onResetSafeArea: () -> Unit,
     onApplyDefaultBydSafeArea: () -> Unit,
     onToggleHideDuplicateBars: (Boolean) -> Unit,
+    onToggleRealFullscreenHideBydBars: (Boolean) -> Unit = {},
     onToggleProfile29: (Boolean) -> Unit,
     onToggleActivityHost: (Boolean) -> Unit,
     onToggleWheelPageControl: (Boolean) -> Unit,
@@ -109,6 +110,12 @@ fun SecondaryDisplayScreen(
     var copiedSummary by remember { mutableStateOf(false) }
     var copiedLog by remember { mutableStateOf(false) }
 
+    val isDualOs = remember { DualOsDetector.isDualOs() }
+    val effectivePreviewConfig = if (config.realFullscreenHideBydBars && mountState.realFullscreenActive) {
+        config.copy(safeAreaInsetsDp = SafeAreaInsetsDp.ZERO)
+    } else {
+        config
+    }
     val activeDisplayMode = ClusterDisplayMode.fromClusterMode(daemonSnapshot.currentMode)
     val effectivePreviewMode = if (presentationShowing) activeDisplayMode else (previewModeOverride ?: activeDisplayMode)
     val previewAspect = if (displayInfo.width != null && displayInfo.height != null && displayInfo.height > 0) {
@@ -375,7 +382,7 @@ fun SecondaryDisplayScreen(
                 ) {
                     ClusterSkinHost(
                         telemetry = telemetry,
-                        config = config,
+                        config = effectivePreviewConfig,
                         activeDisplayMode = effectivePreviewMode,
                         kartState = kartState,
                         displayInfo = displayInfo,
@@ -498,6 +505,22 @@ fun SecondaryDisplayScreen(
             ) {
                 Text("3. Projeção & Calibração", color = colors.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
 
+                ToggleRow(
+                    title = "Tela cheia real (ocultar barras BYD)",
+                    subtitle = if (isDualOs) {
+                        if (mountState.realFullscreenActive) {
+                            "Ativo (canal 8 · cmdId=1001/subId=4 · Safe Area 0/0/0/0)"
+                        } else {
+                            "Dual-OS: envia Intercom canal 8 (cmdId=1001, subId=4) antes de 16→35; fallback automático para 60/70 se falhar"
+                        }
+                    } else {
+                        "Indisponível em veículos Single-OS (fission_single_os=1) — usando Safe Area 60/70/0/0"
+                    },
+                    checked = isDualOs && config.realFullscreenHideBydBars,
+                    onCheckedChange = onToggleRealFullscreenHideBydBars,
+                    enabled = isDualOs,
+                    tag = "cluster_real_fullscreen_switch",
+                )
                 ToggleRow(
                     title = "Ocultar barras duplicadas (BYD Max)",
                     subtitle = "Evita duplicar relógio/marcha e bateria/combustível sobre o overlay da BYD",
@@ -702,6 +725,7 @@ private fun ToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     tag: String,
+    enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colors
     Row(
@@ -710,10 +734,10 @@ private fun ToggleRow(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = colors.onSurface.copy(alpha = 0.70f), fontSize = 11.sp)
+            Text(title, color = colors.onSurface.copy(alpha = if (enabled) 1f else 0.55f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = colors.onSurface.copy(alpha = if (enabled) 0.70f else 0.45f), fontSize = 11.sp)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange, modifier = Modifier.testTag(tag))
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled, modifier = Modifier.testTag(tag))
     }
 }
 

@@ -200,6 +200,33 @@ class ClusterIpcServer(
                 )
             }
 
+            ClusterIpcProtocol.CMD_SEND_INFO2 -> {
+                val channel = req.mode ?: -1
+                val payload = req.payloadHex?.let { IntercomFlatBufferCodec.fromHex(it) }
+                if (channel <= 0 || payload == null) {
+                    ClusterIpcResponse(
+                        ok = false,
+                        error = "invalid_send_info2",
+                        detail = "Canal ou payloadHex inválido para sendInfo2",
+                        mode = controller.currentMode(),
+                        serviceAvailable = controller.isServiceAvailable(),
+                        displayInfo = controller.inspectDisplay(),
+                        watchdogRemainingMs = watchdog.remainingMs(),
+                    )
+                } else {
+                    val res = controller.sendInfo2(channel, payload)
+                    ClusterIpcResponse(
+                        ok = res.success,
+                        error = if (res.success) null else "send_info2_failed",
+                        detail = res.detail,
+                        mode = controller.currentMode(),
+                        serviceAvailable = controller.isServiceAvailable(),
+                        displayInfo = controller.inspectDisplay(),
+                        watchdogRemainingMs = watchdog.remainingMs(),
+                    )
+                }
+            }
+
             ClusterIpcProtocol.CMD_SHUTDOWN -> {
                 val restore = controller.restoreOriginal(force = true)
                 val resp = ClusterIpcResponse(

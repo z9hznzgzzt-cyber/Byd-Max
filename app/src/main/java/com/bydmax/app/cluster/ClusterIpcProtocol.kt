@@ -35,6 +35,7 @@ data class ClusterIpcRequest(
     val rawCode: Int? = null,
     val profile29: Boolean = false,
     val force: Boolean = false,
+    val payloadHex: String? = null,
 )
 
 /** Resposta NDJSON devolvida pelo daemon ao app. */
@@ -61,6 +62,7 @@ object ClusterIpcProtocol {
     const val CMD_REGISTER_CALLBACK = "register_callback"
     const val CMD_DUMP_SIGNATURES = "dump_signatures"
     const val CMD_PROJECTION_INFO = "projection_info"
+    const val CMD_SEND_INFO2 = "send_info2"
     const val CMD_SHUTDOWN = "shutdown"
 
     fun encodeRequest(req: ClusterIpcRequest): String {
@@ -71,6 +73,7 @@ object ClusterIpcProtocol {
         if (req.rawCode != null) parts.add("\"rawCode\":${req.rawCode}")
         if (req.profile29) parts.add("\"profile29\":true")
         if (req.force) parts.add("\"force\":true")
+        if (req.payloadHex != null) parts.add("\"payloadHex\":${quote(req.payloadHex)}")
         return "{${parts.joinToString(",")}}"
     }
 
@@ -84,6 +87,7 @@ object ClusterIpcProtocol {
             rawCode = fields["rawCode"]?.toIntOrNull(),
             profile29 = fields["profile29"] == "true",
             force = fields["force"] == "true",
+            payloadHex = fields["payloadHex"],
         )
     }
 
