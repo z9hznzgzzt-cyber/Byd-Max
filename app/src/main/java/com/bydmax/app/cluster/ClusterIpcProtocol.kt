@@ -35,6 +35,9 @@ data class ClusterIpcRequest(
     val rawCode: Int? = null,
     val force: Boolean = false,
     val payloadHex: String? = null,
+    // [CLUSTER-LAB-0.7.4] Campos opcionais para comandos IPC do Laboratório 0.7.4
+    val labAction: String? = null,
+    val labData: String? = null,
 )
 
 /** Resposta NDJSON devolvida pelo daemon ao app. */
@@ -47,6 +50,8 @@ data class ClusterIpcResponse(
     val serviceAvailable: Boolean = false,
     val displayInfo: SecondaryDisplayInfo = SecondaryDisplayInfo.unavailable(),
     val watchdogRemainingMs: Long = 0L,
+    // [CLUSTER-LAB-0.7.4] Payload JSON estruturado retornado pelas ações do Laboratório 0.7.4
+    val labData: String? = null,
 )
 
 /**
@@ -63,6 +68,8 @@ object ClusterIpcProtocol {
     const val CMD_PROJECTION_INFO = "projection_info"
     const val CMD_SEND_INFO2 = "send_info2"
     const val CMD_SHUTDOWN = "shutdown"
+    // [CLUSTER-LAB-0.7.4] Comando IPC único para o Laboratório do Cluster
+    const val CMD_LAB = "lab"
 
     fun encodeRequest(req: ClusterIpcRequest): String {
         val parts = mutableListOf<String>()
@@ -72,6 +79,8 @@ object ClusterIpcProtocol {
         if (req.rawCode != null) parts.add("\"rawCode\":${req.rawCode}")
         if (req.force) parts.add("\"force\":true")
         if (req.payloadHex != null) parts.add("\"payloadHex\":${quote(req.payloadHex)}")
+        if (req.labAction != null) parts.add("\"labAction\":${quote(req.labAction)}") // [CLUSTER-LAB-0.7.4]
+        if (req.labData != null) parts.add("\"labData\":${quote(req.labData)}") // [CLUSTER-LAB-0.7.4]
         return "{${parts.joinToString(",")}}"
     }
 
@@ -85,6 +94,8 @@ object ClusterIpcProtocol {
             rawCode = fields["rawCode"]?.toIntOrNull(),
             force = fields["force"] == "true",
             payloadHex = fields["payloadHex"],
+            labAction = fields["labAction"], // [CLUSTER-LAB-0.7.4]
+            labData = fields["labData"], // [CLUSTER-LAB-0.7.4]
         )
     }
 
@@ -104,6 +115,7 @@ object ClusterIpcProtocol {
         resp.displayInfo.dpi?.let { parts.add("\"displayDpi\":$it") }
         resp.displayInfo.detail?.let { parts.add("\"displayDetail\":${quote(it)}") }
         parts.add("\"watchdogRemainingMs\":${resp.watchdogRemainingMs}")
+        resp.labData?.let { parts.add("\"labData\":${quote(it)}") } // [CLUSTER-LAB-0.7.4]
         return "{${parts.joinToString(",")}}"
     }
 
@@ -134,6 +146,7 @@ object ClusterIpcProtocol {
             serviceAvailable = fields["serviceAvailable"] == "true",
             displayInfo = displayInfo,
             watchdogRemainingMs = fields["watchdogRemainingMs"]?.toLongOrNull() ?: 0L,
+            labData = fields["labData"], // [CLUSTER-LAB-0.7.4]
         )
     }
 

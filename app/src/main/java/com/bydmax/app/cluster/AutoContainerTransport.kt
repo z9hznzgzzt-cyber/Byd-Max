@@ -66,6 +66,10 @@ class AndroidAutoContainerTransport(
     @Volatile
     private var cachedProxy: Any? = null
 
+    // [CLUSTER-LAB-0.7.4] Gancho somente-leitura para capturar pacotes recebidos no IContainerCallback
+    @Volatile
+    var onCallbackPacket: ((channel: Int, methodName: String, intArg: Int?, strArg: String?, payload: ByteArray?) -> Unit)? = null
+
     init {
         HiddenApiExemption.exempt()
     }
@@ -330,6 +334,8 @@ class AndroidAutoContainerTransport(
             return 0
         }
         if (paramType.isInterface) {
+            // [CLUSTER-LAB-0.7.4] Mapeia códigos de transação de IContainerCallback$Stub para decodificar callbacks reais do Canal 8
+            val txnMethods = resolveCallbackTransactionMethods(paramType)
             val localBinder = object : Binder() {
                 override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
                     return try {
@@ -337,6 +343,7 @@ class AndroidAutoContainerTransport(
                             reply?.writeString(paramType.name)
                             true
                         } else {
+                            dispatchIncomingCallbackParcel(paramType, code, data, txnMethods)
                             reply?.writeNoException()
                             true
                         }
@@ -354,11 +361,108 @@ class AndroidAutoContainerTransport(
                     "hashCode" -> System.identityHashCode(proxy)
                     "equals" -> args != null && args.isNotEmpty() && proxy === args[0]
                     "toString" -> "BydMaxAutoContainerCallback"
-                    else -> defaultReturnValue(method.returnType)
+                    else -> {
+                        dispatchIncomingCallbackInvoke(method.name, args)
+                        defaultReturnValue(method.returnType)
+                    }
                 }
             }
         }
         return null
+    }
+
+    // [CLUSTER-LAB-0.7.4] Introspecção passiva de IContainerCallback$Stub (TRANSACTION_*) para captura real de ClusterToPadRes
+    private fun resolveCallbackTransactionMethods(iface: Class<*>): Map<Int, java.lang.reflect.Method> {
+        val map = HashMap<Int, java.lang.reflect.Method>()
+        try {
+            val stubClass = Class.forName("${iface.name}\$Stub")
+            val byName = iface.declaredMethods.associateBy { it.name }
+            for (field in stubClass.declaredFields) {
+                if (!field.name.startsWith("TRANSACTION_")) continue
+                if (field.type != Int::class.javaPrimitiveType) continue
+                field.isAccessible = true
+                val txnCode = runCatching { field.getInt(null) }.getOrNull() ?: continue
+                val methodName = field.name.removePrefix("TRANSACTION_")
+                val method = byName[methodName] ?: iface.declaredMethods.firstOrNull {
+                    it.name.equals(methodName, ignoreCase = true)
+                }
+                if (method != null) map[txnCode] = method
+            }
+        } catch (_: Throwable) {
+        }
+        return map
+    }
+
+    // [CLUSTER-LAB-0.7.4] Decodifica Parcel recebido em IContainerCallback.onTransact sem jamais quebrar o Binder
+    private fun dispatchIncomingCallbackParcel(
+        iface: Class<*>,
+        code: Int,
+        data: Parcel,
+        txnMethods: Map<Int, java.lang.reflect.Method>,
+    ) {
+        val sink = onCallbackPacket ?: return
+        try {
+            data.enforceInterface(iface.name)
+            val method = txnMethods[code]
+            if (method != null) {
+                val types = method.parameterTypes
+                when {
+                    types.size == 2 && types[0] == Int::class.javaPrimitiveType && types[1] == ByteArray::class.java -> {
+                        val ch = data.readInt()
+                        val bytes = data.createByteArray()
+                        sink(ch, method.name, null, null, bytes)
+                    }
+                    types.size == 3 && types[0] == Int::class.javaPrimitiveType &&
+                        types[1] == Int::class.javaPrimitiveType && types[2] == String::class.java -> {
+                        val ch = data.readInt()
+                        val intArg = data.readInt()
+                        val strArg = data.readString()
+                        sink(ch, method.name, intArg, strArg, null)
+                    }
+                    types.size == 2 && types[0] == Int::class.javaPrimitiveType && types[1] == String::class.java -> {
+                        val ch = data.readInt()
+                        val strArg = data.readString()
+                        sink(ch, method.name, null, strArg, null)
+                    }
+                    types.size == 1 && types[0] == ByteArray::class.java -> {
+                        val bytes = data.createByteArray()
+                        sink(IntercomFlatBufferCodec.CHANNEL_INTERCOM, method.name, null, null, bytes)
+                    }
+                    else -> {
+                        val firstInt = if (data.dataAvail() >= 4) data.readInt() else -1
+                        sink(firstInt, method.name, null, "params=${types.size}", null)
+                    }
+                }
+            } else {
+                // Fallback heurístico quando Stub não expõe TRANSACTION_*
+                val ch = if (data.dataAvail() >= 4) data.readInt() else -1
+                var payload: ByteArray? = null
+                if (data.dataAvail() >= 4) {
+                    val mark = data.dataPosition()
+                    val maybeLen = data.readInt()
+                    if (maybeLen in 1..65536 && maybeLen <= data.dataAvail()) {
+                        data.setDataPosition(mark)
+                        payload = data.createByteArray()
+                    }
+                }
+                sink(ch, "txn_$code", null, null, payload)
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    // [CLUSTER-LAB-0.7.4] Encaminha invocações locais do proxy de callback para o buffer passivo
+    private fun dispatchIncomingCallbackInvoke(methodName: String, args: Array<out Any?>?) {
+        val sink = onCallbackPacket ?: return
+        if (args == null) return
+        try {
+            val ch = (args.firstOrNull() as? Number)?.toInt() ?: -1
+            val bytes = args.firstOrNull { it is ByteArray } as? ByteArray
+            val intArg = if (args.size >= 2 && args[1] is Number) (args[1] as Number).toInt() else null
+            val strArg = args.firstOrNull { it is String } as? String
+            sink(ch, methodName, intArg, strArg, bytes)
+        } catch (_: Throwable) {
+        }
     }
 
     private fun defaultReturnValue(type: Class<*>): Any? = when (type) {

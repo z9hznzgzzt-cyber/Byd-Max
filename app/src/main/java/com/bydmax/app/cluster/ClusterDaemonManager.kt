@@ -309,6 +309,28 @@ class ClusterDaemonControllerClient(
         }
     }
 
+    // [CLUSTER-LAB-0.7.4] Ponte IPC síncrona em thread do chamador para ações do Laboratório 0.7.4 (sem bloquear heartbeats)
+    fun sendLabActionBlocking(
+        action: String,
+        argJson: String? = null,
+        readTimeoutMs: Int = ClusterIpcClient.LAB_TIMEOUT_MS,
+    ): ClusterIpcResponse {
+        val client = activeClient ?: return ClusterIpcResponse(
+            ok = false,
+            error = "daemon_inactive",
+            detail = "Daemon app_process64 inativo — inicie o daemon antes de rodar sondas/backups uid 2000",
+        )
+        return try {
+            client.sendLabAction(action = action, argJson = argJson, readTimeoutMs = readTimeoutMs)
+        } catch (t: Throwable) {
+            ClusterIpcResponse(
+                ok = false,
+                error = "ipc_exception",
+                detail = "Falha IPC Lab ($action): ${t.message ?: t.javaClass.simpleName}",
+            )
+        }
+    }
+
     internal fun sendInfo2Blocking(channel: Int, payload: ByteArray): AutoContainerCallResult {
         val decoded = IntercomFlatBufferCodec.decode(payload)
         val hex = IntercomFlatBufferCodec.toHex(payload)

@@ -2,6 +2,7 @@ package com.bydmax.app.cluster
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent // [CLUSTER-LAB-0.7.4]
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -97,6 +98,10 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     onCopyCalibrationSummary = { text -> copyToClipboard("BYD Max Calibração Cluster", text) },
                     onCopyDiagnosticLog = { text -> copyToClipboard("BYD Max Log Display Secundário", text) },
                     onClearDiagnosticLog = { ClusterDiagnosticLog.shared.clear() },
+                    // [CLUSTER-LAB-0.7.4] Atalho discreto para abrir o Laboratório de Engenharia do Cluster
+                    onOpenClusterLab = {
+                        startActivity(Intent(this@SecondaryDisplayActivity, com.bydmax.app.cluster.lab.ClusterLabActivity::class.java))
+                    },
                 )
             }
         }

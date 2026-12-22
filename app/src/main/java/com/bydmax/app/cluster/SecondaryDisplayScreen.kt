@@ -98,6 +98,7 @@ fun SecondaryDisplayScreen(
     onCopyCalibrationSummary: (String) -> Unit,
     onCopyDiagnosticLog: (String) -> Unit,
     onClearDiagnosticLog: () -> Unit,
+    onOpenClusterLab: (() -> Unit)? = null, // [CLUSTER-LAB-0.7.4] Atalho opcional para o Lab 0.7.4
 ) {
     val colors = MaterialTheme.colors
     val context = LocalContext.current
@@ -168,6 +169,18 @@ fun SecondaryDisplayScreen(
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
+            // [CLUSTER-LAB-0.7.4] Botão discreto para abrir o Laboratório 0.7.4 (removível na Fase 3)
+            if (onOpenClusterLab != null) {
+                OutlinedButton(
+                    onClick = onOpenClusterLab,
+                    modifier = Modifier.testTag("open_cluster_lab_button"),
+                    shape = DashboardShapes.ButtonShape,
+                    border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
+                ) {
+                    Text("Lab 0.7.4", color = colors.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+            }
             OutlinedButton(
                 onClick = onBack,
                 shape = DashboardShapes.ButtonShape,

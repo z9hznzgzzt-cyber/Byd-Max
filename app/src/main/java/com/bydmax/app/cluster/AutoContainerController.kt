@@ -20,6 +20,14 @@ class AutoContainerController(
     @Volatile
     private var currentMode: ClusterMode = ClusterMode.UNKNOWN
 
+    // [CLUSTER-LAB-0.7.4] Ganchos write-before-send / outcome do journal DIRTY/CLEAN no daemon
+    @Volatile
+    var beforeProjectionSend: ((String) -> String?)? = null
+
+    // [CLUSTER-LAB-0.7.4] Notifica o journal sobre resultado real da restauração 18 -> 1100 ms -> 0
+    @Volatile
+    var onRestoreOutcome: ((ok: Boolean, rc: Int, detail: String) -> Unit)? = null
+
     fun currentMode(): ClusterMode = currentMode
 
     fun isServiceAvailable(): Boolean = transport.isServiceAvailable()
@@ -51,6 +59,13 @@ class AutoContainerController(
     }
 
     fun sendInfo2(channel: Int, payload: ByteArray): AutoContainerCallResult = synchronized(lock) {
+        // [CLUSTER-LAB-0.7.4] Trava estrita Fase 1: Canal 8 é 100% somente-leitura (CMDID_1_QUERY, subId=0..4)
+        if (channel == IntercomFlatBufferCodec.CHANNEL_INTERCOM) {
+            val rejection = com.bydmax.app.cluster.lab.ClusterToPadResCodec.validatePhase1ReadOnlyChannel8(payload)
+            if (rejection != null) {
+                return AutoContainerCallResult(success = false, detail = rejection, returnCode = -2)
+            }
+        }
         if (!transport.isServiceAvailable()) {
             return AutoContainerCallResult(
                 success = false,
@@ -66,6 +81,13 @@ class AutoContainerController(
         val rejection = validateCommand(cmd)
         if (rejection != null) {
             return AutoContainerCallResult(success = false, detail = rejection, returnCode = -1)
+        }
+        // [CLUSTER-LAB-0.7.4] Write-before-send para comandos brutos de projeção (16/17/35)
+        if (cmd == CMD_FULLSCREEN || cmd == CMD_SPLIT_SCREEN || cmd == CMD_CREATE_VIRTUAL_DISPLAY) {
+            val blockReason = beforeProjectionSend?.invoke("raw_cmd:$cmd")
+            if (blockReason != null) {
+                return AutoContainerCallResult(success = false, detail = blockReason, returnCode = -6)
+            }
         }
         if (!transport.isServiceAvailable()) {
             return AutoContainerCallResult(
@@ -127,6 +149,8 @@ class AutoContainerController(
         val existingDisplay = displayInspector.inspect()
         when (target) {
             ClusterMode.FULLSCREEN -> {
+                // [CLUSTER-LAB-0.7.4] Journal DIRTY write-before-send antes de 16 -> 1100 ms -> 35
+                beforeProjectionSend?.invoke("setMode:16")?.let { return failureResult(sent, it) }
                 val r16 = dispatchChecked(CMD_FULLSCREEN, sent)
                 if (!r16.success) return failureResult(sent, r16.detail)
                 if (!existingDisplay.available) {
@@ -138,6 +162,8 @@ class AutoContainerController(
             }
 
             ClusterMode.SPLIT_SCREEN -> {
+                // [CLUSTER-LAB-0.7.4] Journal DIRTY write-before-send antes de 17
+                beforeProjectionSend?.invoke("setMode:17")?.let { return failureResult(sent, it) }
                 if (!existingDisplay.available) {
                     val r16 = dispatchChecked(CMD_FULLSCREEN, sent)
                     if (!r16.success) return failureResult(sent, r16.detail)
@@ -157,11 +183,24 @@ class AutoContainerController(
 
             ClusterMode.ORIGINAL_BYD -> {
                 val r18 = dispatchChecked(CMD_ORIGINAL_BYD, sent)
-                if (!r18.success) return failureResult(sent, r18.detail)
+                if (!r18.success) {
+                    // [CLUSTER-LAB-0.7.4] Mantém journal DIRTY + bloqueio se 18 falhar
+                    onRestoreOutcome?.invoke(false, r18.returnCode ?: -1, r18.detail ?: "Falha em cmd=18")
+                    return failureResult(sent, r18.detail)
+                }
                 sleeper(RESTORE_18_TO_0_DELAY_MS)
                 val r0 = dispatchChecked(CMD_QT_REFRESH, sent)
-                if (!r0.success) return failureResult(sent, r0.detail)
+                if (!r0.success) {
+                    // [CLUSTER-LAB-0.7.4] Mantém journal DIRTY + bloqueio se 0 falhar
+                    onRestoreOutcome?.invoke(false, r0.returnCode ?: -1, r0.detail ?: "Falha em cmd=0")
+                    return failureResult(sent, r0.detail)
+                }
                 currentMode = ClusterMode.ORIGINAL_BYD
+                // [CLUSTER-LAB-0.7.4] Confirma CLEAN somente com rc=0 em 18 e 0
+                val rc18 = r18.returnCode ?: 0
+                val rc0 = r0.returnCode ?: 0
+                val combinedRc = if (rc18 == 0 && rc0 == 0) 0 else (if (rc18 != 0) rc18 else rc0)
+                onRestoreOutcome?.invoke(combinedRc == 0, combinedRc, "Restauração 18->0 concluída (rc=$combinedRc)")
             }
 
             ClusterMode.UNKNOWN -> Unit
@@ -213,7 +252,7 @@ class AutoContainerController(
         const val CMD_FORBIDDEN_PROFILE_30 = 30
         const val CMD_CREATE_VIRTUAL_DISPLAY = 35
         const val WAKE_INTERVAL_MS = 1_100L
-        const val QUIRK_16_TO_17_DELAY_MS = 1_000L
+        const val QUIRK_16_TO_17_DELAY_MS = 1_100L // [CLUSTER-LAB-0.7.4] Intervalo mínimo >= 1100 ms entre sendInfo(1000, ...)
         const val RESTORE_18_TO_0_DELAY_MS = 1_100L
 
         val ALLOWED_COMMANDS: Set<Int> = setOf(

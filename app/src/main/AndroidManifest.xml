@@ -63,6 +63,8 @@
         <activity android:name=".EngineeringActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".adb.AdbBootstrapActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".cluster.SecondaryDisplayActivity" android:exported="false" android:launchMode="singleTop" />
+        <!-- [CLUSTER-LAB-0.7.4] Activity temporária isolada do Laboratório de Engenharia do Cluster -->
+        <activity android:name=".cluster.lab.ClusterLabActivity" android:exported="false" android:launchMode="singleTop" />
         <receiver android:name=".adb.AdbRecoveryReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
