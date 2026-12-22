@@ -93,6 +93,8 @@ fun ClusterLabScreen(
     onSelectPhase2Rcc: (String) -> Unit = {},
     onInstallPhase2RccConfirmed: (String) -> Unit = {},
     onUpdatePhase2Checklist: ((Phase2ValidationChecklist) -> Phase2ValidationChecklist) -> Unit = {},
+    presentationShowing: Boolean = false,
+    presentationDisplaySummary: String = "display secundário ausente",
 ) {
     val colors = MaterialTheme.colors
     val muted = colors.onSurface.copy(alpha = 0.72f)
@@ -379,6 +381,8 @@ fun ClusterLabScreen(
                 ClusterLabTab.PHASE2 -> Phase2Tab(
                     daemonActive = daemonActive,
                     uiState = uiState,
+                    presentationShowing = presentationShowing,
+                    presentationDisplaySummary = presentationDisplaySummary,
                     onRefreshPhase2 = onRefreshPhase2,
                     onStartProjection = onStartPhase2Projection,
                     onRestoreTwoStage = onRestorePhase2TwoStage,
@@ -1093,6 +1097,8 @@ private fun formatBytes(bytes: Long): String = when {
 private fun Phase2Tab(
     daemonActive: Boolean,
     uiState: ClusterLabUiState,
+    presentationShowing: Boolean,
+    presentationDisplaySummary: String,
     onRefreshPhase2: () -> Unit,
     onStartProjection: () -> Unit,
     onRestoreTwoStage: () -> Unit,
@@ -1110,6 +1116,10 @@ private fun Phase2Tab(
             StatusChip(
                 text = if (uiState.isParkConfirmed) "MARCHA P OK" else "MARCHA P NÃO CONFIRMADA",
                 color = if (uiState.isParkConfirmed) Color(0xFF2ECC71) else Color(0xFFE74C3C),
+            )
+            StatusChip(
+                text = if (presentationShowing) "PRESENTATION ATIVA" else "PRESENTATION FECHADA",
+                color = if (presentationShowing) Color(0xFF2ECC71) else Color(0xFF95A5A6),
             )
             StatusChip(
                 text = "Journal: ${p2.journal.state.name}",
@@ -1130,6 +1140,11 @@ private fun Phase2Tab(
         LabKvRow("1001/4 uiVersion", p2.translateState.uiVersion.ifBlank { "(indisponível)" })
         LabKvRow("1001/4 .rcc ativo", p2.translateState.activeRccPath.ifBlank { "(vazio)" })
         LabKvRow("Marcha real", uiState.parkStatusDetail)
+        LabKvRow(
+            "Fonte marcha / raw",
+            "${uiState.parkSource.ifBlank { "(n/d)" }} · raw=${uiState.parkRawValue?.toString() ?: "null"}",
+        )
+        LabKvRow("Presentation (displayId=1)", if (presentationShowing) "ATIVA · $presentationDisplaySummary" else "FECHADA · $presentationDisplaySummary")
         LabKvRow("INSTRUMENT_NAVI_TYPE (1007)", "${p2.naviType.label} [${p2.naviType.methodUsed}]")
         LabKvRow("previousNaviType salvo", p2.journal.previousNaviType?.toString() ?: "(nenhum)")
         if (p2.journal.stage.isNotBlank()) LabKvRow("Etapa journal", p2.journal.stage)
@@ -1144,7 +1159,10 @@ private fun Phase2Tab(
                 shape = DashboardShapes.ButtonShape,
                 colors = ButtonDefaults.buttonColors(colors.primary, colors.onPrimary),
             ) {
-                Text("Iniciar Projeção (16→35)", fontWeight = FontWeight.Bold)
+                Text(
+                    if (presentationShowing) "Reabrir Projeção (16→35 · ATIVA)" else "Iniciar Projeção (16→35)",
+                    fontWeight = FontWeight.Bold,
+                )
             }
             Button(
                 onClick = onRestoreTwoStage,
@@ -1153,7 +1171,7 @@ private fun Phase2Tab(
                 shape = DashboardShapes.ButtonShape,
                 colors = ButtonDefaults.buttonColors(Color(0xFF2E7D32), Color.White),
             ) {
-                Text("Restaurar 2 Etapas (18→0 + 1007)", fontWeight = FontWeight.Bold)
+                Text("Parar e Restaurar (18→0 + 1007)", fontWeight = FontWeight.Bold)
             }
         }
         uiState.phase2LastTransitionResult?.let { tr ->

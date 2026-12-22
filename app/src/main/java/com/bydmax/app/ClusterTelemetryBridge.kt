@@ -82,21 +82,140 @@ class ClusterTelemetryBridge private constructor(context: Context) {
         _telemetry.value = _telemetry.value.copy(tripB = tripTracker.tripB.value)
     }
 
-    // [CLUSTER-LAB-0.7.4] Leitura fail-closed da marcha real (1 = P) sem fallback otimista
-    fun readRealGearFailClosed(): Triple<Boolean, Int?, String> {
+    // [CLUSTER-LAB-0.7.4] Resultado diagnóstico da leitura fail-closed de marcha real
+    data class RealGearReadout(
+        val isPark: Boolean,
+        val rawValue: Int?,
+        val source: String,
+        val detail: String,
+    )
+
+    // [CLUSTER-LAB-0.7.4] Conecta ao leitor comprovado de marcha do BYD Max (BydVehicleRepository -> BYDAutoGearboxDevice)
+    // com fallback passivo para VehicleFeed; permanece estritamente fail-closed quando ausente/erro/não-P.
+    fun readRealGearFailClosed(): RealGearReadout {
         if (VehicleCommandController.shared.demo) {
-            return Triple(false, null, "Modo Simular ativo (marcha real indisponível)")
+            return RealGearReadout(
+                isPark = false,
+                rawValue = null,
+                source = "demo_mode",
+                detail = "Modo Simular ativo (marcha real indisponível)",
+            )
         }
-        val snap = VehicleFeed.from(appContext).snapshots().value
-            ?: return Triple(false, null, "Telemetria do veículo ainda não recebida")
-        val rawGear = snap.gear?.toInt()
-            ?: return Triple(false, null, "Leitura de marcha ausente (0x21200038)")
+
+        // 1) Leitor comprovado usado por BydCommandPort / AutomationCommands / AcProbe:
+        //    gearbox.BYDAutoGearboxDevice -> getGearboxAutoModeType() (1=P,2=R,3=N,4=D)
+        //    fallback interno: getCurrentGear() (3->P, 1->R, 2->D)
+        try {
+            val repo = BydVehicleRepository(appContext)
+            val gearbox = repo.device("gearbox.BYDAutoGearboxDevice")
+            if (gearbox != null) {
+                val directMode = tryReadRawGearInt(gearbox, "getGearboxAutoModeType")
+                if (directMode != null && directMode in 1..4) {
+                    val label = VehicleSignalCatalog.GEAR.format(directMode.toDouble())
+                    return if (directMode == 1) {
+                        RealGearReadout(
+                            isPark = true,
+                            rawValue = directMode,
+                            source = "BYDAutoGearboxDevice.getGearboxAutoModeType",
+                            detail = "Marcha P confirmada (raw=1)",
+                        )
+                    } else {
+                        RealGearReadout(
+                            isPark = false,
+                            rawValue = directMode,
+                            source = "BYDAutoGearboxDevice.getGearboxAutoModeType",
+                            detail = "Marcha atual: $label (raw=$directMode — exige P)",
+                        )
+                    }
+                }
+                val fallbackGear = tryReadRawGearInt(gearbox, "getCurrentGear")
+                if (fallbackGear != null) {
+                    val mapped = when (fallbackGear) {
+                        3 -> 1 // P
+                        1 -> 2 // R
+                        2 -> 4 // D
+                        else -> null
+                    }
+                    if (mapped != null) {
+                        val label = VehicleSignalCatalog.GEAR.format(mapped.toDouble())
+                        return if (mapped == 1) {
+                            RealGearReadout(
+                                isPark = true,
+                                rawValue = fallbackGear,
+                                source = "BYDAutoGearboxDevice.getCurrentGear",
+                                detail = "Marcha P confirmada (currentGear=$fallbackGear -> P)",
+                            )
+                        } else {
+                            RealGearReadout(
+                                isPark = false,
+                                rawValue = fallbackGear,
+                                source = "BYDAutoGearboxDevice.getCurrentGear",
+                                detail = "Marcha atual: $label (currentGear=$fallbackGear — exige P)",
+                            )
+                        }
+                    }
+                }
+                // Também tenta o método unificado scalar() do BydVehicleRepository
+                val scalarVal = runCatching { repo.scalar(gearbox, VehicleSignalCatalog.GEAR) }.getOrNull()?.toInt()
+                if (scalarVal != null && scalarVal in 1..4) {
+                    val label = VehicleSignalCatalog.GEAR.format(scalarVal.toDouble())
+                    return RealGearReadout(
+                        isPark = scalarVal == 1,
+                        rawValue = scalarVal,
+                        source = "BydVehicleRepository.scalar(GEAR)",
+                        detail = if (scalarVal == 1) "Marcha P confirmada (raw=1)" else "Marcha atual: $label (raw=$scalarVal — exige P)",
+                    )
+                }
+                val rawInfo = "autoMode=${directMode ?: "null"}, currentGear=${fallbackGear ?: "null"}"
+                // Cai para fallback passivo no VehicleFeed antes de desistir
+                readGearFromVehicleFeed()?.let { return it }
+                return RealGearReadout(
+                    isPark = false,
+                    rawValue = directMode ?: fallbackGear,
+                    source = "BYDAutoGearboxDevice",
+                    detail = "Leitura inválida/ausente ($rawInfo)",
+                )
+            }
+        } catch (t: Throwable) {
+            val cause = t.cause ?: t
+            readGearFromVehicleFeed()?.let { return it }
+            return RealGearReadout(
+                isPark = false,
+                rawValue = null,
+                source = "BYDAutoGearboxDevice:error",
+                detail = "Erro ao ler marcha: ${cause.javaClass.simpleName}: ${cause.message}",
+            )
+        }
+
+        // 2) Fallback passivo: último snapshot válido já entregue pelo VehicleFeed
+        readGearFromVehicleFeed()?.let { return it }
+        return RealGearReadout(
+            isPark = false,
+            rawValue = null,
+            source = "VehicleFeed+BYDAutoGearboxDevice",
+            detail = "Dispositivo BYDAutoGearboxDevice e VehicleFeed indisponíveis (fail-closed)",
+        )
+    }
+
+    private fun readGearFromVehicleFeed(): RealGearReadout? {
+        val snap = VehicleFeed.from(appContext).snapshots().value ?: return null
+        val rawGear = snap.gear?.toInt() ?: return null
+        if (rawGear !in 1..4) return null
         val label = VehicleSignalCatalog.GEAR.format(rawGear.toDouble())
-        return if (rawGear == 1) {
-            Triple(true, rawGear, "Marcha P confirmada ($rawGear)")
-        } else {
-            Triple(false, rawGear, "Marcha atual: $label (raw=$rawGear — exige P)")
-        }
+        return RealGearReadout(
+            isPark = rawGear == 1,
+            rawValue = rawGear,
+            source = "VehicleFeed.snapshots.gear",
+            detail = if (rawGear == 1) "Marcha P confirmada (raw=1)" else "Marcha atual: $label (raw=$rawGear — exige P)",
+        )
+    }
+
+    private fun tryReadRawGearInt(device: Any, methodName: String): Int? = try {
+        val m = device.javaClass.getMethod(methodName)
+        val raw = m.invoke(device)
+        (raw as? Number)?.toInt()
+    } catch (_: Throwable) {
+        null
     }
 
     fun refreshFromCurrentState() {

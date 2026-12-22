@@ -4,6 +4,7 @@ import android.content.Context
 import com.bydmax.app.ClusterTelemetryBridge
 import com.bydmax.app.cluster.ClusterDaemonControllerClient
 import com.bydmax.app.cluster.ClusterDaemonManager
+import com.bydmax.app.cluster.ClusterPresentationManager
 import com.bydmax.app.cluster.lab.LabJson.arr
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +44,8 @@ data class ClusterLabUiState(
     val phase2LastTransitionResult: Phase2TransitionResult? = null,
     val isParkConfirmed: Boolean = false,
     val parkStatusDetail: String = "Telemetria de marcha ainda não lida",
+    val parkSource: String = "",
+    val parkRawValue: Int? = null,
     val phase2Checklist: Phase2ValidationChecklist = Phase2ValidationChecklist(),
 )
 
@@ -54,6 +57,7 @@ data class ClusterLabUiState(
 class ClusterLabClient(
     private val context: Context,
     private val daemonClient: ClusterDaemonControllerClient = ClusterDaemonManager.controller(context),
+    private val presentationManager: ClusterPresentationManager = ClusterPresentationManager.shared(context),
 ) {
     private val ioExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "bydmax-cluster-lab-io").apply { isDaemon = true }
@@ -63,9 +67,21 @@ class ClusterLabClient(
     private val _state = MutableStateFlow(ClusterLabUiState(phase2Checklist = loadChecklist()))
     val state: StateFlow<ClusterLabUiState> = _state.asStateFlow()
 
+    @Volatile
+    private var lastObservedRecoveryCount: Int = -1
+
     fun refreshGearState() {
-        val (isPark, _, detail) = ClusterTelemetryBridge.shared(context).readRealGearFailClosed()
-        updateState { it.copy(isParkConfirmed = isPark, parkStatusDetail = detail) }
+        ioExecutor.execute {
+            val readout = ClusterTelemetryBridge.shared(context).readRealGearFailClosed()
+            updateState {
+                it.copy(
+                    isParkConfirmed = readout.isPark,
+                    parkStatusDetail = readout.detail,
+                    parkSource = readout.source,
+                    parkRawValue = readout.rawValue,
+                )
+            }
+        }
     }
 
     fun updateChecklist(transform: (Phase2ValidationChecklist) -> Phase2ValidationChecklist) {
@@ -89,6 +105,12 @@ class ClusterLabClient(
                 failTask(resp.detail ?: resp.error ?: "Falha ao ler status da Fase 2")
                 return@runLabTask
             }
+            // Se o Dead-Man Switch executou desde a última leitura, dispensa a Presentation limpa
+            val prevRecovery = lastObservedRecoveryCount
+            lastObservedRecoveryCount = snap.journal.recoveryCount
+            if (prevRecovery >= 0 && snap.journal.recoveryCount > prevRecovery) {
+                presentationManager.dismissLabPresentation()
+            }
             updateState { cur ->
                 val selected = cur.phase2SelectedRcc?.takeIf { sel -> snap.rccCandidates.any { it.fileName == sel } }
                     ?: snap.rccCandidates.firstOrNull { it.eligible }?.fileName
@@ -107,7 +129,7 @@ class ClusterLabClient(
     }
 
     fun startPhase2Projection() {
-        runLabTask("Iniciando projeção controlada (1001/4 → Txn 5 → DIRTY → 16 → 35)…") {
+        runLabTask("Iniciando projeção controlada (1001/4 → Txn 5 → DIRTY → 16 → 35 → Presentation)…") {
             val resp = daemonClient.sendLabActionBlocking(
                 ClusterLabDaemonBridge.ACTION_PHASE2_START_PROJECTION,
                 readTimeoutMs = 20_000,
@@ -117,14 +139,21 @@ class ClusterLabClient(
                 failTask(resp.detail ?: resp.error ?: "Falha ao iniciar projeção controlada")
                 return@runLabTask
             }
+            var finalDetail = res.detail
+            var overallOk = res.ok
+            if (res.ok) {
+                val (presOk, presMsg) = presentationManager.openLabPresentationOnSecondaryDisplay()
+                finalDetail = "${res.detail} · $presMsg"
+                if (!presOk) overallOk = false
+            }
             updateState {
                 it.copy(
                     busy = false,
                     busyMessage = "",
-                    statusBanner = res.detail,
-                    errorBanner = if (res.ok) null else res.detail,
+                    statusBanner = finalDetail,
+                    errorBanner = if (overallOk) null else finalDetail,
                     journalRecord = res.journal,
-                    phase2LastTransitionResult = res,
+                    phase2LastTransitionResult = res.copy(detail = finalDetail),
                     phase2Status = it.phase2Status.copy(journal = res.journal),
                 )
             }
@@ -132,7 +161,9 @@ class ClusterLabClient(
     }
 
     fun restorePhase2TwoStage() {
-        runLabTask("Executando restauração em 2 etapas (18 → 0 + Txn 6 1007)…") {
+        runLabTask("Fechando Presentation e restaurando em 2 etapas (18 → 0 + Txn 6 1007)…") {
+            // Sempre fecha a Presentation no displayId=1 antes/junto do restore 18->0 + Txn 6
+            presentationManager.dismissLabPresentation()
             val resp = daemonClient.sendLabActionBlocking(
                 ClusterLabDaemonBridge.ACTION_PHASE2_RESTORE_TWO_STAGE,
                 readTimeoutMs = 20_000,
@@ -157,14 +188,21 @@ class ClusterLabClient(
     }
 
     fun installPhase2RccConfirmed(fileName: String) {
-        val (isPark, _, parkDetail) = ClusterTelemetryBridge.shared(context).readRealGearFailClosed()
-        updateState { it.copy(isParkConfirmed = isPark, parkStatusDetail = parkDetail) }
         runLabTask("Validando travas fail-closed e instalando '$fileName' via CMDID_5…") {
+            val readout = ClusterTelemetryBridge.shared(context).readRealGearFailClosed()
+            updateState {
+                it.copy(
+                    isParkConfirmed = readout.isPark,
+                    parkStatusDetail = readout.detail,
+                    parkSource = readout.source,
+                    parkRawValue = readout.rawValue,
+                )
+            }
             val arg = LabJson.encode(
                 mapOf(
                     "fileName" to fileName,
-                    "isParkConfirmed" to isPark,
-                    "parkDetail" to parkDetail,
+                    "isParkConfirmed" to readout.isPark,
+                    "parkDetail" to readout.detail,
                     "confirmed" to true,
                     "inswver" to _state.value.phase2Status.inswver,
                 ),

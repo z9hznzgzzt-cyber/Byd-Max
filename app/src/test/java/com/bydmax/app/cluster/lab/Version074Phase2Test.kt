@@ -177,6 +177,14 @@ class Version074Phase2Test {
             userRccDir = userDir,
             translateDestDir = translateDest,
             propReader = { k -> if (k == "apps.setting.product.inswver") "6125f_240815" else "" },
+            parkGearVerifier = {
+                ClusterAutoServiceBinder.GearReadResult(
+                    isPark = true,
+                    rawValue = 1,
+                    source = "mock_daemon_park",
+                    detail = "Marcha P confirmada (mock)",
+                )
+            },
             sleeper = {},
             logSink = {},
         )
@@ -367,5 +375,219 @@ class Version074Phase2Test {
 
         val noService = ClusterAutoServiceBinder.writeInstrumentNaviTypeForRestore(2) { null }
         assertFalse(noService.success)
+
+        val gearFailClosed = ClusterAutoServiceBinder.readGearIsParkDirect { null }
+        assertFalse(gearFailClosed.isPark)
+    }
+
+    @Test
+    fun auditFixA_restoreTwoStageStaysDirtyWhenTxn6FailsOrThrows() {
+        val journalFile = File(tempFolder.root, "audit_txn6_journal.json")
+        var nowMs = 1_000L
+        val sent = mutableListOf<Int>()
+        val controller = AutoContainerController(
+            transport = object : AutoContainerTransport {
+                override fun isServiceAvailable(): Boolean = true
+                override fun sendInfo(type: Int, infoInt: Int, infoStr: String): AutoContainerCallResult {
+                    sent.add(infoInt)
+                    return AutoContainerCallResult(true, returnCode = 0)
+                }
+            },
+            displayInspector = SecondaryDisplayInspector { SecondaryDisplayInfo.unavailable() },
+            sleeper = { nowMs += it },
+            monotonicMs = { nowMs },
+        )
+        val journalMgr = ClusterLabJournalManager(journalFile = journalFile, clockMs = { nowMs }, sleeper = {}, logSink = {})
+        journalMgr.markDirtyForPhase2(
+            stage = "PROJECTING",
+            commandLabel = "16->35",
+            reason = "test",
+            previousNaviType = 3,
+        )
+
+        // Txn 6 retorna falha explícita -> NÃO pode retornar ok=true nem limpar para CLEAN
+        val phase2Fail = ClusterPhase2Controller(
+            controller = controller,
+            passiveBuffer = PassiveChannel8RingBuffer(10),
+            backupManager = ClusterLabBackupManager(tempFolder.newFolder("a_bk1"), tempFolder.newFolder("a_sd1"), File(tempFolder.root, "a_sys1")),
+            journalManager = journalMgr,
+            naviTypeWriter = { AutoContainerCallResult(false, detail = "Txn 6 permission denied", returnCode = -5) },
+            clockMs = { nowMs },
+            sleeper = { nowMs += it },
+            logSink = {},
+        )
+        val resFail = phase2Fail.stopAndRestoreTwoStage(isAutoRecovery = false)
+        assertFalse(resFail.ok)
+        assertFalse(resFail.naviRestored)
+        assertEquals(ClusterJournalState.DIRTY, journalMgr.current().state)
+        assertTrue(journalMgr.current().restoreBlocked)
+        assertTrue(resFail.detail.contains("Txn 6 permission denied"))
+
+        // Txn 6 lança exceção -> também mantém DIRTY e reporta exceção
+        val phase2Throw = ClusterPhase2Controller(
+            controller = controller,
+            passiveBuffer = PassiveChannel8RingBuffer(10),
+            backupManager = ClusterLabBackupManager(tempFolder.newFolder("a_bk2"), tempFolder.newFolder("a_sd2"), File(tempFolder.root, "a_sys2")),
+            journalManager = journalMgr,
+            naviTypeWriter = { throw SecurityException("denied") },
+            clockMs = { nowMs },
+            sleeper = { nowMs += it },
+            logSink = {},
+        )
+        val resThrow = phase2Throw.stopAndRestoreTwoStage(isAutoRecovery = false)
+        assertFalse(resThrow.ok)
+        assertEquals(ClusterJournalState.DIRTY, journalMgr.current().state)
+        assertTrue(resThrow.detail.contains("SecurityException"))
+    }
+
+    @Test
+    fun auditFixesBCDAndE_preservePrevNaviCleanupOnFailureRegisterCallbackWithOverrideAndDaemonParkRecheck() {
+        val userDir = tempFolder.newFolder("audit_user_rcc")
+        val sdCluster = tempFolder.newFolder("audit_sd")
+        val translateDest = File(sdCluster, "translate").apply { mkdirs() }
+        val backupRoot = tempFolder.newFolder("audit_bk")
+        val journalFile = File(tempFolder.root, "audit_install_journal.json")
+
+        val preExisting = File(translateDest, "Di3F_V0001_preexisting.rcc").apply {
+            writeBytes(byteArrayOf(0x71, 0x72, 0x65, 0x73, 0x99.toByte()))
+        }
+        val newName = "Di3F_V0001_new.rcc"
+        val qresBytes = byteArrayOf(0x71, 0x72, 0x65, 0x73, 0x00, 0x00, 0x00, 0x03)
+        File(userDir, newName).writeBytes(qresBytes)
+
+        var registerCallbackCalls = 0
+        var replyErrorCode = 0
+        var replyStateCode = 2
+        var sendReply = true
+        val ring = PassiveChannel8RingBuffer(capacity = 20)
+
+        val controller = AutoContainerController(
+            transport = object : AutoContainerTransport {
+                override fun isServiceAvailable(): Boolean = true
+                override fun registerCallback(): AutoContainerCallResult {
+                    registerCallbackCalls++
+                    return AutoContainerCallResult(true, returnCode = 0)
+                }
+                override fun sendInfo(type: Int, infoInt: Int, infoStr: String) = AutoContainerCallResult(true, returnCode = 0)
+                override fun sendInfo2(type: Int, payload: ByteArray): AutoContainerCallResult {
+                    val req = ClusterToPadResCodec.decode(payload)!!
+                    if (req.cmdId == 5 && sendReply) {
+                        val reply = ClusterToPadResCodec.encodeFull(
+                            ClusterToPadRes(cmdId = 1005, subId = 0, intParam1 = replyStateCode, intParam3 = replyErrorCode),
+                        )
+                        Thread {
+                            Thread.sleep(10L)
+                            ring.record(8, "onCallback2", payload = reply)
+                        }.start()
+                    }
+                    return AutoContainerCallResult(true, returnCode = 0)
+                }
+            },
+            displayInspector = SecondaryDisplayInspector { SecondaryDisplayInfo.unavailable() },
+            sleeper = {},
+        )
+
+        val journalMgr = ClusterLabJournalManager(journalFile = journalFile, sleeper = {}, logSink = {})
+        val backupMgr = ClusterLabBackupManager(backupRoot, sdCluster, File(tempFolder.root, "audit_sys"))
+
+        // Fix (e): IPC envia isParkConfirmed=true, mas daemon revalida como D -> BLOQUEIA sem copiar nem enviar
+        val phase2BlockedByDaemon = ClusterPhase2Controller(
+            controller = controller,
+            passiveBuffer = ring,
+            backupManager = backupMgr,
+            journalManager = journalMgr,
+            userRccDir = userDir,
+            translateDestDir = translateDest,
+            parkGearVerifier = {
+                ClusterAutoServiceBinder.GearReadResult(false, 4, "autoservice:mock", "Marcha D no daemon")
+            },
+            sleeper = {},
+            logSink = {},
+        )
+        val blockedRes = phase2BlockedByDaemon.installTranslateRcc(
+            fileName = newName,
+            inswver = "6125f_240815",
+            isParkConfirmed = true, // IPC mentiu/ficou desatualizado
+            manualConfirmed = true,
+            expectedUiVersionOverride = "Di3F_V0001",
+        )
+        assertFalse(blockedRes.ok)
+        assertTrue(blockedRes.blockedReason!!.contains("revalidação do daemon", ignoreCase = true))
+        assertFalse(File(translateDest, newName).exists())
+        assertTrue(preExisting.exists())
+
+        // Prepara previousNaviType=2 no journal para validar Fix (b)
+        journalMgr.markDirtyForPhase2(
+            stage = "PROJECTING",
+            commandLabel = "16->35",
+            reason = "preexisting_navi",
+            previousNaviType = 2,
+        )
+
+        val phase2Ok = ClusterPhase2Controller(
+            controller = controller,
+            passiveBuffer = ring,
+            backupManager = backupMgr,
+            journalManager = journalMgr,
+            userRccDir = userDir,
+            translateDestDir = translateDest,
+            parkGearVerifier = {
+                ClusterAutoServiceBinder.GearReadResult(true, 1, "autoservice:mock", "Marcha P ok")
+            },
+            sleeper = {},
+            logSink = {},
+        )
+
+        // Fix (c) + (d): timeout com expectedUiVersionOverride -> chamou registerCallback() E removeu arquivo recém-copiado
+        sendReply = false
+        val timeoutRes = phase2Ok.installTranslateRcc(
+            fileName = newName,
+            inswver = "6125f_240815",
+            isParkConfirmed = true,
+            manualConfirmed = true,
+            expectedUiVersionOverride = "Di3F_V0001",
+            responseTimeoutMs = 80L,
+        )
+        assertFalse(timeoutRes.ok)
+        assertTrue("registerCallback() deve ser chamado mesmo com expectedUiVersionOverride", registerCallbackCalls >= 1)
+        assertFalse("Arquivo recém-copiado deve ser removido no timeout", File(translateDest, newName).exists())
+        assertTrue("Arquivo pré-existente nunca pode ser removido", preExisting.exists())
+        assertTrue("Backup SHA-256 deve continuar íntegro", backupMgr.verifyBackup(timeoutRes.backupId!!).ok)
+
+        // Fix (c): rejeição 9010 também remove arquivo recém-copiado e preserva pré-existente
+        sendReply = true
+        replyStateCode = 3
+        replyErrorCode = 9010
+        val rejectedRes = phase2Ok.installTranslateRcc(
+            fileName = newName,
+            inswver = "6125f_240815",
+            isParkConfirmed = true,
+            manualConfirmed = true,
+            expectedUiVersionOverride = "Di3F_V0001",
+        )
+        assertFalse(rejectedRes.ok)
+        assertFalse("Arquivo recém-copiado deve ser removido na rejeição 9010", File(translateDest, newName).exists())
+        assertTrue(preExisting.exists())
+
+        // Fix (b) + (d): sucesso com override -> preserva previousNaviType=2 e registra CMDID_5_SET_TRANSLATE + nome + SHA-256
+        val cbBefore = registerCallbackCalls
+        replyStateCode = 2
+        replyErrorCode = 0
+        val successRes = phase2Ok.installTranslateRcc(
+            fileName = newName,
+            inswver = "6125f_240815",
+            isParkConfirmed = true,
+            manualConfirmed = true,
+            expectedUiVersionOverride = "Di3F_V0001",
+        )
+        assertTrue("Instalação válida deve passar: ${successRes.detail}", successRes.ok)
+        assertTrue(registerCallbackCalls > cbBefore)
+        assertTrue(File(translateDest, newName).exists())
+        assertEquals(ClusterJournalState.CLEAN, journalMgr.current().state)
+        assertEquals("previousNaviType deve ser preservado após cmdId=5", 2, journalMgr.current().previousNaviType)
+        assertTrue(journalMgr.current().lastCommand.contains("CMDID_5_SET_TRANSLATE"))
+        assertTrue(journalMgr.current().lastCommand.contains(newName))
+        assertTrue(journalMgr.current().lastCommand.contains("sha256="))
+        assertFalse(journalMgr.current().lastCommand.contains("18->1100ms->0"))
     }
 }

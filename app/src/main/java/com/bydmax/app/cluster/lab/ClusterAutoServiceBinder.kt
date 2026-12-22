@@ -26,6 +26,14 @@ object ClusterAutoServiceBinder {
     const val METHOD_BINDER_TXN5 = "autoservice:binder_txn5"
     const val METHOD_BINDER_TXN6 = "autoservice:binder_txn6"
 
+    /** Resultado estruturado da revalidação de marcha P no daemon (fail-closed). */
+    data class GearReadResult(
+        val isPark: Boolean,
+        val rawValue: Int?,
+        val source: String,
+        val detail: String,
+    )
+
     private fun resolveServiceBinder(): IBinder? {
         return try {
             val sm = Class.forName("android.os.ServiceManager")
@@ -156,6 +164,78 @@ object ClusterAutoServiceBinder {
         } finally {
             try { data?.recycle() } catch (_: Throwable) {}
             try { reply?.recycle() } catch (_: Throwable) {}
+        }
+    }
+
+    /**
+     * Revalidação independente de marcha P no daemon (`uid 2000`, fail-closed) via `autoservice` Txn 5.
+     * Resolve `BYDAUTO_DEVICE_GEARBOX` dinamicamente via `BYDAutoConstants` (sem hardcode de deviceId)
+     * e consulta `GEARBOX_AUTO_MODE_TYPE` / `0x21200038` (1 = P).
+     */
+    fun readGearIsParkDirect(
+        binderProvider: () -> IBinder? = ::resolveServiceBinder,
+    ): GearReadResult {
+        val deviceId = resolveGearboxDeviceId()
+            ?: return GearReadResult(
+                isPark = false,
+                rawValue = null,
+                source = "$METHOD_BINDER_TXN5:gearbox",
+                detail = "BYDAUTO_DEVICE_GEARBOX indisponível em BYDAutoConstants (fail-closed)",
+            )
+        val featureId = resolveGearboxAutoModeFeatureId()
+        val (raw, detail) = readIntDirect(
+            deviceId = deviceId,
+            featureId = featureId,
+            binderProvider = binderProvider,
+        )
+        if (raw == null) {
+            return GearReadResult(
+                isPark = false,
+                rawValue = null,
+                source = "$METHOD_BINDER_TXN5($deviceId,0x${featureId.toString(16).uppercase()})",
+                detail = detail,
+            )
+        }
+        return if (raw == 1) {
+            GearReadResult(
+                isPark = true,
+                rawValue = raw,
+                source = "$METHOD_BINDER_TXN5($deviceId,0x${featureId.toString(16).uppercase()})",
+                detail = "Marcha P confirmada no daemon (raw=1)",
+            )
+        } else {
+            GearReadResult(
+                isPark = false,
+                rawValue = raw,
+                source = "$METHOD_BINDER_TXN5($deviceId,0x${featureId.toString(16).uppercase()})",
+                detail = "Marcha no daemon não é P (raw=$raw — exige 1)",
+            )
+        }
+    }
+
+    private fun resolveGearboxDeviceId(): Int? {
+        return try {
+            val constants = Class.forName("android.hardware.bydauto.BYDAutoConstants")
+            val field = constants.fields.firstOrNull { f ->
+                f.type == Int::class.javaPrimitiveType &&
+                    (f.name == "BYDAUTO_DEVICE_GEARBOX" || f.name == "DEVICE_GEARBOX")
+            } ?: return null
+            field.getInt(null)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun resolveGearboxAutoModeFeatureId(): Int {
+        return try {
+            val ids = Class.forName("android.hardware.bydauto.BYDAutoFeatureIds\$Gearbox")
+            val field = ids.fields.firstOrNull { f ->
+                f.type == Int::class.javaPrimitiveType &&
+                    (f.name == "GEARBOX_AUTO_MODE_TYPE" || f.name == "GEARBOX_AUTO_MODE")
+            }
+            field?.getInt(null) ?: FEATURE_GEAR_AUTO_MODE
+        } catch (_: Throwable) {
+            FEATURE_GEAR_AUTO_MODE
         }
     }
 

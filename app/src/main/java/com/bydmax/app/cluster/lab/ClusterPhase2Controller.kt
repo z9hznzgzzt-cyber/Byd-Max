@@ -211,6 +211,8 @@ class ClusterPhase2Controller(
     private val naviTypeReader: () -> InstrumentNaviTypeInfo = { ClusterAutoServiceBinder.readInstrumentNaviType() },
     private val naviTypeWriter: (Int) -> AutoContainerCallResult = { v -> ClusterAutoServiceBinder.writeInstrumentNaviTypeForRestore(v) },
     private val propReader: (String) -> String = { key -> ClusterLabProbes.defaultReadSystemProp(key) },
+    // [CLUSTER-LAB-0.7.4] Revalidação independente de marcha P no daemon (nunca confia apenas no boolean IPC)
+    private val parkGearVerifier: () -> ClusterAutoServiceBinder.GearReadResult = { ClusterAutoServiceBinder.readGearIsParkDirect() },
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val sleeper: (Long) -> Unit = { ms -> Thread.sleep(ms) },
     private val logSink: (String) -> Unit = { line -> ClusterDiagnosticLog.shared.append(line) },
@@ -306,10 +308,23 @@ class ClusterPhase2Controller(
             return blockedInstall("Instalação CMDID_5_SET_TRANSLATE exige confirmação manual explícita.")
         }
 
-        // Trava (b): marcha P verificada (fail-closed)
+        // Trava (b): marcha P verificada (fail-closed) — valida flag IPC E revalida no daemon antes de copiar/enviar
         if (!isParkConfirmed) {
             val suffix = if (parkDetail.isNotBlank()) " ($parkDetail)" else ""
             return blockedInstall("Bloqueado: instalação .rcc exige marcha P confirmada$suffix.")
+        }
+        val daemonGearCheck = runCatching { parkGearVerifier() }.getOrElse { t ->
+            ClusterAutoServiceBinder.GearReadResult(
+                isPark = false,
+                rawValue = null,
+                source = "daemon_recheck_exception",
+                detail = "${t.javaClass.simpleName}: ${t.message}",
+            )
+        }
+        if (!daemonGearCheck.isPark) {
+            return blockedInstall(
+                "Bloqueado na revalidação do daemon [${daemonGearCheck.source}]: ${daemonGearCheck.detail} (raw=${daemonGearCheck.rawValue ?: "null"}).",
+            )
         }
 
         // Journal não pode estar bloqueado por falha prévia de restauração
@@ -361,9 +376,10 @@ class ClusterPhase2Controller(
         // Trava (e): journal DIRTY (write-before-send) ANTES da cópia e do envio de cmdId=5
         val normalized = ClusterToPadResCodec.normalizeTranslateFileName(fileName, inswver)
         val destFile = File(translateDestDir, fileName)
+        val destExistedBefore = destFile.exists()
         val (dirtyOk, dirtyErr) = journalManager.markDirtyForPhase2(
             stage = "INSTALLING_RCC",
-            commandLabel = "cmdId=5:$normalized",
+            commandLabel = "CMDID_5_SET_TRANSLATE:$normalized",
             reason = "phase2_install_rcc_write_before_send",
             activeRccPath = destFile.absolutePath,
         )
@@ -374,11 +390,24 @@ class ClusterPhase2Controller(
         // Cópia verificada SHA-256 para /sdcard/.cluster/translate/
         val copySha = copyFileWithSha256(sourceFile, destFile)
         if (copySha == null) {
+            val cleanupNote = cleanupNewlyCopiedFile(destFile, destExistedBefore)
             return Phase2InstallResult(
                 ok = false,
                 backupId = manifest.backupId,
                 journal = journalManager.current(),
-                detail = "Falha ao copiar '$fileName' para ${translateDestDir.path} com verificação SHA-256.",
+                detail = "Falha ao copiar '$fileName' para ${translateDestDir.path} com verificação SHA-256 ($cleanupNote).",
+            )
+        }
+
+        // Sempre garante callback Binder registrado antes de enviar cmdId=5 (mesmo com expectedUiVersionOverride)
+        val cbRes = controller.registerCallback()
+        if (!cbRes.success) {
+            val cleanupNote = cleanupNewlyCopiedFile(destFile, destExistedBefore)
+            return Phase2InstallResult(
+                ok = false,
+                backupId = manifest.backupId,
+                journal = journalManager.current(),
+                detail = "Falha ao registrar callback antes de cmdId=5 (rc=${cbRes.returnCode}): ${cbRes.detail.orEmpty()} ($cleanupNote).",
             )
         }
 
@@ -391,35 +420,38 @@ class ClusterPhase2Controller(
         }
 
         if (!sendResult.success) {
+            val cleanupNote = cleanupNewlyCopiedFile(destFile, destExistedBefore)
             return Phase2InstallResult(
                 ok = false,
                 backupId = manifest.backupId,
-                copiedPath = destFile.absolutePath,
+                copiedPath = if (destExistedBefore) destFile.absolutePath else null,
                 sentPayloadHex = payloadHex,
                 journal = journalManager.current(),
-                detail = "Falha ao enviar cmdId=5: ${sendResult.detail.orEmpty()}",
+                detail = "Falha ao enviar cmdId=5: ${sendResult.detail.orEmpty()} ($cleanupNote).",
             )
         }
 
         val decodedResp = replyEvent?.decoded?.let(ClusterToPadResCodec::decodeSetTranslateResponse)
         if (decodedResp == null) {
+            val cleanupNote = cleanupNewlyCopiedFile(destFile, destExistedBefore)
             return Phase2InstallResult(
                 ok = false,
                 backupId = manifest.backupId,
-                copiedPath = destFile.absolutePath,
+                copiedPath = if (destExistedBefore) destFile.absolutePath else null,
                 sentPayloadHex = payloadHex,
                 journal = journalManager.current(),
-                detail = "Timeout (${responseTimeoutMs} ms) aguardando resposta cmdId=1005 após envio de '$normalized'.",
+                detail = "Timeout (${responseTimeoutMs} ms) aguardando resposta cmdId=1005 após envio de '$normalized' ($cleanupNote).",
             )
         }
 
         if (decodedResp.isSuccess) {
-            val cleanJournal = journalManager.markCleanPhase2(
-                detail = "cmdId=5 aplicado: ${decodedResp.rawMessage}",
-                stage = "RCC_INSTALLED",
+            val cleanJournal = journalManager.markTranslateInstallClean(
+                fileName = fileName,
+                sha256 = copySha,
                 activeRccPath = destFile.absolutePath,
+                detail = "cmdId=5 aplicado: ${decodedResp.rawMessage}",
             )
-            logSink("[LAB-PHASE2] .rcc instalado com sucesso: ${decodedResp.rawMessage}")
+            logSink("[LAB-PHASE2] .rcc instalado com sucesso: ${decodedResp.rawMessage} sha256=${copySha.take(12)}")
             return Phase2InstallResult(
                 ok = true,
                 backupId = manifest.backupId,
@@ -435,15 +467,16 @@ class ClusterPhase2Controller(
             )
         }
 
-        logSink("[LAB-PHASE2] cmdId=5 rejeitado: ${decodedResp.rawMessage}")
+        val cleanupNote = cleanupNewlyCopiedFile(destFile, destExistedBefore)
+        logSink("[LAB-PHASE2] cmdId=5 rejeitado: ${decodedResp.rawMessage} ($cleanupNote)")
         return Phase2InstallResult(
             ok = false,
             backupId = manifest.backupId,
-            copiedPath = destFile.absolutePath,
+            copiedPath = if (destExistedBefore) destFile.absolutePath else null,
             sentPayloadHex = payloadHex,
             response = decodedResp,
             journal = journalManager.current(),
-            detail = "Cluster rejeitou cmdId=5: ${decodedResp.rawMessage}",
+            detail = "Cluster rejeitou cmdId=5: ${decodedResp.rawMessage} ($cleanupNote)",
         )
     }
 
@@ -598,9 +631,29 @@ class ClusterPhase2Controller(
         var naviRestored = false
         val naviDetail = if (prevNavi != null && prevNavi in 1..4) {
             val writeRes = runCatching { naviTypeWriter(prevNavi) }
-                .getOrElse { AutoContainerCallResult(false, detail = "Exceção Txn 6: ${it.message}", returnCode = -1) }
-            naviRestored = writeRes.success
-            writeRes.detail ?: if (writeRes.success) "INSTRUMENT_NAVI_TYPE restaurado para $prevNavi" else "Falha Txn 6"
+                .getOrElse { AutoContainerCallResult(false, detail = "Exceção Txn 6 (${it.javaClass.simpleName}): ${it.message}", returnCode = -1) }
+            val rcNavi = writeRes.returnCode ?: if (writeRes.success) 0 else -1
+            if (!writeRes.success || rcNavi < 0) {
+                val errDetail = "18→0 ok, mas falha ao restaurar INSTRUMENT_NAVI_TYPE ($prevNavi) via Txn 6 (rc=$rcNavi): ${writeRes.detail.orEmpty()}"
+                val dirtyJournal = journalManager.recordRestoreOutcome(
+                    ok = false,
+                    returnCode = rcNavi,
+                    detail = errDetail,
+                    isAutoRecovery = isAutoRecovery,
+                )
+                logSink("[LAB-PHASE2] $errDetail (journal mantido DIRTY)")
+                return Phase2TransitionResult(
+                    ok = false,
+                    sentCommands = sent,
+                    previousNaviType = prevNavi,
+                    naviRestored = false,
+                    naviRestoreDetail = errDetail,
+                    journal = dirtyJournal,
+                    detail = errDetail,
+                )
+            }
+            naviRestored = true
+            writeRes.detail ?: "INSTRUMENT_NAVI_TYPE restaurado para $prevNavi"
         } else {
             "Nenhum previousNaviType salvo para restaurar"
         }
@@ -660,6 +713,29 @@ class ClusterPhase2Controller(
             sha256 = sha,
             validationMessage = msg,
         )
+    }
+
+    /**
+     * Remove apenas um arquivo recém-copiado pelo fluxo `installTranslateRcc` em caso de falha/timeout.
+     * Nunca apaga arquivos pré-existentes nem backups SHA-256.
+     */
+    private fun cleanupNewlyCopiedFile(destFile: File, existedBefore: Boolean): String {
+        if (existedBefore) {
+            return "arquivo pré-existente preservado"
+        }
+        return try {
+            if (!destFile.exists()) {
+                "nada para remover"
+            } else if (destFile.delete()) {
+                logSink("[LAB-PHASE2] Cleanup: removido arquivo recém-copiado ${destFile.name}")
+                "arquivo recém-copiado removido"
+            } else {
+                logSink("[LAB-PHASE2] Cleanup FALHA ao remover ${destFile.name}")
+                "falha ao remover arquivo recém-copiado"
+            }
+        } catch (t: Throwable) {
+            "erro no cleanup: ${t.message}"
+        }
     }
 
     private fun blockedInstall(reason: String): Phase2InstallResult {

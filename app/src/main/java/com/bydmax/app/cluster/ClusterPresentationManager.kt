@@ -538,6 +538,45 @@ class ClusterPresentationManager private constructor(context: Context) {
         openPresentationOnDisplay(targetDisplay, effectiveInfo)
     }
 
+    // [CLUSTER-LAB-0.7.4] Abre a Presentation do BYD Max no display secundário (fission_* / displayId=1) para validação na Aba 5
+    fun openLabPresentationOnSecondaryDisplay(
+        timeoutMs: Long = 3_000L,
+        pollIntervalMs: Long = 200L,
+    ): Pair<Boolean, String> {
+        attach()
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs.coerceAtLeast(200L)
+        var resolved = ClusterDisplayResolver.resolveDisplay(displayManager)
+        while (resolved == null && SystemClock.elapsedRealtime() < deadline) {
+            try {
+                Thread.sleep(pollIntervalMs.coerceAtLeast(50L))
+            } catch (_: InterruptedException) {
+                break
+            }
+            resolved = ClusterDisplayResolver.resolveDisplay(displayManager)
+        }
+        val target = resolved
+            ?: return false to "Display secundário (fission_* / displayId=1) ausente no DisplayManager"
+        _activeDisplayMode.value = ClusterDisplayMode.FULL_16
+        _displayInfo.value = target.second
+        var opened = false
+        val latch = java.util.concurrent.CountDownLatch(1)
+        mainHandler.post {
+            opened = openPresentationOnDisplay(target.first, target.second)
+            latch.countDown()
+        }
+        latch.await(3, java.util.concurrent.TimeUnit.SECONDS)
+        return opened to if (opened) {
+            "Presentation BYD Max ativa em ${target.second.summary()}"
+        } else {
+            "Falha ao abrir Presentation em ${target.second.summary()}"
+        }
+    }
+
+    // [CLUSTER-LAB-0.7.4] Fecha/dispensa a Presentation do display secundário de forma limpa (Aba 5 / Dead-Man Switch)
+    fun dismissLabPresentation() {
+        mainHandler.post { dismissPresentation() }
+    }
+
     private fun dismissPresentationOnly() {
         val hadPresentation = presentation != null
         try {

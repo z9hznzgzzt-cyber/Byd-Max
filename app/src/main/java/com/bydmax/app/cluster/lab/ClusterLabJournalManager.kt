@@ -229,6 +229,36 @@ class ClusterLabJournalManager(
         next
     }
 
+    /**
+     * Marca `CLEAN` especificamente após instalação bem-sucedida de `.rcc` via `CMDID_5_SET_TRANSLATE`:
+     * preserva `previousNaviType` e registra o comando `CMDID_5_SET_TRANSLATE` com nome do arquivo e SHA-256.
+     */
+    fun markTranslateInstallClean(
+        fileName: String,
+        sha256: String,
+        activeRccPath: String,
+        detail: String,
+    ): ClusterJournalRecord = synchronized(lock) {
+        val now = clockMs()
+        lastActivityMs = now
+        val next = currentRecord.copy(
+            state = ClusterJournalState.CLEAN,
+            updatedAtMs = now,
+            updatedAtIso = ClusterLabPaths.formatIsoTimestamp(now),
+            reason = "translate_rcc_installed",
+            lastCommand = "CMDID_5_SET_TRANSLATE:$fileName sha256=$sha256",
+            restoreBlocked = false,
+            lastRestoreRc = 0,
+            lastRestoreDetail = detail,
+            previousNaviType = currentRecord.previousNaviType,
+            activeRccPath = activeRccPath,
+            stage = "RCC_INSTALLED",
+        )
+        persistLocked(next)
+        logSink("[LAB-JOURNAL] RCC_INSTALLED CLEAN (file=$fileName, sha256=${sha256.take(12)}, prevNavi=${next.previousNaviType})")
+        next
+    }
+
     /** Marca `CLEAN` após restauração em 2 etapas bem-sucedida. */
     fun markCleanPhase2(
         detail: String,

@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import com.bydmax.app.ClusterTelemetryBridge
 import com.bydmax.app.cluster.ClusterDaemonManager
 import com.bydmax.app.cluster.ClusterDaemonSnapshot
+import com.bydmax.app.cluster.ClusterPresentationManager
 import com.bydmax.app.ui.theme.DashboardTheme
 
 /**
@@ -24,8 +25,10 @@ class ClusterLabActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val daemonController = ClusterDaemonManager.controller(this)
+        val presentationManager = ClusterPresentationManager.shared(this)
+        presentationManager.attach()
         telemetryBridge = ClusterTelemetryBridge.shared(this)
-        val labClient = ClusterLabClient(this, daemonController)
+        val labClient = ClusterLabClient(this, daemonController, presentationManager)
         labClient.refreshLocalSnapshots()
         labClient.refreshGearState()
 
@@ -33,6 +36,8 @@ class ClusterLabActivity : ComponentActivity() {
             DashboardTheme {
                 var daemonSnapshot by remember { mutableStateOf(daemonController.snapshot()) }
                 val uiState by labClient.state.collectAsState()
+                val presentationShowing by presentationManager.presentationShowing.collectAsState()
+                val presentationDisplayInfo by presentationManager.displayInfo.collectAsState()
 
                 DisposableEffect(daemonController) {
                     val listener: (ClusterDaemonSnapshot) -> Unit = { next ->
@@ -72,6 +77,8 @@ class ClusterLabActivity : ComponentActivity() {
                     onSelectPhase2Rcc = { fileName -> labClient.selectPhase2Rcc(fileName) },
                     onInstallPhase2RccConfirmed = { fileName -> labClient.installPhase2RccConfirmed(fileName) },
                     onUpdatePhase2Checklist = { transform -> labClient.updateChecklist(transform) },
+                    presentationShowing = presentationShowing,
+                    presentationDisplaySummary = if (presentationDisplayInfo.available) presentationDisplayInfo.summary() else "display secundário ausente",
                 )
             }
         }
