@@ -13,10 +13,14 @@ import java.util.Locale
 object ClusterLabPaths {
     const val LAB_STORAGE_DIR = "/sdcard/Android/data/com.bydmax.app/files/cluster_lab"
     const val BACKUP_ROOT_DIR = "/sdcard/BYDMax/cluster_backup"
+    const val USER_RCC_DIR = "/sdcard/BYDMax/cluster_rcc"
     const val JOURNAL_FILE_PATH = "/data/local/tmp/bydmax_cluster_journal.json"
 
     const val CLUSTER_ROOT_SDCARD = "/sdcard/.cluster"
     const val CLUSTER_ROOT_SYSTEM = "/cluster"
+    const val CLUSTER_TRANSLATE_SDCARD_DIR = "/sdcard/.cluster/translate"
+
+    val RCC_MAGIC_QRES: ByteArray = byteArrayOf(0x71, 0x72, 0x65, 0x73) // "qres"
 
     val CLUSTER_SUBFOLDERS: List<String> = listOf("skin", "carbody", "nfc", "translate")
 

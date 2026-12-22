@@ -103,6 +103,45 @@ data class IntercomStatusInfo(
     val description: String,
 )
 
+/** Resposta decodificada de `CMDID_5_SET_TRANSLATE_RESPOND` (`cmdId=1005`) no Canal 8. */
+data class SetTranslateResponse(
+    val cmdId: Int,
+    val subId: Int,
+    val stateCode: Int,
+    val stateLabel: String,
+    val errorCode: Int,
+    val errorDescription: String,
+    val isSuccess: Boolean,
+    val isIdempotentAlreadyActive: Boolean,
+    val rawMessage: String = "",
+) {
+    fun toMap(): Map<String, Any?> = linkedMapOf(
+        "cmdId" to cmdId,
+        "subId" to subId,
+        "stateCode" to stateCode,
+        "stateLabel" to stateLabel,
+        "errorCode" to errorCode,
+        "errorDescription" to errorDescription,
+        "isSuccess" to isSuccess,
+        "isIdempotentAlreadyActive" to isIdempotentAlreadyActive,
+        "rawMessage" to rawMessage,
+    )
+
+    companion object {
+        fun fromMap(map: Map<String, Any?>): SetTranslateResponse = SetTranslateResponse(
+            cmdId = map.int("cmdId") ?: 0,
+            subId = map.int("subId") ?: 0,
+            stateCode = map.int("stateCode") ?: 0,
+            stateLabel = map.str("stateLabel") ?: "INVÁLIDO",
+            errorCode = map.int("errorCode") ?: 0,
+            errorDescription = map.str("errorDescription").orEmpty(),
+            isSuccess = (map["isSuccess"] as? Boolean) ?: false,
+            isIdempotentAlreadyActive = (map["isIdempotentAlreadyActive"] as? Boolean) ?: false,
+            rawMessage = map.str("rawMessage").orEmpty(),
+        )
+    }
+}
+
 /**
  * Decodificador FlatBuffer completo para `ClusterToPadRes`, trava estrita somente-leitura
  * da Fase 1 no Canal 8 e tabela oficial de códigos de erro `-1..-8` e `9001..9012`.
@@ -124,6 +163,16 @@ object ClusterToPadResCodec {
         IntercomFlatBufferCodec.CMD_SET_NFC,
         IntercomFlatBufferCodec.CMD_SET_TRANSLATE,
     )
+
+    /** Na Fase 2, `cmdId=2, 3, 4` permanecem estritamente BLOQUEADOS em qualquer fluxo. */
+    val FORBIDDEN_PHASE2_CMD_IDS: Set<Int> = setOf(
+        IntercomFlatBufferCodec.CMD_SET_SKIN,
+        IntercomFlatBufferCodec.CMD_SET_CARBODY,
+        IntercomFlatBufferCodec.CMD_SET_NFC,
+    )
+
+    /** Prefixo `inswver` que exige nome sem extensão `.rcc` em `CMDID_5_SET_TRANSLATE`. */
+    const val STRIP_RCC_INSWVER_PREFIX = "DiLink100FZK"
 
     fun subIdLabel(subId: Int): String = when (subId) {
         IntercomFlatBufferCodec.SUBID_QUERY_SKIN_CARBODY -> "SKIN_CARBODY"
@@ -165,6 +214,109 @@ object ClusterToPadResCodec {
             ),
         )
     }
+
+    /**
+     * Normaliza o nome do arquivo para `CMDID_5_SET_TRANSLATE`:
+     * - Remove qualquer prefixo de diretório (`/` ou `\`).
+     * - Remove `.rcc` apenas quando `inswver` começa com `DiLink100FZK`.
+     * - Mantém `.rcc` em `Di3.0`, `6125f` e demais firmwares.
+     */
+    fun normalizeTranslateFileName(fileName: String, inswver: String): String {
+        val baseName = fileName.trim().substringAfterLast('/').substringAfterLast('\\')
+        if (baseName.isEmpty()) return ""
+        return if (inswver.trim().startsWith(STRIP_RCC_INSWVER_PREFIX, ignoreCase = true)) {
+            if (baseName.endsWith(".rcc", ignoreCase = true)) {
+                baseName.dropLast(4)
+            } else {
+                baseName
+            }
+        } else {
+            if (baseName.endsWith(".rcc", ignoreCase = true)) {
+                baseName
+            } else {
+                "$baseName.rcc"
+            }
+        }
+    }
+
+    /**
+     * Codifica `PadToClusterReq` para `CMDID_5_SET_TRANSLATE` (`cmdId=5, subId=0, intParam1=0, strParam1=normalizedName`).
+     */
+    fun encodeSetTranslateRequest(fileName: String, inswver: String): ByteArray {
+        val normalized = normalizeTranslateFileName(fileName, inswver)
+        require(normalized.isNotBlank()) { "fileName inválido para CMDID_5_SET_TRANSLATE" }
+        return encodeFull(
+            ClusterToPadRes(
+                cmdId = IntercomFlatBufferCodec.CMD_SET_TRANSLATE,
+                subId = 0,
+                intParam1 = 0,
+                strParam1 = normalized,
+            ),
+        )
+    }
+
+    /**
+     * Validação estrita para a porta controlada da Fase 2 (`sendPhase2SetTranslate`):
+     * - Bloqueia `cmdId=2, 3, 4` permanentemente.
+     * - Aceita EXCLUSIVAMENTE `cmdId=5, subId=0` com `strParam1` não vazio.
+     */
+    fun validatePhase2SetTranslateOnly(payload: ByteArray): String? {
+        val decoded = decode(payload)
+            ?: return "Payload FlatBuffer inválido para CMDID_5_SET_TRANSLATE"
+        if (decoded.cmdId in FORBIDDEN_PHASE2_CMD_IDS) {
+            return "BLOQUEADO permanentemente na Fase 2: cmdId=${decoded.cmdId} (apenas cmdId=5 controlado)"
+        }
+        if (decoded.cmdId != IntercomFlatBufferCodec.CMD_SET_TRANSLATE) {
+            return "Porta controlada aceita apenas CMDID_5_SET_TRANSLATE (cmdId=5); recebido cmdId=${decoded.cmdId}"
+        }
+        if (decoded.subId != 0) {
+            return "subId inválido para CMDID_5_SET_TRANSLATE: ${decoded.subId} (esperado 0)"
+        }
+        if (decoded.strParam1.isNullOrBlank()) {
+            return "strParam1 vazio em CMDID_5_SET_TRANSLATE"
+        }
+        return null
+    }
+
+    fun setTranslateStateLabel(stateCode: Int): String = when (stateCode) {
+        0 -> "inválido"
+        1 -> "aplicando"
+        2 -> "sucesso"
+        3 -> "falha"
+        4 -> "adiado/não imediato"
+        5 -> "ocupado"
+        else -> "estado_$stateCode"
+    }
+
+    /** Decodifica resposta `cmdId=1005` (`CMDID_5_SET_TRANSLATE_RESPOND`), tratando `9008` como sucesso idempotente. */
+    fun decodeSetTranslateResponse(res: ClusterToPadRes): SetTranslateResponse {
+        val stateCode = res.intParam1
+        val errorCode = res.intParam3
+        val stateLabel = setTranslateStateLabel(stateCode)
+        val errInfo = describeStatus(errorCode)
+        val isIdempotent9008 = errorCode == 9008
+        val ok = (res.cmdId == IntercomFlatBufferCodec.CMD_SET_TRANSLATE_RESPOND) &&
+            (isIdempotent9008 || (stateCode == 2 && errorCode == 0))
+        val msg = buildString {
+            append("cmd=${res.cmdId} estado=$stateCode($stateLabel) erro=$errorCode(${errInfo.description})")
+            if (isIdempotent9008) append(" [idempotente: já ativo]")
+            res.strParam1?.takeIf { it.isNotBlank() }?.let { append(" s1=\"$it\"") }
+        }
+        return SetTranslateResponse(
+            cmdId = res.cmdId,
+            subId = res.subId,
+            stateCode = stateCode,
+            stateLabel = stateLabel,
+            errorCode = errorCode,
+            errorDescription = errInfo.description,
+            isSuccess = ok,
+            isIdempotentAlreadyActive = isIdempotent9008,
+            rawMessage = msg,
+        )
+    }
+
+    fun decodeSetTranslateResponse(bytes: ByteArray): SetTranslateResponse? =
+        decode(bytes)?.let(::decodeSetTranslateResponse)
 
     /**
      * Decodifica todos os 13 slots oficiais da vtable (`offsets 4..28`) de `ClusterToPadRes` / `PadToClusterReq`:
@@ -370,9 +522,9 @@ object ClusterToPadResCodec {
         9005 -> IntercomStatusInfo(9005, "CLUSTER_ERR_9005", true, "Erro Intercom 9005 (falha de verificação/hash)")
         9006 -> IntercomStatusInfo(9006, "CLUSTER_ERR_9006", true, "Erro Intercom 9006 (cluster ocupado)")
         9007 -> IntercomStatusInfo(9007, "CLUSTER_ERR_9007", true, "Erro Intercom 9007 (espaço insuficiente)")
-        9008 -> IntercomStatusInfo(9008, "CLUSTER_ERR_9008", true, "Erro Intercom 9008 (falha ao aplicar no Qt)")
+        9008 -> IntercomStatusInfo(9008, "CLUSTER_ERR_9008", false, "Já ativo (sucesso idempotente)")
         9009 -> IntercomStatusInfo(9009, "CLUSTER_ERR_9009", true, "Erro Intercom 9009 (timeout interno do cluster)")
-        9010 -> IntercomStatusInfo(9010, "CLUSTER_ERR_9010", true, "Erro Intercom 9010 (operação não suportada pelo firmware)")
+        9010 -> IntercomStatusInfo(9010, "CLUSTER_ERR_9010", true, "Operação bloqueada fora de marcha P / não suportada")
         9011 -> IntercomStatusInfo(9011, "CLUSTER_ERR_9011", true, "Erro Intercom 9011 (permissão negada no cluster)")
         9012 -> IntercomStatusInfo(9012, "CLUSTER_ERR_9012", true, "Erro Intercom 9012 (erro interno do cluster)")
         else -> {
@@ -516,6 +668,36 @@ class PassiveChannel8RingBuffer(
                 dec != null &&
                 dec.cmdId == IntercomFlatBufferCodec.CMD_QUERY_RESPOND &&
                 dec.subId == expectedSubId
+            ) {
+                if (matched.compareAndSet(null, event)) {
+                    latch.countDown()
+                }
+            }
+        }
+        listeners.add(listener)
+        return try {
+            triggerSend()
+            latch.await(timeoutMs.coerceAtLeast(50L), TimeUnit.MILLISECONDS)
+            matched.get()
+        } finally {
+            listeners.remove(listener)
+        }
+    }
+
+    /**
+     * Aguarda com timeout real uma resposta `ClusterToPadRes` de `CMDID_5_SET_TRANSLATE_RESPOND` (`cmdId=1005`).
+     */
+    fun awaitSetTranslateResponse(
+        timeoutMs: Long,
+        triggerSend: () -> Unit,
+    ): PassiveChannel8Event? {
+        val latch = CountDownLatch(1)
+        val matched = AtomicReference<PassiveChannel8Event?>(null)
+        val listener: (PassiveChannel8Event) -> Unit = { event ->
+            val dec = event.decoded
+            if (event.channel == IntercomFlatBufferCodec.CHANNEL_INTERCOM &&
+                dec != null &&
+                dec.cmdId == IntercomFlatBufferCodec.CMD_SET_TRANSLATE_RESPOND
             ) {
                 if (matched.compareAndSet(null, event)) {
                     latch.countDown()

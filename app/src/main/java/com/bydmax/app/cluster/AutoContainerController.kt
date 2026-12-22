@@ -82,6 +82,22 @@ class AutoContainerController(
         transport.sendInfo2(channel, payload)
     }
 
+    // [CLUSTER-LAB-0.7.4] Porta controlada Fase 2: permite EXCLUSIVAMENTE cmdId=5 (subId=0); cmdId=2,3,4 seguem BLOQUEADOS
+    fun sendPhase2SetTranslate(payload: ByteArray): AutoContainerCallResult = synchronized(lock) {
+        val rejection = com.bydmax.app.cluster.lab.ClusterToPadResCodec.validatePhase2SetTranslateOnly(payload)
+        if (rejection != null) {
+            return AutoContainerCallResult(success = false, detail = rejection, returnCode = -2)
+        }
+        if (!transport.isServiceAvailable()) {
+            return AutoContainerCallResult(
+                success = false,
+                detail = "Serviço AutoContainer indisponível neste dispositivo",
+                returnCode = -1,
+            )
+        }
+        transport.sendInfo2(IntercomFlatBufferCodec.CHANNEL_INTERCOM, payload)
+    }
+
     /** Envia um comando bruto somente se aprovado pela whitelist estrita. */
     fun sendRawCommand(cmd: Int): AutoContainerCallResult = synchronized(lock) {
         val rejection = validateCommand(cmd)
@@ -276,6 +292,7 @@ class AutoContainerController(
         const val CMD_SPLIT_SCREEN = 17
         const val CMD_ORIGINAL_BYD = 18
         const val CMD_FORBIDDEN_PROFILE_30 = 30
+        const val CMD_FORBIDDEN_PROFILE_31 = 31 // [CLUSTER-LAB-0.7.4]
         const val CMD_CREATE_VIRTUAL_DISPLAY = 35
         const val WAKE_INTERVAL_MS = 1_100L
         const val QUIRK_16_TO_17_DELAY_MS = 1_100L // [CLUSTER-LAB-0.7.4] Intervalo mínimo >= 1100 ms entre sendInfo(1000, ...)
@@ -298,6 +315,9 @@ class AutoContainerController(
             }
             if (cmd == CMD_FORBIDDEN_PROFILE_30) {
                 return "Comando 30 bloqueado permanentemente (layout 12.3\" que trava o painel 8.8\")"
+            }
+            if (cmd == CMD_FORBIDDEN_PROFILE_31) {
+                return "Comando 31 bloqueado em 1280x480 / fora da whitelist permitida ($ALLOWED_COMMANDS)"
             }
             if (cmd !in ALLOWED_COMMANDS) {
                 return "Comando $cmd fora da whitelist permitida ($ALLOWED_COMMANDS)"

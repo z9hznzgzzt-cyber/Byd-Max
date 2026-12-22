@@ -82,6 +82,23 @@ class ClusterTelemetryBridge private constructor(context: Context) {
         _telemetry.value = _telemetry.value.copy(tripB = tripTracker.tripB.value)
     }
 
+    // [CLUSTER-LAB-0.7.4] Leitura fail-closed da marcha real (1 = P) sem fallback otimista
+    fun readRealGearFailClosed(): Triple<Boolean, Int?, String> {
+        if (VehicleCommandController.shared.demo) {
+            return Triple(false, null, "Modo Simular ativo (marcha real indisponível)")
+        }
+        val snap = VehicleFeed.from(appContext).snapshots().value
+            ?: return Triple(false, null, "Telemetria do veículo ainda não recebida")
+        val rawGear = snap.gear?.toInt()
+            ?: return Triple(false, null, "Leitura de marcha ausente (0x21200038)")
+        val label = VehicleSignalCatalog.GEAR.format(rawGear.toDouble())
+        return if (rawGear == 1) {
+            Triple(true, rawGear, "Marcha P confirmada ($rawGear)")
+        } else {
+            Triple(false, rawGear, "Marcha atual: $label (raw=$rawGear — exige P)")
+        }
+    }
+
     fun refreshFromCurrentState() {
         if (VehicleCommandController.shared.demo) {
             val simSpeed = VehicleCommandController.shared.current?.speed ?: 88.0

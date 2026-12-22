@@ -91,11 +91,15 @@ class Version074ClusterLabTest {
         assertTrue(formatted.contains("arrLen=5"))
         assertTrue(formatted.contains("s1=\"skin_default.rcc\""))
 
-        // 2. Mapeamento completo de códigos de erro -1..-8 e 9001..9012
+        // 2. Mapeamento completo de códigos de erro -1..-8 e 9001..9012 (9008 = sucesso idempotente na Fase 2)
         for (errCode in (-8..-1).toList() + (9001..9012).toList()) {
             val info = ClusterToPadResCodec.describeStatus(errCode)
             assertEquals(errCode, info.code)
-            assertTrue("Código $errCode deve ser marcado como erro", info.isError)
+            if (errCode == 9008) {
+                assertFalse("Código 9008 deve ser sucesso idempotente", info.isError)
+            } else {
+                assertTrue("Código $errCode deve ser marcado como erro", info.isError)
+            }
             assertTrue(info.name.isNotBlank())
             assertTrue(info.description.isNotBlank())
         }

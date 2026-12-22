@@ -15,11 +15,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 enum class ClusterJournalState {
     CLEAN,
-    DIRTY;
+    DIRTY,
+    RECOVERY_NEEDED;
 
     companion object {
-        fun fromName(raw: String?): ClusterJournalState =
-            if (raw.equals("DIRTY", ignoreCase = true)) DIRTY else CLEAN
+        fun fromName(raw: String?): ClusterJournalState = when {
+            raw.equals("DIRTY", ignoreCase = true) -> DIRTY
+            raw.equals("RECOVERY_NEEDED", ignoreCase = true) -> RECOVERY_NEEDED
+            else -> CLEAN
+        }
     }
 }
 
@@ -35,6 +39,9 @@ data class ClusterJournalRecord(
     val recoveryCount: Int = 0,
     val deadManEnabled: Boolean = true,
     val deadManTimeoutMs: Long = ClusterLabJournalManager.DEFAULT_DEADMAN_TIMEOUT_MS,
+    val previousNaviType: Int? = null,
+    val activeRccPath: String? = null,
+    val stage: String = "",
 ) {
     fun toMap(): Map<String, Any?> = linkedMapOf(
         "state" to state.name,
@@ -48,6 +55,9 @@ data class ClusterJournalRecord(
         "recoveryCount" to recoveryCount,
         "deadManEnabled" to deadManEnabled,
         "deadManTimeoutMs" to deadManTimeoutMs,
+        "previousNaviType" to previousNaviType,
+        "activeRccPath" to activeRccPath,
+        "stage" to stage,
     )
 
     fun toJson(): String = LabJson.encodePretty(toMap())
@@ -65,6 +75,9 @@ data class ClusterJournalRecord(
             recoveryCount = map.int("recoveryCount") ?: 0,
             deadManEnabled = map.bool("deadManEnabled") ?: true,
             deadManTimeoutMs = map.long("deadManTimeoutMs") ?: ClusterLabJournalManager.DEFAULT_DEADMAN_TIMEOUT_MS,
+            previousNaviType = map.int("previousNaviType"),
+            activeRccPath = map.str("activeRccPath"),
+            stage = map.strOrEmpty("stage"),
         )
 
         fun fromJson(json: String): ClusterJournalRecord? = LabJson.parseObject(json)?.let(::fromMap)
@@ -165,6 +178,83 @@ class ClusterLabJournalManager(
         persistLocked(next)
         logSink("[LAB-JOURNAL] WRITE-BEFORE-SEND -> DIRTY (cmd=$commandLabel, reason=$reason)")
         true to null
+    }
+
+    /** Grava journal `DIRTY` (*write-before-send*) com metadados completos da Fase 2. */
+    fun markDirtyForPhase2(
+        stage: String,
+        commandLabel: String,
+        reason: String,
+        previousNaviType: Int? = null,
+        activeRccPath: String? = null,
+    ): Pair<Boolean, String?> = synchronized(lock) {
+        val (allowed, blockReason) = canActivateProjection()
+        if (!allowed) {
+            return false to blockReason
+        }
+        val now = clockMs()
+        lastActivityMs = now
+        val next = currentRecord.copy(
+            state = ClusterJournalState.DIRTY,
+            updatedAtMs = now,
+            updatedAtIso = ClusterLabPaths.formatIsoTimestamp(now),
+            reason = reason,
+            lastCommand = commandLabel,
+            previousNaviType = previousNaviType ?: currentRecord.previousNaviType,
+            activeRccPath = activeRccPath ?: currentRecord.activeRccPath,
+            stage = stage,
+        )
+        persistLocked(next)
+        logSink("[LAB-JOURNAL] PHASE2 WRITE-BEFORE-SEND -> DIRTY (stage=$stage, cmd=$commandLabel, prevNavi=$previousNaviType)")
+        true to null
+    }
+
+    /** Marca `RECOVERY_NEEDED` quando o Dead-Man Switch falha ao restaurar em 2 etapas. */
+    fun markRecoveryNeeded(detail: String, rc: Int): ClusterJournalRecord = synchronized(lock) {
+        val now = clockMs()
+        lastActivityMs = now
+        val next = currentRecord.copy(
+            state = ClusterJournalState.RECOVERY_NEEDED,
+            updatedAtMs = now,
+            updatedAtIso = ClusterLabPaths.formatIsoTimestamp(now),
+            reason = "deadman_recovery_failed",
+            restoreBlocked = true,
+            lastRestoreRc = rc,
+            lastRestoreDetail = detail,
+            recoveryCount = currentRecord.recoveryCount + 1,
+            stage = "RECOVERY_NEEDED",
+        )
+        persistLocked(next)
+        logSink("[LAB-JOURNAL] RECOVERY_NEEDED rc=$rc detail=$detail")
+        next
+    }
+
+    /** Marca `CLEAN` após restauração em 2 etapas bem-sucedida. */
+    fun markCleanPhase2(
+        detail: String,
+        stage: String = "RESTORED",
+        isAutoRecovery: Boolean = false,
+        activeRccPath: String? = currentRecord.activeRccPath,
+    ): ClusterJournalRecord = synchronized(lock) {
+        val now = clockMs()
+        lastActivityMs = now
+        val next = currentRecord.copy(
+            state = ClusterJournalState.CLEAN,
+            updatedAtMs = now,
+            updatedAtIso = ClusterLabPaths.formatIsoTimestamp(now),
+            reason = if (isAutoRecovery) "deadman_two_stage_clean" else "two_stage_restore_clean",
+            lastCommand = "18->1100ms->0+1007",
+            restoreBlocked = false,
+            lastRestoreRc = 0,
+            lastRestoreDetail = detail,
+            recoveryCount = if (isAutoRecovery) currentRecord.recoveryCount + 1 else currentRecord.recoveryCount,
+            previousNaviType = null,
+            activeRccPath = activeRccPath,
+            stage = stage,
+        )
+        persistLocked(next)
+        logSink("[LAB-JOURNAL] CLEAN (stage=$stage, auto=$isAutoRecovery, detail=$detail)")
+        next
     }
 
     /**

@@ -27,6 +27,13 @@ class ClusterLabDaemonBridge(
     val backupManager: ClusterLabBackupManager = ClusterLabBackupManager(),
     val journalManager: ClusterLabJournalManager = ClusterLabJournalManager(),
     private val clockMs: () -> Long = System::currentTimeMillis,
+    val phase2Controller: ClusterPhase2Controller = ClusterPhase2Controller(
+        controller = controller,
+        passiveBuffer = passiveBuffer,
+        backupManager = backupManager,
+        journalManager = journalManager,
+        clockMs = clockMs,
+    ),
 ) {
     val recorder: ClusterLabSessionRecorder = ClusterLabSessionRecorder(
         probes = probes,
@@ -67,11 +74,8 @@ class ClusterLabDaemonBridge(
             )
         }
 
-        // Recuperação automática no boot/reinício do daemon caso o journal tenha ficado DIRTY
-        journalManager.recoverIfDirtyOnStartup(
-            serviceAvailable = { controller.isServiceAvailable() },
-            sendCommand = { cmd -> controller.sendRawCommand(cmd) },
-        )
+        // Dead-Man Switch no boot/reinício do daemon: se journal DIRTY, restaura 2 etapas (18->0 + Txn 6), sem cmdId=5
+        phase2Controller.runDeadManSwitchIfDirty()
 
         // Inicia dead-man switch em background para sessões DIRTY abandonadas
         journalManager.startDeadManMonitor(
@@ -254,6 +258,38 @@ class ClusterLabDaemonBridge(
                 Triple(true, "Dead-man switch atualizado (enabled=$enabled, timeout=${rec.deadManTimeoutMs}ms)", LabJson.encode(rec.toMap()))
             }
 
+            ACTION_PHASE2_STATUS -> {
+                val snap = phase2Controller.buildStatusSnapshot()
+                Triple(true, "Fase 2 atualizada (1001/4=${if (snap.translateState.available) "ok" else "n/d"})", LabJson.encode(snap.toMap()))
+            }
+
+            ACTION_PHASE2_START_PROJECTION -> {
+                val res = phase2Controller.startControlledProjection()
+                Triple(res.ok, res.detail, LabJson.encode(res.toMap()))
+            }
+
+            ACTION_PHASE2_RESTORE_TWO_STAGE -> {
+                val res = phase2Controller.stopAndRestoreTwoStage(isAutoRecovery = false)
+                Triple(res.ok, res.detail, LabJson.encode(res.toMap()))
+            }
+
+            ACTION_PHASE2_INSTALL_RCC -> {
+                val fileName = args.str("fileName").orEmpty()
+                val isParkConfirmed = args.bool("isParkConfirmed") ?: false
+                val parkDetail = args.str("parkDetail").orEmpty()
+                val confirmed = args.bool("confirmed") ?: false
+                val inswver = args.str("inswver")?.takeIf { it.isNotBlank() }
+                    ?: probes.readSystemEnv().inswver
+                val res = phase2Controller.installTranslateRcc(
+                    fileName = fileName,
+                    inswver = inswver,
+                    isParkConfirmed = isParkConfirmed,
+                    parkDetail = parkDetail,
+                    manualConfirmed = confirmed,
+                )
+                Triple(res.ok, res.detail, LabJson.encode(res.toMap()))
+            }
+
             else -> Triple(false, "Ação Lab desconhecida: ${action ?: "null"}", "{}")
         }
     }
@@ -330,5 +366,9 @@ class ClusterLabDaemonBridge(
         const val ACTION_JOURNAL_STATUS = "journal_status"
         const val ACTION_JOURNAL_TEST_SAFE_RETURN = "journal_test_safe_return"
         const val ACTION_JOURNAL_CONFIG_DEADMAN = "journal_config_deadman"
+        const val ACTION_PHASE2_STATUS = "phase2_status"
+        const val ACTION_PHASE2_START_PROJECTION = "phase2_start_projection"
+        const val ACTION_PHASE2_RESTORE_TWO_STAGE = "phase2_restore_two_stage"
+        const val ACTION_PHASE2_INSTALL_RCC = "phase2_install_rcc"
     }
 }

@@ -1,7 +1,5 @@
 package com.bydmax.app.cluster.lab
 
-import android.os.IBinder
-import android.os.Parcel
 import com.bydmax.app.cluster.AndroidAutoContainerTransport
 import com.bydmax.app.cluster.AutoContainerCallResult
 import com.bydmax.app.cluster.AutoContainerController
@@ -503,152 +501,10 @@ class ClusterLabProbes(
 
         /**
          * Leitura estritamente SOMENTE-LEITURA de `INSTRUMENT_NAVI_TYPE` (`device=1007`,
-         * `feature=0x40C03032` / `1086337074`) via `autoservice` sob UID 2000.
-         * Trata ausência, SecurityException ou erro SDK de forma graciosa.
+         * `feature=0x40C03032` / `1086337074`) via transação Binder direta `autoservice` Txn 5.
+         * Trata ausência/emulador/falha de forma graciosa sem crash.
          */
-        fun defaultReadInstrumentNaviType(): InstrumentNaviTypeInfo {
-            val deviceId = InstrumentNaviTypeInfo.DEVICE_INSTRUMENT
-            val featureId = InstrumentNaviTypeInfo.FEATURE_INSTRUMENT_NAVI_TYPE
-
-            // 1. Tentativa via ServiceManager.getService("autoservice") + reflexão de getters read-only
-            try {
-                val sm = Class.forName("android.os.ServiceManager")
-                val getService = sm.getMethod("getService", String::class.java)
-                val binder = getService.invoke(null, "autoservice") as? IBinder
-                if (binder != null) {
-                    val descriptor = runCatching { binder.interfaceDescriptor }.getOrNull()
-                    val candidateInterfaces = buildList {
-                        if (!descriptor.isNullOrBlank()) add(descriptor)
-                        add("android.hardware.bydauto.IBYDAutoService")
-                        add("android.hardware.IBYDAutoService")
-                        add("com.byd.autoservice.IAutoService")
-                    }
-                    for (ifaceName in candidateInterfaces) {
-                        val stub = runCatching { Class.forName("$ifaceName\$Stub") }.getOrNull() ?: continue
-                        val proxy = runCatching {
-                            stub.getMethod("asInterface", IBinder::class.java).invoke(null, binder)
-                        }.getOrNull() ?: continue
-                        val readOnlyGetter = proxy.javaClass.methods.firstOrNull { m ->
-                            val lower = m.name.lowercase()
-                            (lower == "get" || lower == "getint" || lower == "getintvalue" || lower == "getvalue" || lower == "getfeaturevalue") &&
-                                !lower.startsWith("set") &&
-                                m.parameterTypes.size == 2 &&
-                                m.parameterTypes[0] == Int::class.javaPrimitiveType &&
-                                m.parameterTypes[1] == Int::class.javaPrimitiveType
-                        }
-                        if (readOnlyGetter != null) {
-                            val raw = (readOnlyGetter.invoke(proxy, deviceId, featureId) as? Number)?.toInt()
-                            if (raw != null && isValidBydAutoInt(raw)) {
-                                return InstrumentNaviTypeInfo(
-                                    available = true,
-                                    rawValue = raw,
-                                    label = InstrumentNaviTypeInfo.labelForValue(raw),
-                                    methodUsed = "autoservice:${readOnlyGetter.name}(1007, 0x40C03032)",
-                                    detail = "Leitura Binder ok (raw=$raw)",
-                                )
-                            } else if (raw != null) {
-                                return InstrumentNaviTypeInfo.unavailable(
-                                    detail = "autoservice:${readOnlyGetter.name} retornou sentinela/erro=$raw",
-                                    methodUsed = "autoservice:${readOnlyGetter.name}",
-                                )
-                            }
-                        }
-                    }
-
-                    // 2. Fallback: tentativa via dumpsys autoservice (100% passivo/read-only)
-                    val dump = AndroidAutoContainerTransport.defaultShellRunner(listOf("dumpsys", "autoservice"))
-                    if (dump.exitCode == 0 && dump.stdout.isNotBlank()) {
-                        val parsed = parseNaviTypeFromDumpsys(dump.stdout)
-                        if (parsed != null) {
-                            return InstrumentNaviTypeInfo(
-                                available = true,
-                                rawValue = parsed,
-                                label = InstrumentNaviTypeInfo.labelForValue(parsed),
-                                methodUsed = "dumpsys autoservice",
-                                detail = "Extraído de dumpsys autoservice (raw=$parsed)",
-                            )
-                        }
-                    }
-
-                    // 3. Fallback controlado: transação Binder apenas se o código getInt existir em Stub
-                    val viaStubTxn = tryReadViaStubTransaction(binder, descriptor, deviceId, featureId)
-                    if (viaStubTxn != null) return viaStubTxn
-
-                    return InstrumentNaviTypeInfo.unavailable(
-                        detail = "Serviço autoservice presente (descriptor=${descriptor ?: "?"}), mas sem getter read-only compatível para 1007/0x40C03032",
-                        methodUsed = "autoservice:reflection",
-                    )
-                }
-            } catch (t: Throwable) {
-                val cause = t.cause ?: t
-                return InstrumentNaviTypeInfo.unavailable(
-                    detail = "Falha ao consultar autoservice: ${cause.javaClass.simpleName}: ${cause.message}",
-                    methodUsed = "autoservice:exception",
-                )
-            }
-
-            return InstrumentNaviTypeInfo.unavailable(
-                detail = "Serviço autoservice ausente no ServiceManager (dispositivo não-BYD ou sem HAL)",
-                methodUsed = "service_unavailable",
-            )
-        }
-
-        private fun tryReadViaStubTransaction(
-            binder: IBinder,
-            descriptor: String?,
-            deviceId: Int,
-            featureId: Int,
-        ): InstrumentNaviTypeInfo? {
-            if (descriptor.isNullOrBlank()) return null
-            val stubClass = runCatching { Class.forName("$descriptor\$Stub") }.getOrNull() ?: return null
-            val txnField = stubClass.declaredFields.firstOrNull { f ->
-                val n = f.name.uppercase()
-                (n == "TRANSACTION_GET" || n == "TRANSACTION_GETINT" || n == "TRANSACTION_GETINTVALUE" || n == "TRANSACTION_GETVALUE") &&
-                    f.type == Int::class.javaPrimitiveType
-            } ?: return null
-            txnField.isAccessible = true
-            val code = runCatching { txnField.getInt(null) }.getOrNull() ?: return null
-            var data: Parcel? = null
-            var reply: Parcel? = null
-            return try {
-                data = Parcel.obtain()
-                reply = Parcel.obtain()
-                data.writeInterfaceToken(descriptor)
-                data.writeInt(deviceId)
-                data.writeInt(featureId)
-                if (binder.transact(code, data, reply, 0)) {
-                    reply.readException()
-                    val raw = if (reply.dataAvail() >= 4) reply.readInt() else null
-                    if (raw != null && isValidBydAutoInt(raw)) {
-                        InstrumentNaviTypeInfo(
-                            available = true,
-                            rawValue = raw,
-                            label = InstrumentNaviTypeInfo.labelForValue(raw),
-                            methodUsed = "autoservice:${txnField.name}",
-                            detail = "Transação Binder ok (raw=$raw)",
-                        )
-                    } else {
-                        null
-                    }
-                } else {
-                    null
-                }
-            } catch (_: Throwable) {
-                null
-            } finally {
-                try { data?.recycle() } catch (_: Throwable) {}
-                try { reply?.recycle() } catch (_: Throwable) {}
-            }
-        }
-
-        internal fun parseNaviTypeFromDumpsys(dump: String): Int? {
-            val regex = Regex("""(?:INSTRUMENT_NAVI_TYPE|40[cC]03032|1086337074)[^\d-]{0,24}(-?\d+)""")
-            val match = regex.find(dump) ?: return null
-            val v = match.groupValues[1].toIntOrNull() ?: return null
-            return if (isValidBydAutoInt(v)) v else null
-        }
-
-        private fun isValidBydAutoInt(value: Int): Boolean =
-            value in 0..1000 && value != 65535 && value != -10011 && value != -10013
+        fun defaultReadInstrumentNaviType(): InstrumentNaviTypeInfo =
+            ClusterAutoServiceBinder.readInstrumentNaviType()
     }
 }

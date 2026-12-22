@@ -55,10 +55,11 @@ enum class ClusterLabTab(val label: String) {
     SNAPSHOTS("2. Snapshots & Diff"),
     RECORDER("3. Gravador de Sessão"),
     BACKUP_SAFETY("4. Backup & Segurança"),
+    PHASE2("5. Fase 2"),
 }
 
 /**
- * Interface Jetpack Compose do Laboratório de Engenharia do Cluster (Versão 0.7.4 · Fase 1).
+ * Interface Jetpack Compose do Laboratório de Engenharia do Cluster (Versão 0.7.4 · Fase 2).
  * Projetada para alta legibilidade no painel 12,8" (1920×1080), reutilizando `DashboardTheme` (`ui/theme/`).
  */
 @Composable
@@ -86,11 +87,18 @@ fun ClusterLabScreen(
     onRestoreBackupConfirmed: (String) -> Unit,
     onTestSafeReturn: () -> Unit,
     onConfigureDeadMan: (Boolean, Long) -> Unit,
+    onRefreshPhase2: () -> Unit = {},
+    onStartPhase2Projection: () -> Unit = {},
+    onRestorePhase2TwoStage: () -> Unit = {},
+    onSelectPhase2Rcc: (String) -> Unit = {},
+    onInstallPhase2RccConfirmed: (String) -> Unit = {},
+    onUpdatePhase2Checklist: ((Phase2ValidationChecklist) -> Phase2ValidationChecklist) -> Unit = {},
 ) {
     val colors = MaterialTheme.colors
     val muted = colors.onSurface.copy(alpha = 0.72f)
     var activeTab by remember { mutableStateOf(ClusterLabTab.PROBE) }
     var pendingRestoreBackup by remember { mutableStateOf<BackupManifest?>(null) }
+    var pendingInstallRcc by remember { mutableStateOf<RccCandidateInfo?>(null) }
 
     val daemonActive = daemonSnapshot.status == ClusterDaemonStatus.ACTIVE
 
@@ -142,6 +150,51 @@ fun ClusterLabScreen(
         )
     }
 
+    // Diálogo explícito de confirmação para instalação CMDID_5_SET_TRANSLATE em marcha P
+    pendingInstallRcc?.let { rcc ->
+        AlertDialog(
+            onDismissRequest = { pendingInstallRcc = null },
+            backgroundColor = colors.surface,
+            title = {
+                Text(
+                    "Confirmar Instalação .rcc (Marcha P)",
+                    color = colors.onSurface,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    "Instalar '${rcc.fileName}' (${formatBytes(rcc.sizeBytes)}) via CMDID_5_SET_TRANSLATE?\n\n" +
+                        "Travas ativas:\n• Marcha P: ${uiState.parkStatusDetail}\n" +
+                        "• Header 'qres': ${if (rcc.isQresValid) "OK" else "INVÁLIDO"}\n" +
+                        "• Compatibilidade uiVersion: ${if (rcc.matchesUiVersion) "OK" else "INVÁLIDO"}\n" +
+                        "• Backup automático SHA-256 de /sdcard/.cluster/translate\n" +
+                        "• Journal DIRTY write-before-send antes da cópia e envio",
+                    color = colors.onSurface,
+                    fontSize = 13.sp,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val name = rcc.fileName
+                        pendingInstallRcc = null
+                        onInstallPhase2RccConfirmed(name)
+                    },
+                    enabled = uiState.isParkConfirmed && rcc.eligible,
+                    colors = ButtonDefaults.buttonColors(Color(0xFFE67E22), Color.White),
+                ) {
+                    Text("Instalar em Marcha P")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingInstallRcc = null }) {
+                    Text("Cancelar", color = colors.onSurface)
+                }
+            },
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -159,13 +212,13 @@ fun ClusterLabScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Lab Engenharia Cluster · 0.7.4 (Fase 1)",
+                    text = "Lab Engenharia Cluster · 0.7.4 (Fase 2)",
                     color = colors.onBackground,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Somente-Leitura no Canal 8 (CMDID_2..5 bloqueados) · Whitelist type=1000 {0,16,17,18,35} ≥ 1100 ms",
+                    text = "Canal 8 controlado (cmdId=2..4 bloqueados) · Whitelist type=1000 {0,16,17,18,35} ≥ 1100 ms",
                     color = muted,
                     fontSize = 12.sp,
                 )
@@ -176,10 +229,14 @@ fun ClusterLabScreen(
                 color = if (daemonActive) Color(0xFF2ECC71) else colors.secondary,
             )
             Spacer(Modifier.width(8.dp))
-            val journalDirty = uiState.journalRecord.state == ClusterJournalState.DIRTY
+            val journalColor = when (uiState.journalRecord.state) {
+                ClusterJournalState.CLEAN -> Color(0xFF2ECC71)
+                ClusterJournalState.DIRTY -> Color(0xFFE67E22)
+                ClusterJournalState.RECOVERY_NEEDED -> Color(0xFFE74C3C)
+            }
             StatusChip(
                 text = "Journal: ${uiState.journalRecord.state.name}",
-                color = if (journalDirty) Color(0xFFE67E22) else Color(0xFF2ECC71),
+                color = journalColor,
             )
             Spacer(Modifier.width(10.dp))
             if (!daemonActive) {
@@ -254,6 +311,7 @@ fun ClusterLabScreen(
                             activeTab = tab
                             if (tab == ClusterLabTab.SNAPSHOTS) onRefreshSnapshots()
                             if (tab == ClusterLabTab.BACKUP_SAFETY) onRefreshBackupsAndJournal()
+                            if (tab == ClusterLabTab.PHASE2) onRefreshPhase2()
                         }
                         .testTag("lab_tab_${tab.name}"),
                     contentAlignment = Alignment.Center,
@@ -316,6 +374,17 @@ fun ClusterLabScreen(
                     onRequestRestoreBackup = { pendingRestoreBackup = it },
                     onTestSafeReturn = onTestSafeReturn,
                     onConfigureDeadMan = onConfigureDeadMan,
+                )
+
+                ClusterLabTab.PHASE2 -> Phase2Tab(
+                    daemonActive = daemonActive,
+                    uiState = uiState,
+                    onRefreshPhase2 = onRefreshPhase2,
+                    onStartProjection = onStartPhase2Projection,
+                    onRestoreTwoStage = onRestorePhase2TwoStage,
+                    onSelectRcc = onSelectPhase2Rcc,
+                    onRequestInstallRcc = { pendingInstallRcc = it },
+                    onUpdateChecklist = onUpdatePhase2Checklist,
                 )
             }
         }
@@ -1018,4 +1087,153 @@ private fun formatBytes(bytes: Long): String = when {
     bytes >= 1024L * 1024L -> String.format("%.2f MB", bytes / (1024.0 * 1024.0))
     bytes >= 1024L -> String.format("%.1f KB", bytes / 1024.0)
     else -> "$bytes B"
+}
+
+@Composable
+private fun Phase2Tab(
+    daemonActive: Boolean,
+    uiState: ClusterLabUiState,
+    onRefreshPhase2: () -> Unit,
+    onStartProjection: () -> Unit,
+    onRestoreTwoStage: () -> Unit,
+    onSelectRcc: (String) -> Unit,
+    onRequestInstallRcc: (RccCandidateInfo) -> Unit,
+    onUpdateChecklist: ((Phase2ValidationChecklist) -> Phase2ValidationChecklist) -> Unit,
+) {
+    val colors = MaterialTheme.colors
+    val muted = colors.onSurface.copy(alpha = 0.72f)
+    val p2 = uiState.phase2Status
+    val selectedCandidate = p2.rccCandidates.firstOrNull { it.fileName == uiState.phase2SelectedRcc }
+
+    LabCard("Estado Atual · 1001/4, Marcha P, INSTRUMENT_NAVI_TYPE e Journal") {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatusChip(
+                text = if (uiState.isParkConfirmed) "MARCHA P OK" else "MARCHA P NÃO CONFIRMADA",
+                color = if (uiState.isParkConfirmed) Color(0xFF2ECC71) else Color(0xFFE74C3C),
+            )
+            StatusChip(
+                text = "Journal: ${p2.journal.state.name}",
+                color = when (p2.journal.state) {
+                    ClusterJournalState.CLEAN -> Color(0xFF2ECC71)
+                    ClusterJournalState.DIRTY -> Color(0xFFE67E22)
+                    ClusterJournalState.RECOVERY_NEEDED -> Color(0xFFE74C3C)
+                },
+            )
+            OutlinedButton(
+                onClick = onRefreshPhase2,
+                enabled = daemonActive && !uiState.busy,
+                shape = DashboardShapes.ButtonShape,
+            ) {
+                Text("Atualizar", color = colors.onSurface, fontSize = 12.sp)
+            }
+        }
+        LabKvRow("1001/4 uiVersion", p2.translateState.uiVersion.ifBlank { "(indisponível)" })
+        LabKvRow("1001/4 .rcc ativo", p2.translateState.activeRccPath.ifBlank { "(vazio)" })
+        LabKvRow("Marcha real", uiState.parkStatusDetail)
+        LabKvRow("INSTRUMENT_NAVI_TYPE (1007)", "${p2.naviType.label} [${p2.naviType.methodUsed}]")
+        LabKvRow("previousNaviType salvo", p2.journal.previousNaviType?.toString() ?: "(nenhum)")
+        if (p2.journal.stage.isNotBlank()) LabKvRow("Etapa journal", p2.journal.stage)
+    }
+
+    LabCard("Fluxo Diário Controlado (type=1000 {0,16,17,18,35} ≥ 1100 ms)") {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(
+                onClick = onStartProjection,
+                enabled = daemonActive && !uiState.busy,
+                modifier = Modifier.weight(1f).height(48.dp).testTag("lab_phase2_start_projection_btn"),
+                shape = DashboardShapes.ButtonShape,
+                colors = ButtonDefaults.buttonColors(colors.primary, colors.onPrimary),
+            ) {
+                Text("Iniciar Projeção (16→35)", fontWeight = FontWeight.Bold)
+            }
+            Button(
+                onClick = onRestoreTwoStage,
+                enabled = daemonActive && !uiState.busy,
+                modifier = Modifier.weight(1f).height(48.dp).testTag("lab_phase2_restore_two_stage_btn"),
+                shape = DashboardShapes.ButtonShape,
+                colors = ButtonDefaults.buttonColors(Color(0xFF2E7D32), Color.White),
+            ) {
+                Text("Restaurar 2 Etapas (18→0 + 1007)", fontWeight = FontWeight.Bold)
+            }
+        }
+        uiState.phase2LastTransitionResult?.let { tr ->
+            Text(
+                text = "Última transição: ok=${tr.ok} cmds=${tr.sentCommands} naviRestored=${tr.naviRestored} · ${tr.detail}",
+                color = if (tr.ok) Color(0xFF2ECC71) else colors.secondary,
+                fontSize = 12.sp,
+            )
+        }
+    }
+
+    LabCard("Instalar .rcc Próprio (/sdcard/BYDMax/cluster_rcc/ · Marcha P)") {
+        Text(
+            "Nenhum .rcc é embutido no app. Coloque seu arquivo em /sdcard/BYDMax/cluster_rcc/. " +
+                "Travas fail-closed: Marcha P, magic 'qres', prefixo uiVersion de 1001/4, backup SHA-256 e journal DIRTY. cmdId=2..4 bloqueados.",
+            color = muted,
+            fontSize = 11.sp,
+        )
+        if (p2.rccCandidates.isEmpty()) {
+            Text("Nenhum arquivo encontrado em /sdcard/BYDMax/cluster_rcc/.", color = muted, fontSize = 12.sp)
+        } else {
+            p2.rccCandidates.forEach { cand ->
+                val selected = cand.fileName == uiState.phase2SelectedRcc
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (selected) colors.primary.copy(alpha = 0.16f) else colors.background.copy(alpha = 0.6f))
+                        .border(1.dp, if (selected) colors.primary else colors.onSurface.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                        .clickable { onSelectRcc(cand.fileName) }
+                        .padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(cand.fileName, color = colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("${formatBytes(cand.sizeBytes)} · ${cand.validationMessage}", color = muted, fontSize = 11.sp)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StatusChip(if (cand.isQresValid) "qres OK" else "SEM qres", if (cand.isQresValid) Color(0xFF2ECC71) else Color(0xFFE74C3C))
+                        StatusChip(if (cand.matchesUiVersion) "VER OK" else "VER≠", if (cand.matchesUiVersion) Color(0xFF2ECC71) else Color(0xFFE67E22))
+                    }
+                }
+            }
+        }
+        Button(
+            onClick = { selectedCandidate?.let(onRequestInstallRcc) },
+            enabled = daemonActive && !uiState.busy && uiState.isParkConfirmed && selectedCandidate?.eligible == true,
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("lab_phase2_install_rcc_btn"),
+            shape = DashboardShapes.ButtonShape,
+            colors = ButtonDefaults.buttonColors(Color(0xFFE67E22), Color.White),
+        ) {
+            Text("Instalar .rcc (Marcha P)", fontWeight = FontWeight.Bold)
+        }
+        uiState.phase2LastInstallResult?.let { ir ->
+            Text(
+                text = "Última instalação: ok=${ir.ok} · ${ir.detail}",
+                color = if (ir.ok) Color(0xFF2ECC71) else colors.secondary,
+                fontSize = 12.sp,
+            )
+        }
+    }
+
+    LabCard("Checklist Persistente de Validação Física") {
+        val c = uiState.phase2Checklist
+        ChecklistRow("Tela cheia sem barras", c.fullscreenNoBars) { v -> onUpdateChecklist { it.copy(fullscreenNoBars = v) } }
+        ChecklistRow("Alerta de porta aberta", c.doorOpenAlert) { v -> onUpdateChecklist { it.copy(doorOpenAlert = v) } }
+        ChecklistRow("Alerta de cinto", c.seatbeltAlert) { v -> onUpdateChecklist { it.copy(seatbeltAlert = v) } }
+        ChecklistRow("Retorno ao painel BYD", c.returnToBydPanel) { v -> onUpdateChecklist { it.copy(returnToBydPanel = v) } }
+    }
+}
+
+@Composable
+private fun ChecklistRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, color = MaterialTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
 }

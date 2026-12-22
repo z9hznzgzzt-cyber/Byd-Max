@@ -1,6 +1,7 @@
 package com.bydmax.app.cluster.lab
 
 import android.content.Context
+import com.bydmax.app.ClusterTelemetryBridge
 import com.bydmax.app.cluster.ClusterDaemonControllerClient
 import com.bydmax.app.cluster.ClusterDaemonManager
 import com.bydmax.app.cluster.lab.LabJson.arr
@@ -11,10 +12,17 @@ import java.io.File
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executors
 
+data class Phase2ValidationChecklist(
+    val fullscreenNoBars: Boolean = false,
+    val doorOpenAlert: Boolean = false,
+    val seatbeltAlert: Boolean = false,
+    val returnToBydPanel: Boolean = false,
+)
+
 data class ClusterLabUiState(
     val busy: Boolean = false,
     val busyMessage: String = "",
-    val statusBanner: String = "Pronto · Fase 1 (100% somente-leitura no Canal 8)",
+    val statusBanner: String = "Pronto · Fase 2 (100% controlado · cmdId=2..4 bloqueados)",
     val errorBanner: String? = null,
     val lastProbeSnapshot: ClusterLabSnapshot? = null,
     val passiveEvents: List<PassiveChannel8Event> = emptyList(),
@@ -29,6 +37,13 @@ data class ClusterLabUiState(
     val lastRestoreResult: BackupRestoreResult? = null,
     val journalRecord: ClusterJournalRecord = ClusterJournalRecord(),
     val lastSafeReturnResult: SafeReturnExecutionResult? = null,
+    val phase2Status: Phase2StatusSnapshot = Phase2StatusSnapshot(),
+    val phase2SelectedRcc: String? = null,
+    val phase2LastInstallResult: Phase2InstallResult? = null,
+    val phase2LastTransitionResult: Phase2TransitionResult? = null,
+    val isParkConfirmed: Boolean = false,
+    val parkStatusDetail: String = "Telemetria de marcha ainda não lida",
+    val phase2Checklist: Phase2ValidationChecklist = Phase2ValidationChecklist(),
 )
 
 /**
@@ -44,8 +59,155 @@ class ClusterLabClient(
         Thread(r, "bydmax-cluster-lab-io").apply { isDaemon = true }
     }
 
-    private val _state = MutableStateFlow(ClusterLabUiState())
+    private val checklistPrefs = context.getSharedPreferences(CHECKLIST_PREFS_NAME, Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(ClusterLabUiState(phase2Checklist = loadChecklist()))
     val state: StateFlow<ClusterLabUiState> = _state.asStateFlow()
+
+    fun refreshGearState() {
+        val (isPark, _, detail) = ClusterTelemetryBridge.shared(context).readRealGearFailClosed()
+        updateState { it.copy(isParkConfirmed = isPark, parkStatusDetail = detail) }
+    }
+
+    fun updateChecklist(transform: (Phase2ValidationChecklist) -> Phase2ValidationChecklist) {
+        updateState { cur ->
+            val next = transform(cur.phase2Checklist)
+            saveChecklist(next)
+            cur.copy(phase2Checklist = next)
+        }
+    }
+
+    fun selectPhase2Rcc(fileName: String) {
+        updateState { it.copy(phase2SelectedRcc = fileName) }
+    }
+
+    fun refreshPhase2Status() {
+        refreshGearState()
+        runLabTask("Consultando estado Fase 2 (1001/4, Txn 5, /sdcard/BYDMax/cluster_rcc/, journal)…") {
+            val resp = daemonClient.sendLabActionBlocking(ClusterLabDaemonBridge.ACTION_PHASE2_STATUS)
+            val snap = resp.labData?.let(LabJson::parseObject)?.let(Phase2StatusSnapshot::fromMap)
+            if (!resp.ok || snap == null) {
+                failTask(resp.detail ?: resp.error ?: "Falha ao ler status da Fase 2")
+                return@runLabTask
+            }
+            updateState { cur ->
+                val selected = cur.phase2SelectedRcc?.takeIf { sel -> snap.rccCandidates.any { it.fileName == sel } }
+                    ?: snap.rccCandidates.firstOrNull { it.eligible }?.fileName
+                    ?: snap.rccCandidates.firstOrNull()?.fileName
+                cur.copy(
+                    busy = false,
+                    busyMessage = "",
+                    statusBanner = "Fase 2: ${snap.translateState.detail}",
+                    errorBanner = null,
+                    phase2Status = snap,
+                    phase2SelectedRcc = selected,
+                    journalRecord = snap.journal,
+                )
+            }
+        }
+    }
+
+    fun startPhase2Projection() {
+        runLabTask("Iniciando projeção controlada (1001/4 → Txn 5 → DIRTY → 16 → 35)…") {
+            val resp = daemonClient.sendLabActionBlocking(
+                ClusterLabDaemonBridge.ACTION_PHASE2_START_PROJECTION,
+                readTimeoutMs = 20_000,
+            )
+            val res = resp.labData?.let(LabJson::parseObject)?.let(Phase2TransitionResult::fromMap)
+            if (res == null) {
+                failTask(resp.detail ?: resp.error ?: "Falha ao iniciar projeção controlada")
+                return@runLabTask
+            }
+            updateState {
+                it.copy(
+                    busy = false,
+                    busyMessage = "",
+                    statusBanner = res.detail,
+                    errorBanner = if (res.ok) null else res.detail,
+                    journalRecord = res.journal,
+                    phase2LastTransitionResult = res,
+                    phase2Status = it.phase2Status.copy(journal = res.journal),
+                )
+            }
+        }
+    }
+
+    fun restorePhase2TwoStage() {
+        runLabTask("Executando restauração em 2 etapas (18 → 0 + Txn 6 1007)…") {
+            val resp = daemonClient.sendLabActionBlocking(
+                ClusterLabDaemonBridge.ACTION_PHASE2_RESTORE_TWO_STAGE,
+                readTimeoutMs = 20_000,
+            )
+            val res = resp.labData?.let(LabJson::parseObject)?.let(Phase2TransitionResult::fromMap)
+            if (res == null) {
+                failTask(resp.detail ?: resp.error ?: "Falha na restauração em 2 etapas")
+                return@runLabTask
+            }
+            updateState {
+                it.copy(
+                    busy = false,
+                    busyMessage = "",
+                    statusBanner = res.detail,
+                    errorBanner = if (res.ok) null else res.detail,
+                    journalRecord = res.journal,
+                    phase2LastTransitionResult = res,
+                    phase2Status = it.phase2Status.copy(journal = res.journal),
+                )
+            }
+        }
+    }
+
+    fun installPhase2RccConfirmed(fileName: String) {
+        val (isPark, _, parkDetail) = ClusterTelemetryBridge.shared(context).readRealGearFailClosed()
+        updateState { it.copy(isParkConfirmed = isPark, parkStatusDetail = parkDetail) }
+        runLabTask("Validando travas fail-closed e instalando '$fileName' via CMDID_5…") {
+            val arg = LabJson.encode(
+                mapOf(
+                    "fileName" to fileName,
+                    "isParkConfirmed" to isPark,
+                    "parkDetail" to parkDetail,
+                    "confirmed" to true,
+                    "inswver" to _state.value.phase2Status.inswver,
+                ),
+            )
+            val resp = daemonClient.sendLabActionBlocking(
+                ClusterLabDaemonBridge.ACTION_PHASE2_INSTALL_RCC,
+                arg,
+                readTimeoutMs = 30_000,
+            )
+            val res = resp.labData?.let(LabJson::parseObject)?.let(Phase2InstallResult::fromMap)
+            if (res == null) {
+                failTask(resp.detail ?: resp.error ?: "Falha ao instalar .rcc")
+                return@runLabTask
+            }
+            updateState {
+                it.copy(
+                    busy = false,
+                    busyMessage = "",
+                    statusBanner = res.detail,
+                    errorBanner = if (res.ok) null else res.detail,
+                    journalRecord = res.journal,
+                    phase2LastInstallResult = res,
+                    phase2Status = it.phase2Status.copy(journal = res.journal),
+                )
+            }
+        }
+    }
+
+    private fun loadChecklist(): Phase2ValidationChecklist = Phase2ValidationChecklist(
+        fullscreenNoBars = checklistPrefs.getBoolean(KEY_CHECK_FULLSCREEN, false),
+        doorOpenAlert = checklistPrefs.getBoolean(KEY_CHECK_DOOR, false),
+        seatbeltAlert = checklistPrefs.getBoolean(KEY_CHECK_SEATBELT, false),
+        returnToBydPanel = checklistPrefs.getBoolean(KEY_CHECK_RETURN, false),
+    )
+
+    private fun saveChecklist(c: Phase2ValidationChecklist) {
+        checklistPrefs.edit()
+            .putBoolean(KEY_CHECK_FULLSCREEN, c.fullscreenNoBars)
+            .putBoolean(KEY_CHECK_DOOR, c.doorOpenAlert)
+            .putBoolean(KEY_CHECK_SEATBELT, c.seatbeltAlert)
+            .putBoolean(KEY_CHECK_RETURN, c.returnToBydPanel)
+            .apply()
+    }
 
     fun storageDir(): File {
         val ext = context.getExternalFilesDir(null)
@@ -521,5 +683,13 @@ class ClusterLabClient(
 
     private fun updateState(transform: (ClusterLabUiState) -> ClusterLabUiState) {
         _state.value = transform(_state.value)
+    }
+
+    companion object {
+        private const val CHECKLIST_PREFS_NAME = "bydmax_cluster_lab_phase2_checklist"
+        private const val KEY_CHECK_FULLSCREEN = "fullscreen_no_bars"
+        private const val KEY_CHECK_DOOR = "door_open_alert"
+        private const val KEY_CHECK_SEATBELT = "seatbelt_alert"
+        private const val KEY_CHECK_RETURN = "return_to_byd_panel"
     }
 }

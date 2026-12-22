@@ -256,6 +256,69 @@ class ClusterLabBackupManager(
         manifest.verifiedAfterCopy to manifest
     }
 
+    /** Backup automático específico de `/sdcard/.cluster/translate` com verificação SHA-256 pós-cópia (Fase 2). */
+    fun createTranslateBackup(onProgress: () -> Unit = {}): Pair<Boolean, BackupManifest?> = synchronized(lock) {
+        val now = clockMs()
+        val backupId = resolveUniqueBackupId("${ClusterLabPaths.formatTimestampFolder(now)}_translate")
+        val targetDir = File(backupRootDir, backupId)
+        if (!targetDir.exists() && !targetDir.mkdirs()) {
+            return false to null
+        }
+
+        val translateSrc = File(sdcardClusterDir, "translate")
+        val status = inspectRootStatus(translateSrc)
+        val rootStatuses = linkedMapOf(translateSrc.path.replace('\\', '/') to status.name)
+        val entries = mutableListOf<BackupManifestFileEntry>()
+        val failures = mutableListOf<String>()
+
+        if (status == LabDirStatus.EXISTS_FILES) {
+            val files = collectRegularFiles(translateSrc)
+            val srcPrefix = sdcardClusterDir.absolutePath.trimEnd('/', '\\')
+            for (srcFile in files) {
+                onProgress()
+                val rel = srcFile.absolutePath.removePrefix(srcPrefix).trimStart('/', '\\').replace('\\', '/')
+                val backupRel = "$ROOT_KEY_SDCARD/$rel"
+                val destFile = File(targetDir, backupRel)
+                val copyResult = copyAndVerifySha256(srcFile, destFile)
+                if (copyResult == null) {
+                    failures.add(backupRel)
+                } else {
+                    entries.add(
+                        BackupManifestFileEntry(
+                            rootKey = ROOT_KEY_SDCARD,
+                            sourceRoot = sdcardClusterDir.path.replace('\\', '/'),
+                            relativePath = rel,
+                            backupRelativePath = backupRel,
+                            sizeBytes = copyResult.second,
+                            lastModifiedMs = srcFile.lastModified(),
+                            sha256 = copyResult.first,
+                        ),
+                    )
+                }
+            }
+        }
+
+        val manifest = BackupManifest(
+            backupId = backupId,
+            backupDirPath = targetDir.absolutePath,
+            createdAtMs = now,
+            createdAtIso = ClusterLabPaths.formatIsoTimestamp(now),
+            totalFiles = entries.size,
+            totalBytes = entries.sumOf { it.sizeBytes },
+            verifiedAfterCopy = failures.isEmpty(),
+            rootStatuses = rootStatuses,
+            files = entries.sortedBy { it.backupRelativePath },
+            notes = if (failures.isEmpty()) {
+                if (entries.isEmpty()) "Backup translate/ concluído (vazio ou ausente)"
+                else "Backup translate/ concluído e verificado via SHA-256"
+            } else {
+                "Falha no backup translate/: ${failures.joinToString(", ")}"
+            },
+        )
+        File(targetDir, MANIFEST_FILENAME).writeText(manifest.toJson(pretty = true), StandardCharsets.UTF_8)
+        manifest.verifiedAfterCopy to manifest
+    }
+
     fun listBackups(): List<BackupManifest> = synchronized(lock) {
         if (!backupRootDir.exists() || !backupRootDir.isDirectory) return emptyList()
         val dirs = backupRootDir.listFiles()?.filter { it.isDirectory } ?: return emptyList()

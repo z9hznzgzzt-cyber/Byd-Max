@@ -9,20 +9,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.bydmax.app.ClusterTelemetryBridge
 import com.bydmax.app.cluster.ClusterDaemonManager
 import com.bydmax.app.cluster.ClusterDaemonSnapshot
 import com.bydmax.app.ui.theme.DashboardTheme
 
 /**
- * Activity 100% isolada do Laboratório de Engenharia do Cluster (Versão 0.7.4 · Fase 1).
+ * Activity 100% isolada do Laboratório de Engenharia do Cluster (Versão 0.7.4 · Fase 2).
  * Removível na Fase 3 sem impacto nas telas produtivas do BYD Max.
  */
 class ClusterLabActivity : ComponentActivity() {
+    private lateinit var telemetryBridge: ClusterTelemetryBridge
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val daemonController = ClusterDaemonManager.controller(this)
+        telemetryBridge = ClusterTelemetryBridge.shared(this)
         val labClient = ClusterLabClient(this, daemonController)
         labClient.refreshLocalSnapshots()
+        labClient.refreshGearState()
 
         setContent {
             DashboardTheme {
@@ -61,8 +66,24 @@ class ClusterLabActivity : ComponentActivity() {
                     onRestoreBackupConfirmed = { id -> labClient.restoreBackupConfirmed(id) },
                     onTestSafeReturn = { labClient.testSafeReturn18To0() },
                     onConfigureDeadMan = { enabled, timeoutMs -> labClient.configureDeadMan(enabled, timeoutMs) },
+                    onRefreshPhase2 = { labClient.refreshPhase2Status() },
+                    onStartPhase2Projection = { labClient.startPhase2Projection() },
+                    onRestorePhase2TwoStage = { labClient.restorePhase2TwoStage() },
+                    onSelectPhase2Rcc = { fileName -> labClient.selectPhase2Rcc(fileName) },
+                    onInstallPhase2RccConfirmed = { fileName -> labClient.installPhase2RccConfirmed(fileName) },
+                    onUpdatePhase2Checklist = { transform -> labClient.updateChecklist(transform) },
                 )
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (::telemetryBridge.isInitialized) telemetryBridge.acquireClusterFeed()
+    }
+
+    override fun onStop() {
+        if (::telemetryBridge.isInitialized) telemetryBridge.releaseClusterFeed()
+        super.onStop()
     }
 }
