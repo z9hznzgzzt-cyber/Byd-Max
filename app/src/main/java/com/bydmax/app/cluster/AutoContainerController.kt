@@ -14,11 +14,17 @@ class AutoContainerController(
     private val transport: AutoContainerTransport,
     private val displayInspector: SecondaryDisplayInspector,
     private val sleeper: (Long) -> Unit = { ms -> Thread.sleep(ms) },
+    // [CLUSTER-LAB-0.7.4] Relógio monotônico injetável para rate-limit >= 1100 ms em sendRawCommand
+    private val monotonicMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     private val lock = Any()
 
     @Volatile
     private var currentMode: ClusterMode = ClusterMode.UNKNOWN
+
+    // [CLUSTER-LAB-0.7.4] Timestamp monotônico do último envio sendInfo(1000, ...)
+    private var hasSentType1000: Boolean = false
+    private var lastType1000SentAtMs: Long = 0L
 
     // [CLUSTER-LAB-0.7.4] Ganchos write-before-send / outcome do journal DIRTY/CLEAN no daemon
     @Volatile
@@ -96,7 +102,10 @@ class AutoContainerController(
                 returnCode = -1,
             )
         }
+        // [CLUSTER-LAB-0.7.4] Rate-limit monotônico obrigatório >= 1100 ms entre comandos sendInfo(1000, ...)
+        enforceType1000RateLimitLocked()
         val result = transport.sendInfo(SEND_INFO_TYPE, cmd, "")
+        recordType1000SendLocked()
         if (result.success) {
             when (cmd) {
                 CMD_FULLSCREEN -> currentMode = ClusterMode.FULLSCREEN
@@ -226,10 +235,27 @@ class AutoContainerController(
             return AutoContainerCallResult(success = false, detail = rejection, returnCode = -1)
         }
         val result = transport.sendInfo(SEND_INFO_TYPE, cmd, "")
+        recordType1000SendLocked() // [CLUSTER-LAB-0.7.4] Atualiza timestamp monotônico após todo envio type=1000
         if (result.success) {
             sent.add(cmd)
         }
         return result
+    }
+
+    // [CLUSTER-LAB-0.7.4] Garante intervalo mínimo >= 1100 ms entre chamadas sendInfo(1000, ...)
+    private fun enforceType1000RateLimitLocked() {
+        if (!hasSentType1000) return
+        val elapsedMs = (monotonicMs() - lastType1000SentAtMs).coerceAtLeast(0L)
+        val remainingMs = MIN_SEND_INFO_INTERVAL_MS - elapsedMs
+        if (remainingMs > 0L) {
+            sleeper(remainingMs)
+        }
+    }
+
+    // [CLUSTER-LAB-0.7.4] Registra timestamp monotônico do último envio sendInfo(1000, ...)
+    private fun recordType1000SendLocked() {
+        hasSentType1000 = true
+        lastType1000SentAtMs = monotonicMs()
     }
 
     private fun failureResult(sent: List<Int>, detail: String?): ModeTransitionResult =
@@ -254,6 +280,7 @@ class AutoContainerController(
         const val WAKE_INTERVAL_MS = 1_100L
         const val QUIRK_16_TO_17_DELAY_MS = 1_100L // [CLUSTER-LAB-0.7.4] Intervalo mínimo >= 1100 ms entre sendInfo(1000, ...)
         const val RESTORE_18_TO_0_DELAY_MS = 1_100L
+        const val MIN_SEND_INFO_INTERVAL_MS = 1_100L // [CLUSTER-LAB-0.7.4]
 
         val ALLOWED_COMMANDS: Set<Int> = setOf(
             CMD_FULLSCREEN,

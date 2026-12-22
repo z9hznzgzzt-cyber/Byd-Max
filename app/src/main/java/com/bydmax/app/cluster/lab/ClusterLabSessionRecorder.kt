@@ -9,6 +9,7 @@ import com.bydmax.app.cluster.lab.LabJson.strOrEmpty
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
@@ -26,6 +27,8 @@ data class RecorderFileEvent(
     val relativePath: String,
     val sizeBytes: Long,
     val sha256: String?,
+    val headerHex: String? = null,
+    val headerAscii: String? = null,
 ) {
     fun toMap(): Map<String, Any?> = linkedMapOf(
         "timestampMs" to timestampMs,
@@ -34,6 +37,8 @@ data class RecorderFileEvent(
         "relativePath" to relativePath,
         "sizeBytes" to sizeBytes,
         "sha256" to sha256,
+        "headerHex" to headerHex,
+        "headerAscii" to headerAscii,
     )
 
     companion object {
@@ -44,6 +49,8 @@ data class RecorderFileEvent(
             relativePath = map.strOrEmpty("relativePath"),
             sizeBytes = map.long("sizeBytes") ?: 0L,
             sha256 = map.str("sha256"),
+            headerHex = map.str("headerHex"),
+            headerAscii = map.str("headerAscii"),
         )
     }
 }
@@ -235,15 +242,16 @@ class ClusterLabSessionRecorder(
     }
 
     fun stop(reason: String = "manual"): RecorderStatusSnapshot {
-        val wasRunning = running.compareAndSet(true, false)
+        val wasRunning: Boolean
+        val procToKill: Process?
         synchronized(stateLock) {
+            wasRunning = running.compareAndSet(true, false)
             if (!wasRunning && sessionId.isEmpty()) return status()
             if (wasRunning) {
                 stopReason = reason
                 addHighlight("Captura encerrada ($reason)")
             }
-            try { logcatProcess?.destroy() } catch (_: Throwable) {}
-            try { logcatProcess?.destroyForcibly() } catch (_: Throwable) {}
+            procToKill = logcatProcess
             logcatProcess = null
             logcatThread?.interrupt()
             watcherThread?.interrupt()
@@ -255,8 +263,10 @@ class ClusterLabSessionRecorder(
             if (wasRunning || savedJsonPath == null) {
                 persistBundleLocked()
             }
-            return status()
         }
+        try { procToKill?.destroy() } catch (_: Throwable) {}
+        try { procToKill?.destroyForcibly() } catch (_: Throwable) {}
+        return status()
     }
 
     fun status(): RecorderStatusSnapshot {
@@ -285,12 +295,26 @@ class ClusterLabSessionRecorder(
     private fun startLogcatCollector(logFile: File) {
         val thread = Thread({
             var writer: BufferedWriter? = null
+            var proc: Process? = null
             try {
                 writer = BufferedWriter(OutputStreamWriter(FileOutputStream(logFile), StandardCharsets.UTF_8))
                 val cmd = buildLogcatCommand()
-                val proc = ProcessBuilder(cmd).redirectErrorStream(true).start()
-                logcatProcess = proc
-                val reader = BufferedReader(InputStreamReader(proc.inputStream, StandardCharsets.UTF_8))
+                val started = ProcessBuilder(cmd).redirectErrorStream(true).start()
+                val shouldRun = synchronized(stateLock) {
+                    if (!running.get()) {
+                        false
+                    } else {
+                        logcatProcess = started
+                        true
+                    }
+                }
+                if (!shouldRun) {
+                    try { started.destroy() } catch (_: Throwable) {}
+                    try { started.destroyForcibly() } catch (_: Throwable) {}
+                    return@Thread
+                }
+                proc = started
+                val reader = BufferedReader(InputStreamReader(started.inputStream, StandardCharsets.UTF_8))
                 while (running.get()) {
                     if (checkLimitsExceeded()) break
                     val line = reader.readLine() ?: break
@@ -305,6 +329,13 @@ class ClusterLabSessionRecorder(
             } catch (_: Throwable) {
                 // Encerramento normal ou logcat indisponível no ambiente
             } finally {
+                if (proc != null) {
+                    synchronized(stateLock) {
+                        if (logcatProcess === proc) logcatProcess = null
+                    }
+                    try { proc.destroy() } catch (_: Throwable) {}
+                    try { proc.destroyForcibly() } catch (_: Throwable) {}
+                }
                 try { writer?.close() } catch (_: Throwable) {}
             }
         }, "bydmax-lab-logcat").apply { isDaemon = true }
@@ -329,12 +360,32 @@ class ClusterLabSessionRecorder(
                 for ((key, curMeta) in current) {
                     val prevMeta = previous[key]
                     if (prevMeta == null) {
+                        val (headerHex, headerAscii) = readFileHeader(curMeta.file)
                         val sha = ClusterLabPaths.computeSha256(curMeta.file).sha256
-                        val ev = RecorderFileEvent(now, "CREATED", curMeta.rootPath, curMeta.relPath, curMeta.size, sha)
+                        val ev = RecorderFileEvent(
+                            timestampMs = now,
+                            changeType = "CREATED",
+                            rootPath = curMeta.rootPath,
+                            relativePath = curMeta.relPath,
+                            sizeBytes = curMeta.size,
+                            sha256 = sha,
+                            headerHex = headerHex,
+                            headerAscii = headerAscii,
+                        )
                         recordFileEvent(ev)
                     } else if (prevMeta.size != curMeta.size || prevMeta.mtime != curMeta.mtime) {
+                        val (headerHex, headerAscii) = readFileHeader(curMeta.file)
                         val sha = ClusterLabPaths.computeSha256(curMeta.file).sha256
-                        val ev = RecorderFileEvent(now, "MODIFIED", curMeta.rootPath, curMeta.relPath, curMeta.size, sha)
+                        val ev = RecorderFileEvent(
+                            timestampMs = now,
+                            changeType = "MODIFIED",
+                            rootPath = curMeta.rootPath,
+                            relativePath = curMeta.relPath,
+                            sizeBytes = curMeta.size,
+                            sha256 = sha,
+                            headerHex = headerHex,
+                            headerAscii = headerAscii,
+                        )
                         recordFileEvent(ev)
                     }
                 }
@@ -404,8 +455,9 @@ class ClusterLabSessionRecorder(
 
     private fun recordFileEvent(ev: RecorderFileEvent) {
         fileEvents.add(ev)
-        estimatedBytes.addAndGet(240L)
-        addHighlight("[FS ${ev.changeType}] ${ev.rootPath}/${ev.relativePath} (${ev.sizeBytes} B)")
+        estimatedBytes.addAndGet(300L)
+        val hdrSuffix = if (!ev.headerAscii.isNullOrEmpty()) " hdr=${ev.headerAscii}" else ""
+        addHighlight("[FS ${ev.changeType}] ${ev.rootPath}/${ev.relativePath} (${ev.sizeBytes} B)$hdrSuffix")
     }
 
     private fun addHighlight(msg: String) {
@@ -504,6 +556,39 @@ class ClusterLabSessionRecorder(
         const val DEFAULT_MAX_SIZE_BYTES = 10L * 1024L * 1024L // 10 MB
         const val DEFAULT_FILE_WATCH_INTERVAL_MS = 300L
         const val DEFAULT_SAMPLE_INTERVAL_MS = 1_500L
+        const val HEADER_READ_BYTES = 16
+
+        /**
+         * Lê de forma segura os primeiros [maxBytes] (padrão: 16) de [file] para identificar
+         * assinaturas binárias (ex.: magic Qt `qres` de `.rcc`). Retorna `(null, null)` se o arquivo
+         * sumir ou falhar durante a leitura.
+         */
+        fun readFileHeader(file: File, maxBytes: Int = HEADER_READ_BYTES): Pair<String?, String?> {
+            return try {
+                if (!file.exists() || !file.isFile) return null to null
+                val buf = ByteArray(maxBytes.coerceAtLeast(1))
+                val read = FileInputStream(file).use { input ->
+                    var offset = 0
+                    while (offset < buf.size) {
+                        val n = input.read(buf, offset, buf.size - offset)
+                        if (n <= 0) break
+                        offset += n
+                    }
+                    offset
+                }
+                if (read <= 0) return null to null
+                val hex = StringBuilder(read * 2)
+                val ascii = StringBuilder(read)
+                for (i in 0 until read) {
+                    val b = buf[i].toInt() and 0xFF
+                    hex.append(String.format("%02X", b))
+                    ascii.append(if (b in 0x20..0x7E) b.toChar() else '.')
+                }
+                hex.toString() to ascii.toString()
+            } catch (_: Throwable) {
+                null to null
+            }
+        }
 
         val LOGCAT_TAGS: List<String> = listOf(
             "AutoContainer",

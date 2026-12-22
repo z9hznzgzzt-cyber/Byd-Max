@@ -612,4 +612,167 @@ class Version074ClusterLabTest {
 
         bridge.detachFromDaemon()
     }
+
+    @Test
+    fun sendRawCommandEnforcesMonotonicRateLimitOf1100MsBetweenType1000Calls() {
+        var nowMs = 5_000L
+        val sleeps = mutableListOf<Long>()
+        val sent = mutableListOf<Int>()
+        val controller = AutoContainerController(
+            transport = object : AutoContainerTransport {
+                override fun isServiceAvailable(): Boolean = true
+                override fun sendInfo(type: Int, infoInt: Int, infoStr: String): AutoContainerCallResult {
+                    sent.add(infoInt)
+                    return AutoContainerCallResult(success = true, returnCode = 0)
+                }
+            },
+            displayInspector = SecondaryDisplayInspector { SecondaryDisplayInfo.unavailable() },
+            sleeper = { ms ->
+                sleeps.add(ms)
+                nowMs += ms
+            },
+            monotonicMs = { nowMs },
+        )
+
+        // 1º envio não aguarda
+        assertTrue(controller.sendRawCommand(16).success)
+        assertEquals(listOf(16), sent)
+        assertTrue(sleeps.isEmpty())
+
+        // 2º envio após 300 ms -> deve aguardar exatamente 800 ms (total 1100 ms)
+        nowMs += 300L
+        assertTrue(controller.sendRawCommand(35).success)
+        assertEquals(listOf(16, 35), sent)
+        assertEquals(listOf(800L), sleeps)
+
+        // 3º envio após 1200 ms -> já respeitou intervalo, não deve aguardar
+        nowMs += 1_200L
+        assertTrue(controller.sendRawCommand(18).success)
+        assertEquals(listOf(800L), sleeps)
+
+        // 4º envio imediato (0 ms) -> deve aguardar 1100 ms completos
+        assertTrue(controller.sendRawCommand(0).success)
+        assertEquals(listOf(800L, 1_100L), sleeps)
+        assertEquals(listOf(16, 35, 18, 0), sent)
+
+        // Comando proibido não dispara sleeper nem atinge o transporte
+        assertFalse(controller.sendRawCommand(1).success)
+        assertEquals(listOf(800L, 1_100L), sleeps)
+        assertEquals(4, sent.size)
+    }
+
+    @Test
+    fun fileWatcherRecordsHeaderHexAndAsciiForQresRccAndHandlesMissingFilesGracefully() {
+        val watchRoot = tempFolder.newFolder("watch_cluster")
+        val storageDir = tempFolder.newFolder("watch_storage")
+
+        // Teste direto do helper readFileHeader com magic Qt "qres" (16+ bytes)
+        val qresBytes = byteArrayOf(
+            'q'.code.toByte(), 'r'.code.toByte(), 'e'.code.toByte(), 's'.code.toByte(),
+            0x00, 0x00, 0x00, 0x03,
+            0x00, 0x00, 0x01, 0x20,
+            'B'.code.toByte(), 'Y'.code.toByte(), 'D'.code.toByte(), 0x7F,
+            0xAA.toByte(), 0xBB.toByte(), // extra além de 16 bytes não entra no header
+        )
+        val directFile = File(watchRoot, "direct.rcc").apply { writeBytes(qresBytes) }
+        val (hex, ascii) = ClusterLabSessionRecorder.readFileHeader(directFile)
+        assertEquals("7172657300000003000001204259447F", hex)
+        assertEquals("qres....... BYD.", ascii)
+
+        // Arquivo inexistente -> (null, null) sem exceção
+        val (missHex, missAscii) = ClusterLabSessionRecorder.readFileHeader(File(watchRoot, "gone.rcc"))
+        assertNull(missHex)
+        assertNull(missAscii)
+
+        // Teste no loop ao vivo do gravador + serialização JSON
+        val recorder = ClusterLabSessionRecorder(
+            probes = ClusterLabProbes(
+                propReader = { "" },
+                shellRunner = { AndroidAutoContainerTransport.ShellOutput(0, "", "") },
+                clusterRoots = emptyList(),
+                naviTypeReader = { InstrumentNaviTypeInfo.unavailable("mock") },
+            ),
+            passiveBuffer = PassiveChannel8RingBuffer(capacity = 10),
+            storageDir = storageDir,
+            watchRoots = listOf(watchRoot),
+            fileWatchIntervalMs = 100L,
+            sampleIntervalMs = 10_000L,
+            enableLogcatProcess = false,
+        )
+
+        recorder.start("qres_header_test")
+        Thread.sleep(160L)
+
+        // Cria novo arquivo .rcc com cabeçalho qres durante a captura
+        val liveRcc = File(watchRoot, "skin/dasharc.rcc").apply {
+            parentFile!!.mkdirs()
+            writeBytes(qresBytes)
+        }
+        assertTrue(liveRcc.exists())
+
+        val deadline = System.currentTimeMillis() + 2_000L
+        while (System.currentTimeMillis() < deadline && recorder.status().fileEventsCount == 0) {
+            Thread.sleep(60L)
+        }
+        val finalStatus = recorder.stop("test_done")
+        val createdEv = finalStatus.recentFileEvents.firstOrNull { it.relativePath == "skin/dasharc.rcc" }
+        assertNotNull("File watcher deve capturar criação de skin/dasharc.rcc", createdEv)
+        assertEquals("CREATED", createdEv!!.changeType)
+        assertEquals("7172657300000003000001204259447F", createdEv.headerHex)
+        assertEquals("qres....... BYD.", createdEv.headerAscii)
+        assertNotNull(createdEv.sha256)
+
+        // Confirma persistência de headerHex e headerAscii no JSON da sessão
+        val jsonPath = finalStatus.savedJsonPath
+        assertNotNull(jsonPath)
+        val jsonText = File(jsonPath!!).readText(StandardCharsets.UTF_8)
+        assertTrue(jsonText.contains("\"headerHex\": \"7172657300000003000001204259447F\""))
+        assertTrue(jsonText.contains("\"headerAscii\": \"qres....... BYD.\""))
+    }
+
+    @Test
+    fun systemEnvRecordsServiceChecksAndNativeMarkersAndTransportFallsBackToLowercaseService() {
+        val probes = ClusterLabProbes(
+            propReader = { k -> if (k == "apps.setting.product.inswver") "Di3.0_SongPro" else "" },
+            shellRunner = { cmd ->
+                when {
+                    cmd == listOf("service", "check", "AutoContainer") ->
+                        AndroidAutoContainerTransport.ShellOutput(0, "Service AutoContainer: not found", "no-AutoContainerNative")
+                    cmd == listOf("service", "check", "auto_container") ->
+                        AndroidAutoContainerTransport.ShellOutput(0, "Service auto_container: found", "")
+                    else -> AndroidAutoContainerTransport.ShellOutput(0, "", "")
+                }
+            },
+            clusterRoots = emptyList(),
+        )
+        val env = probes.readSystemEnv()
+        assertEquals("Service AutoContainer: not found | no-AutoContainerNative", env.serviceChecks["service check AutoContainer"])
+        assertEquals("Service auto_container: found", env.serviceChecks["service check auto_container"])
+        assertTrue(env.autoContainerMarkers.contains("no-AutoContainerNative"))
+
+        // Round-trip JSON preserva serviceChecks e autoContainerMarkers
+        val roundTrip = SystemEnvInfo.fromMap(env.toMap())
+        assertEquals(env.serviceChecks, roundTrip.serviceChecks)
+        assertEquals(env.autoContainerMarkers, roundTrip.autoContainerMarkers)
+
+        // Fallback automático de serviço no AndroidAutoContainerTransport
+        val calls = mutableListOf<List<String>>()
+        val transport = AndroidAutoContainerTransport(
+            shellRunner = { cmd ->
+                calls.add(cmd)
+                when {
+                    cmd == listOf("service", "check", "AutoContainer") ->
+                        AndroidAutoContainerTransport.ShellOutput(0, "Service AutoContainer: not found", "")
+                    cmd == listOf("service", "check", "auto_container") ->
+                        AndroidAutoContainerTransport.ShellOutput(0, "Service auto_container: found", "")
+                    else -> AndroidAutoContainerTransport.ShellOutput(0, "", "")
+                }
+            },
+            logSink = {},
+        )
+        assertTrue(transport.isServiceAvailable())
+        assertEquals("auto_container", transport.resolvedServiceName)
+        assertTrue(calls.contains(listOf("service", "check", "AutoContainer")))
+        assertTrue(calls.contains(listOf("service", "check", "auto_container")))
+    }
 }

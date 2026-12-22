@@ -376,6 +376,12 @@ private fun ProbeAndChannel8Tab(
             if (snap.instrumentNaviType.detail.isNotBlank()) {
                 Text(snap.instrumentNaviType.detail, color = muted, fontSize = 11.sp)
             }
+            snap.env.serviceChecks.forEach { (k, v) ->
+                LabKvRow(k, v)
+            }
+            if (snap.env.autoContainerMarkers.isNotEmpty()) {
+                LabKvRow("Marcadores AutoContainerNative", snap.env.autoContainerMarkers.joinToString(", "))
+            }
         }
     }
 

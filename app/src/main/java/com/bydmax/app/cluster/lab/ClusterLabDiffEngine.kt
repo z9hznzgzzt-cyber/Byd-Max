@@ -68,6 +68,17 @@ object ClusterLabDiffEngine {
             val vb = b.extraProps[k].orEmpty()
             if (va != vb) diffs.add(FieldDiff(k, va, vb))
         }
+        val allCheckKeys = (a.serviceChecks.keys + b.serviceChecks.keys).toSortedSet()
+        for (k in allCheckKeys) {
+            val va = a.serviceChecks[k].orEmpty()
+            val vb = b.serviceChecks[k].orEmpty()
+            if (va != vb) diffs.add(FieldDiff(k, va, vb))
+        }
+        cmp(
+            "autoContainerMarkers",
+            a.autoContainerMarkers.joinToString(", "),
+            b.autoContainerMarkers.joinToString(", "),
+        )
         return diffs
     }
 

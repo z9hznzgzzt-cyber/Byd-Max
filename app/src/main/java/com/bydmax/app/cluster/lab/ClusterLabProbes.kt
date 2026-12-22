@@ -52,6 +52,27 @@ class ClusterLabProbes(
             if (v.isNotEmpty()) extra[k] = v
         }
 
+        val serviceChecks = LinkedHashMap<String, String>()
+        val markers = LinkedHashSet<String>()
+        for (svcName in listOf(
+            AndroidAutoContainerTransport.SERVICE_NAME,
+            AndroidAutoContainerTransport.SERVICE_NAME_FALLBACK,
+        )) {
+            val out = shellRunner(listOf("service", "check", svcName))
+            val combined = listOf(out.stdout.trim(), out.stderr.trim())
+                .filter { it.isNotEmpty() }
+                .joinToString(" | ")
+                .ifEmpty { "exit=${out.exitCode}" }
+            serviceChecks["service check $svcName"] = combined
+            val lower = combined.lowercase()
+            if (lower.contains("no-autocontainernative")) {
+                markers.add("no-AutoContainerNative")
+            }
+            if (lower.contains("no autocontainernative")) {
+                markers.add("no autocontainernative")
+            }
+        }
+
         return SystemEnvInfo(
             inswver = inswver,
             fissionSingleOs = fissionSingleOs,
@@ -60,6 +81,8 @@ class ClusterLabProbes(
             deviceModel = model,
             buildDisplay = buildDisplay,
             extraProps = extra,
+            serviceChecks = serviceChecks,
+            autoContainerMarkers = markers.toList(),
         )
     }
 

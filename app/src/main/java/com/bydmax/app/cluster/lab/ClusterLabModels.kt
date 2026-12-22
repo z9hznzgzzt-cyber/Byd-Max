@@ -18,6 +18,8 @@ data class SystemEnvInfo(
     val deviceModel: String = "",
     val buildDisplay: String = "",
     val extraProps: Map<String, String> = emptyMap(),
+    val serviceChecks: Map<String, String> = emptyMap(),
+    val autoContainerMarkers: List<String> = emptyList(),
 ) {
     fun toMap(): Map<String, Any?> = linkedMapOf(
         "inswver" to inswver,
@@ -27,12 +29,17 @@ data class SystemEnvInfo(
         "deviceModel" to deviceModel,
         "buildDisplay" to buildDisplay,
         "extraProps" to extraProps,
+        "serviceChecks" to serviceChecks,
+        "autoContainerMarkers" to autoContainerMarkers,
     )
 
     companion object {
         fun fromMap(map: Map<String, Any?>): SystemEnvInfo {
             val extra = LinkedHashMap<String, String>()
             map.obj("extraProps")?.forEach { (k, v) -> if (v != null) extra[k] = v.toString() }
+            val checks = LinkedHashMap<String, String>()
+            map.obj("serviceChecks")?.forEach { (k, v) -> if (v != null) checks[k] = v.toString() }
+            val markers = map.arr("autoContainerMarkers")?.mapNotNull { it as? String } ?: emptyList()
             return SystemEnvInfo(
                 inswver = map.strOrEmpty("inswver"),
                 fissionSingleOs = map.strOrEmpty("fissionSingleOs"),
@@ -41,6 +48,8 @@ data class SystemEnvInfo(
                 deviceModel = map.strOrEmpty("deviceModel"),
                 buildDisplay = map.strOrEmpty("buildDisplay"),
                 extraProps = extra,
+                serviceChecks = checks,
+                autoContainerMarkers = markers,
             )
         }
     }

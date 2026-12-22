@@ -70,14 +70,29 @@ class AndroidAutoContainerTransport(
     @Volatile
     var onCallbackPacket: ((channel: Int, methodName: String, intArg: Int?, strArg: String?, payload: ByteArray?) -> Unit)? = null
 
+    // [CLUSTER-LAB-0.7.4] Nome do serviço Binder resolvido ("AutoContainer" ou fallback "auto_container")
+    @Volatile
+    var resolvedServiceName: String? = null
+        private set
+
     init {
         HiddenApiExemption.exempt()
     }
 
     override fun isServiceAvailable(): Boolean {
         if (resolveBinder() != null) return true
-        val check = shellRunner(listOf("service", "check", SERVICE_NAME))
-        return check.exitCode == 0 && !check.stdout.contains("not found", ignoreCase = true)
+        // [CLUSTER-LAB-0.7.4] Fallback para serviço "auto_container" se "AutoContainer" não responder
+        for (name in listOf(SERVICE_NAME, SERVICE_NAME_FALLBACK)) {
+            val check = shellRunner(listOf("service", "check", name))
+            if (check.exitCode == 0 && !check.stdout.contains("not found", ignoreCase = true)) {
+                if (resolvedServiceName != name) {
+                    resolvedServiceName = name
+                    logSink("[IAutoContainer] service check respondeu via '$name'")
+                }
+                return true
+            }
+        }
+        return false
     }
 
     override fun dumpInterfaceSignatures(): List<String> {
@@ -288,14 +303,26 @@ class AndroidAutoContainerTransport(
         return fallback
     }
 
+    // [CLUSTER-LAB-0.7.4] Resolve "AutoContainer" e faz fallback automático para "auto_container" se nulo
     private fun resolveBinder(): IBinder? {
-        return try {
-            val sm = Class.forName("android.os.ServiceManager")
-            val getService = sm.getMethod("getService", String::class.java)
-            getService.invoke(null, SERVICE_NAME) as? IBinder
-        } catch (_: Throwable) {
-            null
+        val candidates = listOf(SERVICE_NAME, SERVICE_NAME_FALLBACK)
+        for (name in candidates) {
+            val binder = try {
+                val sm = Class.forName("android.os.ServiceManager")
+                val getService = sm.getMethod("getService", String::class.java)
+                getService.invoke(null, name) as? IBinder
+            } catch (_: Throwable) {
+                null
+            }
+            if (binder != null) {
+                if (resolvedServiceName != name) {
+                    resolvedServiceName = name
+                    logSink("[IAutoContainer] Serviço Binder resolvido via '$name'")
+                }
+                return binder
+            }
         }
+        return null
     }
 
     private fun resolveInterfaceClass(descriptor: String?): Class<*>? {
@@ -533,43 +560,56 @@ class AndroidAutoContainerTransport(
         infoInt: Int,
         infoStr: String,
     ): AutoContainerCallResult {
-        val command = listOf(
-            "service",
-            "call",
-            SERVICE_NAME,
-            TRANSACTION_SEND_INFO.toString(),
-            "i32",
-            type.toString(),
-            "i32",
-            infoInt.toString(),
-            "s16",
-            infoStr,
-        )
-        val output = shellRunner(command)
-        val combined = (output.stdout + "\n" + output.stderr).trim()
-        val unavailable = combined.contains("not found", ignoreCase = true) ||
-            combined.contains("does not exist", ignoreCase = true)
-        return if (output.exitCode == 0 && !unavailable) {
-            AutoContainerCallResult(
-                success = true,
-                viaShellFallback = true,
-                detail = combined.take(120).ifEmpty { "ok" },
-                returnCode = 0,
+        // [CLUSTER-LAB-0.7.4] Usa o serviço resolvido ou tenta fallback "auto_container" se "AutoContainer" não existir
+        val primary = resolvedServiceName ?: SERVICE_NAME
+        val candidates = if (primary == SERVICE_NAME) listOf(SERVICE_NAME, SERVICE_NAME_FALLBACK) else listOf(primary)
+        var lastOutput = ShellOutput(-1, "", "")
+        var lastCombined = ""
+        for (serviceName in candidates) {
+            val command = listOf(
+                "service",
+                "call",
+                serviceName,
+                TRANSACTION_SEND_INFO.toString(),
+                "i32",
+                type.toString(),
+                "i32",
+                infoInt.toString(),
+                "s16",
+                infoStr,
             )
-        } else {
-            AutoContainerCallResult(
-                success = false,
-                viaShellFallback = true,
-                detail = combined.take(160).ifEmpty { "service call falhou (exit=${output.exitCode})" },
-                returnCode = output.exitCode,
-            )
+            val output = shellRunner(command)
+            val combined = (output.stdout + "\n" + output.stderr).trim()
+            val unavailable = combined.contains("not found", ignoreCase = true) ||
+                combined.contains("does not exist", ignoreCase = true)
+            if (output.exitCode == 0 && !unavailable) {
+                if (resolvedServiceName != serviceName) {
+                    resolvedServiceName = serviceName
+                    logSink("[IAutoContainer] service call respondeu via '$serviceName'")
+                }
+                return AutoContainerCallResult(
+                    success = true,
+                    viaShellFallback = true,
+                    detail = combined.take(120).ifEmpty { "ok" },
+                    returnCode = 0,
+                )
+            }
+            lastOutput = output
+            lastCombined = combined
         }
+        return AutoContainerCallResult(
+            success = false,
+            viaShellFallback = true,
+            detail = lastCombined.take(160).ifEmpty { "service call falhou (exit=${lastOutput.exitCode})" },
+            returnCode = lastOutput.exitCode,
+        )
     }
 
     data class ShellOutput(val exitCode: Int, val stdout: String, val stderr: String)
 
     companion object {
         const val SERVICE_NAME = "AutoContainer"
+        const val SERVICE_NAME_FALLBACK = "auto_container" // [CLUSTER-LAB-0.7.4]
         const val TRANSACTION_SEND_INFO = 2
 
         fun defaultShellRunner(command: List<String>): ShellOutput {
