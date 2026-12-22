@@ -16,9 +16,13 @@ object ClusterAutoServiceBinder {
     const val INTERFACE_TOKEN = "android.gui.BYDAutoServer"
 
     const val DEVICE_INSTRUMENT = 1007
+    /** `BYDAUTO_DEVICE_GEARBOX` validado via `service call autoservice 5 i32 1011 i32 555745336`. */
+    const val DEVICE_GEARBOX = 1011
     const val FEATURE_INSTRUMENT_NAVI_TYPE = 0x40C03032 // 1086337074
     const val FEATURE_INSTRUMENT_NAVI_TYPE_SET = 0x4C10A018 // 1276157976
+    /** `BYDAutoFeatureIds.GEARBOX_AUTO_MODE_TYPE` (1=P, 2=R, 3=N, 4=D; validado em `VehicleSignalCatalog.GEAR`). */
     const val FEATURE_GEAR_AUTO_MODE = 0x21200038 // 555745336
+    const val GEARBOX_AUTO_MODE_P = 1
 
     const val TXN_READ_INT = 5
     const val TXN_WRITE_INT = 6
@@ -167,76 +171,117 @@ object ClusterAutoServiceBinder {
         }
     }
 
+    internal data class ResolvedConstant(
+        val value: Int,
+        val origin: String,
+    )
+
     /**
      * Revalidação independente de marcha P no daemon (`uid 2000`, fail-closed) via `autoservice` Txn 5.
-     * Resolve `BYDAUTO_DEVICE_GEARBOX` dinamicamente via `BYDAutoConstants` (sem hardcode de deviceId)
-     * e consulta `GEARBOX_AUTO_MODE_TYPE` / `0x21200038` (1 = P).
+     * Tenta resolver `BYDAUTO_DEVICE_GEARBOX` e `GEARBOX_AUTO_MODE_TYPE` via reflexão em
+     * `BYDAutoConstants` / `BYDAutoFeatureIds` (campo direto e inner class `$Gearbox`) e usa
+     * fallback para as constantes numéricas oficiais (`1011` / `0x21200038`) no `app_process`.
      */
     fun readGearIsParkDirect(
         binderProvider: () -> IBinder? = ::resolveServiceBinder,
-    ): GearReadResult {
-        val deviceId = resolveGearboxDeviceId()
-            ?: return GearReadResult(
-                isPark = false,
-                rawValue = null,
-                source = "$METHOD_BINDER_TXN5:gearbox",
-                detail = "BYDAUTO_DEVICE_GEARBOX indisponível em BYDAutoConstants (fail-closed)",
-            )
-        val featureId = resolveGearboxAutoModeFeatureId()
-        val (raw, detail) = readIntDirect(
+    ): GearReadResult = readGearIsParkWithReader { deviceId, featureId ->
+        readIntDirect(
             deviceId = deviceId,
             featureId = featureId,
             binderProvider = binderProvider,
         )
-        if (raw == null) {
+    }
+
+    internal fun readGearIsParkWithReader(
+        intReader: (deviceId: Int, featureId: Int) -> Pair<Int?, String>,
+    ): GearReadResult {
+        val resolvedDevice = resolveGearboxDeviceIdResolved()
+        val resolvedFeature = resolveGearboxAutoModeFeatureIdResolved()
+        val deviceId = resolvedDevice.value
+        val featureId = resolvedFeature.value
+        val source = "$METHOD_BINDER_TXN5($deviceId,0x${featureId.toString(16).uppercase()})"
+        val originNote = "${resolvedDevice.origin}; ${resolvedFeature.origin}"
+        val (raw, detail) = intReader(deviceId, featureId)
+        return evaluateGearReadResult(raw, source, "$detail [$originNote]")
+    }
+
+    internal fun evaluateGearReadResult(
+        raw: Int?,
+        source: String,
+        detail: String,
+    ): GearReadResult {
+        if (raw == null || !isValidBydAutoInt(raw)) {
             return GearReadResult(
                 isPark = false,
-                rawValue = null,
-                source = "$METHOD_BINDER_TXN5($deviceId,0x${featureId.toString(16).uppercase()})",
-                detail = detail,
+                rawValue = raw,
+                source = source,
+                detail = if (raw == null) detail else "Valor inválido/sentinela no daemon (raw=$raw) · $detail",
             )
         }
-        return if (raw == 1) {
+        return if (raw == GEARBOX_AUTO_MODE_P) {
             GearReadResult(
                 isPark = true,
                 rawValue = raw,
-                source = "$METHOD_BINDER_TXN5($deviceId,0x${featureId.toString(16).uppercase()})",
-                detail = "Marcha P confirmada no daemon (raw=1)",
+                source = source,
+                detail = "Marcha P confirmada no daemon (raw=1) · $detail",
             )
         } else {
             GearReadResult(
                 isPark = false,
                 rawValue = raw,
-                source = "$METHOD_BINDER_TXN5($deviceId,0x${featureId.toString(16).uppercase()})",
-                detail = "Marcha no daemon não é P (raw=$raw — exige 1)",
+                source = source,
+                detail = "Marcha no daemon não é P (raw=$raw — exige 1) · $detail",
             )
         }
     }
 
-    private fun resolveGearboxDeviceId(): Int? {
-        return try {
-            val constants = Class.forName("android.hardware.bydauto.BYDAutoConstants")
-            val field = constants.fields.firstOrNull { f ->
-                f.type == Int::class.javaPrimitiveType &&
-                    (f.name == "BYDAUTO_DEVICE_GEARBOX" || f.name == "DEVICE_GEARBOX")
-            } ?: return null
-            field.getInt(null)
-        } catch (_: Throwable) {
-            null
-        }
+    internal fun resolveGearboxDeviceId(): Int = resolveGearboxDeviceIdResolved().value
+
+    internal fun resolveGearboxDeviceIdResolved(): ResolvedConstant {
+        val fieldVal = findIntField(
+            classNames = listOf(
+                "android.hardware.bydauto.BYDAutoConstants",
+                "android.hardware.bydauto.gearbox.BYDAutoGearboxDevice",
+            ),
+            fieldNames = listOf("BYDAUTO_DEVICE_GEARBOX", "DEVICE_GEARBOX"),
+        )
+        return fieldVal ?: ResolvedConstant(DEVICE_GEARBOX, "deviceFallback=$DEVICE_GEARBOX")
     }
 
-    private fun resolveGearboxAutoModeFeatureId(): Int {
-        return try {
-            val ids = Class.forName("android.hardware.bydauto.BYDAutoFeatureIds\$Gearbox")
-            val field = ids.fields.firstOrNull { f ->
-                f.type == Int::class.javaPrimitiveType &&
-                    (f.name == "GEARBOX_AUTO_MODE_TYPE" || f.name == "GEARBOX_AUTO_MODE")
+    internal fun resolveGearboxAutoModeFeatureId(): Int = resolveGearboxAutoModeFeatureIdResolved().value
+
+    internal fun resolveGearboxAutoModeFeatureIdResolved(): ResolvedConstant {
+        val fieldVal = findIntField(
+            classNames = listOf(
+                "android.hardware.bydauto.BYDAutoFeatureIds",
+                "android.hardware.bydauto.BYDAutoFeatureIds\$Gearbox",
+            ),
+            fieldNames = listOf("GEARBOX_AUTO_MODE_TYPE", "GEARBOX_AUTO_MODE"),
+        )
+        return fieldVal ?: ResolvedConstant(
+            FEATURE_GEAR_AUTO_MODE,
+            "featureFallback=0x${FEATURE_GEAR_AUTO_MODE.toString(16).uppercase()}",
+        )
+    }
+
+    private fun findIntField(classNames: List<String>, fieldNames: List<String>): ResolvedConstant? {
+        for (className in classNames) {
+            try {
+                val clazz = Class.forName(className)
+                for (fieldName in fieldNames) {
+                    val field = clazz.fields.firstOrNull { f ->
+                        f.type == Int::class.javaPrimitiveType && f.name == fieldName
+                    } ?: continue
+                    return ResolvedConstant(
+                        value = field.getInt(null),
+                        origin = "${clazz.simpleName}.${field.name}",
+                    )
+                }
+            } catch (_: Throwable) {
+                // Continua para a próxima classe / fallback numérico
             }
-            field?.getInt(null) ?: FEATURE_GEAR_AUTO_MODE
-        } catch (_: Throwable) {
-            FEATURE_GEAR_AUTO_MODE
         }
+        return null
     }
 
     internal fun isValidBydAutoInt(value: Int): Boolean =

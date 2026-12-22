@@ -590,4 +590,96 @@ class Version074Phase2Test {
         assertTrue(journalMgr.current().lastCommand.contains("sha256="))
         assertFalse(journalMgr.current().lastCommand.contains("18->1100ms->0"))
     }
+
+    @Test
+    fun gearboxNumericFallbacksAndStrictFailClosed() {
+        // Sem BYDAutoConstants / BYDAutoFeatureIds no classpath JVM, deve resolver 1011 e 0x21200038
+        assertEquals(1011, ClusterAutoServiceBinder.resolveGearboxDeviceId())
+        assertEquals(0x21200038, ClusterAutoServiceBinder.resolveGearboxAutoModeFeatureId())
+        assertEquals(555745336, ClusterAutoServiceBinder.FEATURE_GEAR_AUTO_MODE)
+        assertEquals(1, ClusterAutoServiceBinder.GEARBOX_AUTO_MODE_P)
+
+        val devResolved = ClusterAutoServiceBinder.resolveGearboxDeviceIdResolved()
+        val featResolved = ClusterAutoServiceBinder.resolveGearboxAutoModeFeatureIdResolved()
+        assertEquals("deviceFallback=1011", devResolved.origin)
+        assertEquals("featureFallback=0x21200038", featResolved.origin)
+
+        // Somente raw == 1 pode confirmar marcha P (fail-closed)
+        val park = ClusterAutoServiceBinder.readGearIsParkWithReader { dev, feat ->
+            assertEquals(1011, dev)
+            assertEquals(0x21200038, feat)
+            1 to "mock_ok"
+        }
+        assertTrue(park.isPark)
+        assertEquals(1, park.rawValue)
+        assertEquals("autoservice:binder_txn5(1011,0x21200038)", park.source)
+
+        for (nonPark in listOf(null, 0, 2, 3, 4, -1, 65535)) {
+            val res = ClusterAutoServiceBinder.readGearIsParkWithReader { _, _ -> nonPark to "mock" }
+            assertFalse("raw=$nonPark não pode confirmar marcha P", res.isPark)
+            assertEquals(nonPark, res.rawValue)
+        }
+    }
+
+    @Test
+    fun telemetryBridgeGearPriorityAndFailClosedFallback() {
+        // 1) Demo sempre fail-closed
+        val demoRes = com.bydmax.app.ClusterTelemetryBridge.resolveGearFailClosed(
+            demo = true,
+            bydGearboxReader = {
+                com.bydmax.app.ClusterTelemetryBridge.RealGearReadout(true, 1, "BYDAutoGearboxDevice.getGearboxAutoModeType", "P")
+            },
+            directBinderReader = { ClusterAutoServiceBinder.GearReadResult(true, 1, "binder", "P") },
+            feedReader = {
+                com.bydmax.app.ClusterTelemetryBridge.RealGearReadout(true, 1, "feed", "P")
+            },
+        )
+        assertFalse(demoRes.isPark)
+        assertEquals("demo_mode", demoRes.source)
+
+        // 2) BYDAutoGearboxDevice.getGearboxAutoModeType tem prioridade (inclusive para bloquear não-P)
+        var binderCalled = false
+        val primaryNonPark = com.bydmax.app.ClusterTelemetryBridge.resolveGearFailClosed(
+            demo = false,
+            bydGearboxReader = {
+                com.bydmax.app.ClusterTelemetryBridge.RealGearReadout(false, 4, "BYDAutoGearboxDevice.getGearboxAutoModeType", "D")
+            },
+            directBinderReader = {
+                binderCalled = true
+                ClusterAutoServiceBinder.GearReadResult(true, 1, "binder", "P")
+            },
+            feedReader = { null },
+        )
+        assertFalse(primaryNonPark.isPark)
+        assertEquals(4, primaryNonPark.rawValue)
+        assertEquals("BYDAutoGearboxDevice.getGearboxAutoModeType", primaryNonPark.source)
+        assertFalse("Binder não deve sobrescrever leitura válida não-P do BYDAutoGearboxDevice", binderCalled)
+
+        // 3) Quando BYDAutoGearboxDevice retorna null, cai no fallback ClusterAutoServiceBinder
+        val binderPark = com.bydmax.app.ClusterTelemetryBridge.resolveGearFailClosed(
+            demo = false,
+            bydGearboxReader = { null },
+            directBinderReader = {
+                ClusterAutoServiceBinder.GearReadResult(true, 1, "autoservice:binder_txn5(1011,0x21200038)", "P ok")
+            },
+            feedReader = { null },
+        )
+        assertTrue(binderPark.isPark)
+        assertEquals(1, binderPark.rawValue)
+        assertEquals("autoservice:binder_txn5(1011,0x21200038)", binderPark.source)
+
+        // 4) Se ambos falham e Binder retorna raw=null, mantém fail-closed
+        val unavailable = com.bydmax.app.ClusterTelemetryBridge.resolveGearFailClosed(
+            demo = false,
+            bydGearboxReader = { null },
+            directBinderReader = {
+                ClusterAutoServiceBinder.GearReadResult(false, null, "autoservice:binder_txn5(1011,0x21200038)", "sem binder")
+            },
+            feedReader = { null },
+        )
+        assertFalse(unavailable.isPark)
+        assertNull(unavailable.rawValue)
+        assertTrue(unavailable.source.contains("BYDAutoGearboxDevice"))
+        assertTrue(unavailable.source.contains("1011"))
+    }
 }
