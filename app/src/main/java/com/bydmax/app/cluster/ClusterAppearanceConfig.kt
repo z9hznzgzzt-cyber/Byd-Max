@@ -173,9 +173,6 @@ data class ClusterAppearanceConfig(
     val safeAreaInsetsDp: SafeAreaInsetsDp = SafeAreaInsetsDp.DEFAULT,
     val steeringProbeEnabled: Boolean = false,
     val hideNativeDuplicateBars: Boolean = true,
-    val realFullscreenHideBydBars: Boolean = true,
-    val enableProfile29: Boolean = false,
-    val activityHostEnabled: Boolean = false,
     val wheelPageControlEnabled: Boolean = false,
 ) {
     fun normalized(): ClusterAppearanceConfig = copy(
@@ -202,9 +199,6 @@ data class ClusterAppearanceConfig(
             appendLine("Grade: ${calibrationGridMode.label}")
             appendLine("Safe Area (T/R/B/L): ${safeAreaInsetsDp.top}/${safeAreaInsetsDp.right}/${safeAreaInsetsDp.bottom}/${safeAreaInsetsDp.left} dp")
             appendLine("Ocultar barras duplicadas (BYD Max): ${if (hideNativeDuplicateBars) "Sim" else "Não"}")
-            appendLine("Tela cheia real (Intercom canal 8): ${if (realFullscreenHideBydBars) "Ativo" else "Inativo"}")
-            appendLine("Perfil 8.8\" (29): ${if (enableProfile29) "Ativo" else "Inativo"}")
-            appendLine("Activity no display do cluster: ${if (activityHostEnabled) "Ativo" else "Inativo"}")
             appendLine("Volante troca Tela Central (Prev/Next): ${if (wheelPageControlEnabled) "Ativo" else "Inativo"}")
             append("Sonda volante: ${if (steeringProbeEnabled) "Ativa" else "Inativa"}")
         }
@@ -271,18 +265,6 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
         it.copy(hideNativeDuplicateBars = hidden)
     }
 
-    fun setRealFullscreenHideBydBars(enabled: Boolean) = update {
-        it.copy(realFullscreenHideBydBars = enabled)
-    }
-
-    fun setEnableProfile29(enabled: Boolean) = update {
-        it.copy(enableProfile29 = enabled)
-    }
-
-    fun setActivityHostEnabled(enabled: Boolean) = update {
-        it.copy(activityHostEnabled = enabled)
-    }
-
     fun setWheelPageControlEnabled(enabled: Boolean) = update {
         it.copy(wheelPageControlEnabled = enabled)
     }
@@ -302,9 +284,6 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
         )
         val probe = prefs.getBoolean(KEY_STEERING_PROBE, false)
         val hideDup = prefs.getBoolean(KEY_HIDE_DUPLICATE_BARS, true)
-        val realFull = prefs.getBoolean(KEY_REAL_FULLSCREEN_HIDE_BYD, true)
-        val prof29 = prefs.getBoolean(KEY_ENABLE_PROFILE_29, false)
-        val actHost = prefs.getBoolean(KEY_ACTIVITY_HOST_ENABLED, false)
         val wheelCtrl = prefs.getBoolean(KEY_WHEEL_PAGE_CONTROL, false)
         return ClusterAppearanceConfig(
             skinId = skin,
@@ -316,9 +295,6 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
             safeAreaInsetsDp = safe,
             steeringProbeEnabled = probe,
             hideNativeDuplicateBars = hideDup,
-            realFullscreenHideBydBars = realFull,
-            enableProfile29 = prof29,
-            activityHostEnabled = actHost,
             wheelPageControlEnabled = wheelCtrl,
         ).normalized()
     }
@@ -337,9 +313,6 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
             .putInt(KEY_SAFE_LEFT, cfg.safeAreaInsetsDp.left)
             .putBoolean(KEY_STEERING_PROBE, cfg.steeringProbeEnabled)
             .putBoolean(KEY_HIDE_DUPLICATE_BARS, cfg.hideNativeDuplicateBars)
-            .putBoolean(KEY_REAL_FULLSCREEN_HIDE_BYD, cfg.realFullscreenHideBydBars)
-            .putBoolean(KEY_ENABLE_PROFILE_29, cfg.enableProfile29)
-            .putBoolean(KEY_ACTIVITY_HOST_ENABLED, cfg.activityHostEnabled)
             .putBoolean(KEY_WHEEL_PAGE_CONTROL, cfg.wheelPageControlEnabled)
             .apply()
     }
@@ -358,9 +331,6 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
         private const val KEY_SAFE_LEFT = "safe_left_dp"
         private const val KEY_STEERING_PROBE = "steering_probe_enabled"
         private const val KEY_HIDE_DUPLICATE_BARS = "hide_native_duplicate_bars"
-        private const val KEY_REAL_FULLSCREEN_HIDE_BYD = "real_fullscreen_hide_byd_bars"
-        private const val KEY_ENABLE_PROFILE_29 = "enable_profile_29"
-        private const val KEY_ACTIVITY_HOST_ENABLED = "activity_host_enabled"
         private const val KEY_WHEEL_PAGE_CONTROL = "wheel_page_control_enabled"
 
         private val lock = Any()

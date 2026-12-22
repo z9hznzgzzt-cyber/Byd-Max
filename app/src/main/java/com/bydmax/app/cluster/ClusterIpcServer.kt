@@ -120,7 +120,6 @@ class ClusterIpcServer(
                 val target = ClusterMode.fromCode(targetCode)
                 val result = controller.setMode(
                     target = target,
-                    enableProfile29 = req.profile29,
                     force = req.force,
                 )
                 ClusterIpcResponse(

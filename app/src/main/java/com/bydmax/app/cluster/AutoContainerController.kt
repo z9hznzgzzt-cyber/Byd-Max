@@ -4,8 +4,8 @@ package com.bydmax.app.cluster
  * Controlador idempotente do serviço `AutoContainer` com whitelist estrita de comandos.
  *
  * Comprovação física no Song Pro DM-i 2025 (DiLink 3.0 / Android 10):
- * - Whitelist estrita: `{16, 17, 18, 0, 35, 29}`.
- * - Bloqueio permanente de `1` (disconnect Qt) e `30` (layout 12.3" que trava o painel 8.8").
+ * - Whitelist estrita: `{0, 16, 17, 18, 35}`.
+ * - Bloqueio permanente de `1` (disconnect Qt), `30` (layout 12.3" que trava o painel 8.8") e qualquer ID fora da whitelist.
  * - Abertura Modo 16 (display ausente): `16 -> 1,1 s -> 35` cria `fission_bg_xdjaVirtualSurface`
  *   (`1280×480 @ 320 dpi`, 60 fps) sem travar.
  * - Fechamento / restauração Original BYD: `18 -> 1,1 s -> 0` devolve o painel original 100%.
@@ -74,13 +74,20 @@ class AutoContainerController(
                 returnCode = -1,
             )
         }
-        transport.sendInfo(SEND_INFO_TYPE, cmd, "")
+        val result = transport.sendInfo(SEND_INFO_TYPE, cmd, "")
+        if (result.success) {
+            when (cmd) {
+                CMD_FULLSCREEN -> currentMode = ClusterMode.FULLSCREEN
+                CMD_SPLIT_SCREEN -> currentMode = ClusterMode.SPLIT_SCREEN
+                CMD_ORIGINAL_BYD -> currentMode = ClusterMode.ORIGINAL_BYD
+            }
+        }
+        result
     }
 
     /** Aplica de forma idempotente um dos 3 modos do painel (16, 17 ou 18). */
     fun setMode(
         target: ClusterMode,
-        enableProfile29: Boolean = false,
         force: Boolean = false,
     ): ModeTransitionResult = synchronized(lock) {
         if (target == ClusterMode.UNKNOWN) {
@@ -120,11 +127,6 @@ class AutoContainerController(
         val existingDisplay = displayInspector.inspect()
         when (target) {
             ClusterMode.FULLSCREEN -> {
-                if (enableProfile29) {
-                    val r29 = dispatchChecked(CMD_PROFILE_8_8, sent)
-                    if (!r29.success) return failureResult(sent, r29.detail)
-                    sleeper(WAKE_INTERVAL_MS)
-                }
                 val r16 = dispatchChecked(CMD_FULLSCREEN, sent)
                 if (!r16.success) return failureResult(sent, r16.detail)
                 if (!existingDisplay.available) {
@@ -136,11 +138,6 @@ class AutoContainerController(
             }
 
             ClusterMode.SPLIT_SCREEN -> {
-                if (enableProfile29) {
-                    val r29 = dispatchChecked(CMD_PROFILE_8_8, sent)
-                    if (!r29.success) return failureResult(sent, r29.detail)
-                    sleeper(WAKE_INTERVAL_MS)
-                }
                 if (!existingDisplay.available) {
                     val r16 = dispatchChecked(CMD_FULLSCREEN, sent)
                     if (!r16.success) return failureResult(sent, r16.detail)
@@ -182,7 +179,7 @@ class AutoContainerController(
 
     /** Restauração de segurança (Original BYD: `18 -> 1,1 s -> 0`), usada pelo watchdog, shutdown hook e UI. */
     fun restoreOriginal(force: Boolean = true): ModeTransitionResult =
-        setMode(ClusterMode.ORIGINAL_BYD, enableProfile29 = false, force = force)
+        setMode(ClusterMode.ORIGINAL_BYD, force = force)
 
     private fun dispatchChecked(cmd: Int, sent: MutableList<Int>): AutoContainerCallResult {
         val rejection = validateCommand(cmd)
@@ -213,11 +210,9 @@ class AutoContainerController(
         const val CMD_FULLSCREEN = 16
         const val CMD_SPLIT_SCREEN = 17
         const val CMD_ORIGINAL_BYD = 18
-        const val CMD_PROFILE_8_8 = 29
         const val CMD_FORBIDDEN_PROFILE_30 = 30
         const val CMD_CREATE_VIRTUAL_DISPLAY = 35
         const val WAKE_INTERVAL_MS = 1_100L
-        const val PROFILE_29_DELAY_MS = 1_100L
         const val QUIRK_16_TO_17_DELAY_MS = 1_000L
         const val RESTORE_18_TO_0_DELAY_MS = 1_100L
 

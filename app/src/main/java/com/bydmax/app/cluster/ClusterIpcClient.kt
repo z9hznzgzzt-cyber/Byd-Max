@@ -39,7 +39,6 @@ open class ClusterIpcClient(
 
     open fun setMode(
         mode: ClusterMode,
-        profile29: Boolean = false,
         force: Boolean = false,
     ): ClusterIpcResponse =
         send(
@@ -47,7 +46,6 @@ open class ClusterIpcClient(
                 token = token,
                 cmd = ClusterIpcProtocol.CMD_SET_MODE,
                 mode = mode.code,
-                profile29 = profile29,
                 force = force,
             ),
             readTimeoutMs = MODE_TIMEOUT_MS,

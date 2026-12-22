@@ -530,7 +530,7 @@ class Version071Test {
                 return okResponse
             }
 
-            override fun setMode(mode: ClusterMode, profile29: Boolean, force: Boolean): ClusterIpcResponse {
+            override fun setMode(mode: ClusterMode, force: Boolean): ClusterIpcResponse {
                 return okResponse.copy(mode = mode)
             }
 

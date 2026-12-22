@@ -6,6 +6,7 @@ import android.view.Display
 import android.view.KeyEvent
 import androidx.test.core.app.ApplicationProvider
 import com.bydmax.app.cluster.AdbShellCommandResult
+import com.bydmax.app.cluster.AndroidAutoContainerTransport
 import com.bydmax.app.cluster.AutoContainerCallResult
 import com.bydmax.app.cluster.AutoContainerController
 import com.bydmax.app.cluster.AutoContainerTransport
@@ -19,6 +20,9 @@ import com.bydmax.app.cluster.ClusterDaemonControllerClient
 import com.bydmax.app.cluster.ClusterDiagnosticLog
 import com.bydmax.app.cluster.ClusterDisplayMode
 import com.bydmax.app.cluster.ClusterDisplayResolver
+import com.bydmax.app.cluster.ClusterIpcProtocol
+import com.bydmax.app.cluster.ClusterIpcRequest
+import com.bydmax.app.cluster.ClusterIpcServer
 import com.bydmax.app.cluster.ClusterKartEngine
 import com.bydmax.app.cluster.ClusterMode
 import com.bydmax.app.cluster.ClusterMountActions
@@ -32,7 +36,7 @@ import com.bydmax.app.cluster.ClusterThemeMode
 import com.bydmax.app.cluster.ClusterTimingConfig
 import com.bydmax.app.cluster.ClusterTpmsState
 import com.bydmax.app.cluster.ClusterViewportMetrics
-import com.bydmax.app.cluster.DualOsDetector
+import com.bydmax.app.cluster.ClusterWatchdog
 import com.bydmax.app.cluster.IntercomFlatBufferCodec
 import com.bydmax.app.cluster.IntercomMessage
 import com.bydmax.app.cluster.KartZeroToHundredPhase
@@ -92,8 +96,6 @@ class Version073ClusterTest {
         assertEquals(SafeAreaInsetsDp(60, 0, 70, 0), def.safeAreaInsetsDp)
         assertFalse(def.steeringProbeEnabled)
         assertTrue(def.hideNativeDuplicateBars)
-        assertFalse(def.enableProfile29)
-        assertFalse(def.activityHostEnabled)
         assertFalse(def.wheelPageControlEnabled)
 
         // Atualiza e verifica clamping de Safe Area e valores inválidos de auto-ciclo
@@ -106,8 +108,6 @@ class Version073ClusterTest {
         repo1.setSafeAreaInsets(SafeAreaInsetsDp(top = 150, right = 120, bottom = -5, left = 45))
         repo1.setSteeringProbeEnabled(true)
         repo1.setHideNativeDuplicateBars(false)
-        repo1.setEnableProfile29(true)
-        repo1.setActivityHostEnabled(true)
         repo1.setWheelPageControlEnabled(true)
 
         val updated = repo1.current()
@@ -117,9 +117,12 @@ class Version073ClusterTest {
         val repo2 = ClusterPreferencesRepository(prefs)
         assertEquals(updated, repo2.current())
 
-        // Reset de Safe Area
+        // Atalhos rápidos: Margem zero (0/0/0/0) e Padrão Song Pro (60/70/0/0)
         repo2.resetSafeArea()
         assertEquals(SafeAreaInsetsDp.ZERO, repo2.current().safeAreaInsetsDp)
+        repo2.applyDefaultBydBarsSafeArea()
+        assertEquals(SafeAreaInsetsDp(top = 60, right = 0, bottom = 70, left = 0), repo2.current().safeAreaInsetsDp)
+        repo2.resetSafeArea()
 
         // Auto-ciclo fora da lista permitida cai para 0
         repo2.setCenterAutoCycleSec(99)
@@ -323,15 +326,31 @@ class Version073ClusterTest {
     }
 
     @Test
-    fun autoContainerWhitelistAllows0_16_17_18_35AndPermanentlyBlocks1And30() {
-        assertFalse(AutoContainerController.isCommandAllowed(AutoContainerController.CMD_FORBIDDEN_DISCONNECT))
-        assertNotNull(AutoContainerController.validateCommand(1))
-        assertFalse(AutoContainerController.isCommandAllowed(AutoContainerController.CMD_FORBIDDEN_PROFILE_30))
-        assertNotNull(AutoContainerController.validateCommand(30))
+    fun autoContainerWhitelistAllowsOnly0_16_17_18_35AndRejectsAllForbiddenIds() {
+        val forbiddenOrOutside = listOf(1, 19, 20, 29, 30, 41, 74, 86, 90, 91, 92)
+        for (bad in forbiddenOrOutside) {
+            assertFalse("Comando $bad deve ser rejeitado pela whitelist", AutoContainerController.isCommandAllowed(bad))
+            assertNotNull("validateCommand($bad) deve retornar erro", AutoContainerController.validateCommand(bad))
+        }
         for (allowed in listOf(0, 16, 17, 18, 35)) {
             assertTrue("Comando $allowed deve ser permitido", AutoContainerController.isCommandAllowed(allowed))
             assertNull(AutoContainerController.validateCommand(allowed))
         }
+
+        // Transport real também bloqueia IDs fora da whitelist antes de tocar Binder/shell
+        var shellInvocations = 0
+        val strictTransport = AndroidAutoContainerTransport(
+            shellRunner = {
+                shellInvocations++
+                AndroidAutoContainerTransport.ShellOutput(exitCode = 0, stdout = "", stderr = "")
+            },
+            logSink = {},
+        )
+        for (bad in forbiddenOrOutside) {
+            val res = strictTransport.sendInfo(AutoContainerController.SEND_INFO_TYPE, bad, "")
+            assertFalse("Transport deve rejeitar cmd=$bad", res.success)
+        }
+        assertEquals("Nenhum comando fora da whitelist pode atingir shell/Binder", 0, shellInvocations)
 
         val sent = mutableListOf<Int>()
         val sleeps = mutableListOf<Long>()
@@ -357,7 +376,7 @@ class Version073ClusterTest {
         )
 
         // Display ausente no modo 16 -> 16, aguarda 1100 ms, 35
-        val open16 = controller.setMode(target = ClusterMode.FULLSCREEN, enableProfile29 = false)
+        val open16 = controller.setMode(target = ClusterMode.FULLSCREEN)
         assertTrue(open16.success)
         assertEquals(listOf(16, 35), open16.sentCommands)
         assertEquals(listOf(AutoContainerController.WAKE_INTERVAL_MS), sleeps)
@@ -369,9 +388,12 @@ class Version073ClusterTest {
         assertEquals(listOf(18, 0), restoreRes.sentCommands)
         assertEquals(listOf(AutoContainerController.RESTORE_18_TO_0_DELAY_MS), sleeps)
 
-        // Comandos 1 e 30 seguem permanentemente bloqueados
-        assertFalse(controller.sendRawCommand(1).success)
-        assertFalse(controller.sendRawCommand(30).success)
+        // Todos os IDs proibidos/fora da whitelist falham sem atingir o transporte
+        sent.clear()
+        for (bad in forbiddenOrOutside) {
+            assertFalse(controller.sendRawCommand(bad).success)
+        }
+        assertTrue(sent.isEmpty())
     }
 
     @Test
@@ -390,20 +412,13 @@ class Version073ClusterTest {
             sleeper = { ms -> sleeps.add(ms) },
         )
 
-        // Mesmo com o daemon STOPPED (sem projeção ativa), restorePanelBydBlocking envia 18 -> 1090ms -> 0 via uid 2000
+        // Mesmo com o daemon STOPPED (sem projeção ativa), restorePanelBydBlocking envia 18 -> 1100ms -> 0 via uid 2000
         assertTrue(manager.restorePanelBydBlocking())
         assertEquals(2, shellCommands.size)
         assertTrue(shellCommands[0].contains("i32 18"))
         assertTrue(shellCommands[1].contains("i32 0"))
         assertEquals(listOf(AutoContainerController.RESTORE_18_TO_0_DELAY_MS), sleeps)
         assertEquals(ClusterMode.ORIGINAL_BYD, manager.snapshot().currentMode)
-
-        // Verifica comando am start da Activity no display dinâmico
-        val startCmd = ClusterDaemonControllerClient.buildStartClusterActivityCommand(1)
-        assertEquals(
-            "am start --display 1 -f 0x18008000 -n com.bydmax.app/.cluster.ClusterHostActivity",
-            startCmd,
-        )
     }
 
     @Test
@@ -582,7 +597,7 @@ class Version073ClusterTest {
         )
 
         // 1. Display ausente -> envia 16 -> 1100 ms -> 35, settle 300 ms -> CLUSTER_ACTIVE
-        assertTrue(machine.mount(mode = ClusterMode.FULLSCREEN, enableProfile29 = false))
+        assertTrue(machine.mount(mode = ClusterMode.FULLSCREEN))
         assertEquals(ClusterMountStep.CLUSTER_ACTIVE, machine.current().step)
         assertEquals(listOf(16, 35), sent)
         assertTrue(sleeps.contains(ClusterTimingConfig.WAKE_SEND_INTERVAL_MS))
@@ -602,13 +617,14 @@ class Version073ClusterTest {
         // 2. Display já existente -> envia apenas 16 (sem 35 desnecessário)
         sent.clear()
         sleeps.clear()
-        assertTrue(machine.mount(mode = ClusterMode.FULLSCREEN, enableProfile29 = false))
+        assertTrue(machine.mount(mode = ClusterMode.FULLSCREEN))
         assertEquals(listOf(16), sent)
 
-        // 3. Se o display virtual cair durante CLUSTER_ACTIVE, restaura 18 -> 1100 ms -> 0 automaticamente
+        // 3. Se o display virtual cair durante CLUSTER_ACTIVE, restaura 18 -> 1100 ms -> 0 uma única vez
         sent.clear()
         sleeps.clear()
-        machine.onVirtualDisplayLost()
+        assertTrue(machine.onVirtualDisplayLost())
+        assertFalse("Segunda chamada onVirtualDisplayLost deve ser no-op", machine.onVirtualDisplayLost())
         assertEquals(ClusterMountStep.CLUSTER_IDLE, machine.current().step)
         assertEquals(listOf(18, 0), sent)
         assertEquals(listOf(ClusterTimingConfig.CLOSE_SEND_INTERVAL_MS), sleeps)
@@ -642,7 +658,7 @@ class Version073ClusterTest {
             sleeper = { ms -> nowMs += ms },
         )
 
-        val ok = machine.mount(mode = ClusterMode.FULLSCREEN, enableProfile29 = false)
+        val ok = machine.mount(mode = ClusterMode.FULLSCREEN)
         assertFalse(ok)
         assertEquals(ClusterMountStep.STEP_99_ABORTED_ERROR, machine.current().step)
         assertEquals(ClusterMountStep.STEP_04_WAIT_VIRTUAL_DISPLAY, machine.current().failedStepId)
@@ -688,7 +704,7 @@ class Version073ClusterTest {
     }
 
     @Test
-    fun mountStateMachinePreventsConcurrentRunsAndBuildsMode17AndProfile29Plans() {
+    fun mountStateMachinePreventsConcurrentRunsAndBuildsCleanMode16And17Plans() {
         val log = ClusterDiagnosticLog(maxEntries = 50, mirrorToLogcat = false)
         val startedLatch = java.util.concurrent.CountDownLatch(1)
         val releaseLatch = java.util.concurrent.CountDownLatch(1)
@@ -726,14 +742,22 @@ class Version073ClusterTest {
         t1.join(2_000L)
         assertFalse(machine.isBusy())
 
-        // Planos determinísticos: Perfil 29 (ausente) = 29->16->35; Modo 17 (ausente) = 16->35->17
+        // Planos determinísticos: Modo 16 (ausente) = 16->35; Modo 16 (existente) = 16; Modo 17 (ausente) = 16->35->17; Modo 17 (existente) = 16->17
         assertEquals(
-            listOf(29 to 1_100L, 16 to 1_100L, 35 to 0L),
-            ClusterMountStateMachine.buildWakePlan(ClusterMode.FULLSCREEN, displayAlreadyExists = false, enableProfile29 = true),
+            listOf(16 to 1_100L, 35 to 0L),
+            ClusterMountStateMachine.buildWakePlan(ClusterMode.FULLSCREEN, displayAlreadyExists = false),
+        )
+        assertEquals(
+            listOf(16 to 0L),
+            ClusterMountStateMachine.buildWakePlan(ClusterMode.FULLSCREEN, displayAlreadyExists = true),
         )
         assertEquals(
             listOf(16 to 1_100L, 35 to 1_000L, 17 to 0L),
-            ClusterMountStateMachine.buildWakePlan(ClusterMode.SPLIT_SCREEN, displayAlreadyExists = false, enableProfile29 = false),
+            ClusterMountStateMachine.buildWakePlan(ClusterMode.SPLIT_SCREEN, displayAlreadyExists = false),
+        )
+        assertEquals(
+            listOf(16 to 1_000L, 17 to 0L),
+            ClusterMountStateMachine.buildWakePlan(ClusterMode.SPLIT_SCREEN, displayAlreadyExists = true),
         )
     }
 
@@ -754,48 +778,10 @@ class Version073ClusterTest {
     }
 
     @Test
-    fun intercomFlatBufferCodecRoundTripAndExactHexLayout() {
-        val fullscreenBytes = IntercomFlatBufferCodec.encodeFullscreenHideBars()
-        assertEquals(24, fullscreenBytes.size)
-        assertEquals(
-            "0C00000008000C000400080008000000E903000004000000",
-            IntercomFlatBufferCodec.toHex(fullscreenBytes),
-        )
-        val decodedFullscreen = IntercomFlatBufferCodec.decode(fullscreenBytes)
-        assertNotNull(decodedFullscreen)
-        assertEquals(IntercomFlatBufferCodec.CMD_QUERY_RESPOND, decodedFullscreen!!.cmdId)
-        assertEquals(IntercomFlatBufferCodec.SUB_TRANSLATE_FULLSCREEN, decodedFullscreen.subId)
-        assertEquals(0, decodedFullscreen.intParam1)
-
-        val restoreBytes = IntercomFlatBufferCodec.encodeRestoreLayout()
-        val decodedRestore = IntercomFlatBufferCodec.decode(restoreBytes)
-        assertNotNull(decodedRestore)
-        assertEquals(1001, decodedRestore!!.cmdId)
-        assertEquals(0, decodedRestore.subId)
-
-        val extended = IntercomFlatBufferCodec.encode(
-            IntercomMessage(cmdId = 1001, subId = 4, intParam1 = 12, intParam3 = 99),
-        )
-        val decodedExt = IntercomFlatBufferCodec.decode(extended)
-        assertNotNull(decodedExt)
-        assertEquals(1001, decodedExt!!.cmdId)
-        assertEquals(4, decodedExt.subId)
-        assertEquals(12, decodedExt.intParam1)
-        assertEquals(0, decodedExt.intParam2)
-        assertEquals(99, decodedExt.intParam3)
-
-        // Detecção Dual-OS vs Single-OS
-        assertTrue(DualOsDetector.isDualOs { "" })
-        assertTrue(DualOsDetector.isDualOs { "0" })
-        assertFalse(DualOsDetector.isDualOs { "1" })
-    }
-
-    @Test
-    fun mountStateMachineDualOsCallsSendInfo2Then16Then35AndWatchdogRestoresChannel8Plus18To0() {
+    fun closeSequenceIsIdempotentAndSendsExactlyOne18FollowedByZero() {
         val log = ClusterDiagnosticLog(maxEntries = 100, mirrorToLogcat = false)
-        val calls = mutableListOf<String>()
+        val sent = mutableListOf<Int>()
         val sleeps = mutableListOf<Long>()
-        var displayBorn = false
         val display = SecondaryDisplayInfo(
             available = true,
             displayId = 1,
@@ -804,24 +790,18 @@ class Version073ClusterTest {
             height = 480,
             dpi = 320,
         )
-        val machine = ClusterMountStateMachine(
+        var triggerReentrantOnSleep = false
+        lateinit var machine: ClusterMountStateMachine
+        machine = ClusterMountStateMachine(
             actions = object : ClusterMountActions {
                 override fun checkCapability(): Pair<Boolean, String> = true to "ok"
-                override fun isDualOs(): Boolean = true
                 override fun registerCallback(): AutoContainerCallResult =
                     AutoContainerCallResult(success = true, returnCode = 0)
-                override fun sendInfo2(channel: Int, payload: ByteArray): AutoContainerCallResult {
-                    val m = IntercomFlatBufferCodec.decode(payload)
-                    calls.add("info2:$channel:${m?.cmdId}:${m?.subId}")
-                    return AutoContainerCallResult(success = true, returnCode = 0)
-                }
                 override fun sendWhitelistedCommand(cmd: Int): AutoContainerCallResult {
-                    calls.add("info:$cmd")
-                    if (cmd == 35) displayBorn = true
+                    sent.add(cmd)
                     return AutoContainerCallResult(success = true, returnCode = 0)
                 }
-                override fun pollVirtualDisplay(): SecondaryDisplayInfo =
-                    if (displayBorn) display else SecondaryDisplayInfo.unavailable()
+                override fun pollVirtualDisplay(): SecondaryDisplayInfo = display
                 override fun launchHostOnDisplay(displayId: Int, displayInfo: SecondaryDisplayInfo): Pair<Boolean, String> =
                     true to "ok"
                 override fun verifyFullscreenAttached(displayId: Int): Pair<Boolean, SecondaryDisplayInfo> =
@@ -829,96 +809,132 @@ class Version073ClusterTest {
                 override fun closeLocalHost() = Unit
             },
             log = log,
-            sleeper = { ms -> sleeps.add(ms) },
+            sleeper = { ms ->
+                sleeps.add(ms)
+                if (triggerReentrantOnSleep && ms == ClusterTimingConfig.CLOSE_SEND_INTERVAL_MS) {
+                    // Simula queda do display virtual e clique duplicado durante a pausa 18 -> 0
+                    assertFalse(machine.onVirtualDisplayLost())
+                    assertFalse(machine.closeOrdered())
+                }
+            },
         )
 
-        assertTrue(machine.mount(mode = ClusterMode.FULLSCREEN, realFullscreenHideBydBars = true))
-        assertTrue(machine.current().realFullscreenActive)
-        assertEquals(listOf("info2:8:1001:4", "info:16", "info:35"), calls)
-        assertTrue(sleeps.contains(ClusterTimingConfig.REAL_FULLSCREEN_DELAY_MS))
+        assertTrue(machine.mount(mode = ClusterMode.FULLSCREEN))
+        assertEquals(ClusterMountStep.CLUSTER_ACTIVE, machine.current().step)
 
-        // Watchdog ao perder display virtual restaura canal 8 (1001/0) + 18 -> 0
-        calls.clear()
-        machine.onVirtualDisplayLost()
-        assertFalse(machine.current().realFullscreenActive)
-        assertEquals(listOf("info2:8:1001:0", "info:18", "info:0"), calls)
+        // Fecha com chamadas reentrantes/simultâneas -> deve emitir EXATAMENTE [18, 0]
+        sent.clear()
+        sleeps.clear()
+        triggerReentrantOnSleep = true
+        assertTrue(machine.closeOrdered())
+        assertEquals(ClusterMountStep.CLUSTER_IDLE, machine.current().step)
+        assertEquals("Fechamento nunca pode duplicar cmd=18", listOf(18, 0), sent)
+        assertEquals(listOf(ClusterTimingConfig.CLOSE_SEND_INTERVAL_MS), sleeps)
+
+        // Fechamento repetido após já estar IDLE é no-op
+        sent.clear()
+        assertFalse(machine.closeOrdered())
+        assertTrue(sent.isEmpty())
     }
 
     @Test
-    fun mountStateMachineSingleOsAndSendInfo2FailureFallbackTo16Then35WithSafeArea() {
-        val display = SecondaryDisplayInfo(
-            available = true,
-            displayId = 1,
-            name = "fission_bg_xdjaVirtualSurface",
-            width = 1280,
-            height = 480,
-            dpi = 320,
-        )
+    fun intercomFlatBufferCodecMatchesIntercomSdkV20250425AndGenericSendInfo2PlumbingWorks() {
+        // Verifica constantes oficiais da IntercomSdk v20250425
+        assertEquals(1, IntercomFlatBufferCodec.CMD_QUERY)
+        assertEquals(2, IntercomFlatBufferCodec.CMD_SET_SKIN)
+        assertEquals(3, IntercomFlatBufferCodec.CMD_SET_CARBODY)
+        assertEquals(4, IntercomFlatBufferCodec.CMD_SET_NFC)
+        assertEquals(5, IntercomFlatBufferCodec.CMD_SET_TRANSLATE)
+        assertEquals(1001, IntercomFlatBufferCodec.CMD_QUERY_RESPOND)
+        assertEquals(1002, IntercomFlatBufferCodec.CMD_SET_SKIN_RESPOND)
+        assertEquals(1003, IntercomFlatBufferCodec.CMD_SET_CARBODY_RESPOND)
+        assertEquals(1004, IntercomFlatBufferCodec.CMD_SET_NFC_RESPOND)
+        assertEquals(1005, IntercomFlatBufferCodec.CMD_SET_TRANSLATE_RESPOND)
+        assertEquals(0, IntercomFlatBufferCodec.SUBID_QUERY_SKIN_CARBODY)
+        assertEquals(1, IntercomFlatBufferCodec.SUBID_QUERY_SKIN)
+        assertEquals(2, IntercomFlatBufferCodec.SUBID_QUERY_CARBODY)
+        assertEquals(3, IntercomFlatBufferCodec.SUBID_QUERY_NFC)
+        assertEquals(4, IntercomFlatBufferCodec.SUBID_QUERY_TRANSLATE)
 
-        // 1. Single-OS (fission_single_os = 1) não chama sendInfo2 e mantém realFullscreenActive = false
-        val callsSingleOs = mutableListOf<String>()
-        var bornSingle = false
-        val singleOsMachine = ClusterMountStateMachine(
-            actions = object : ClusterMountActions {
-                override fun checkCapability(): Pair<Boolean, String> = true to "ok"
-                override fun isDualOs(): Boolean = false
-                override fun registerCallback(): AutoContainerCallResult =
-                    AutoContainerCallResult(success = true, returnCode = 0)
-                override fun sendInfo2(channel: Int, payload: ByteArray): AutoContainerCallResult {
-                    callsSingleOs.add("info2:$channel")
-                    return AutoContainerCallResult(success = true, returnCode = 0)
-                }
-                override fun sendWhitelistedCommand(cmd: Int): AutoContainerCallResult {
-                    callsSingleOs.add("info:$cmd")
-                    if (cmd == 35) bornSingle = true
-                    return AutoContainerCallResult(success = true, returnCode = 0)
-                }
-                override fun pollVirtualDisplay(): SecondaryDisplayInfo =
-                    if (bornSingle) display else SecondaryDisplayInfo.unavailable()
-                override fun launchHostOnDisplay(displayId: Int, displayInfo: SecondaryDisplayInfo): Pair<Boolean, String> =
-                    true to "ok"
-                override fun verifyFullscreenAttached(displayId: Int): Pair<Boolean, SecondaryDisplayInfo> =
-                    true to display
-                override fun closeLocalHost() = Unit
-            },
-            log = ClusterDiagnosticLog(maxEntries = 50, mirrorToLogcat = false),
+        // Round-trip de CMD_QUERY (cmdId=1) para subId=1..4
+        for (subId in listOf(
+            IntercomFlatBufferCodec.SUBID_QUERY_SKIN,
+            IntercomFlatBufferCodec.SUBID_QUERY_CARBODY,
+            IntercomFlatBufferCodec.SUBID_QUERY_NFC,
+            IntercomFlatBufferCodec.SUBID_QUERY_TRANSLATE,
+        )) {
+            val encoded = IntercomFlatBufferCodec.encode(
+                IntercomMessage(cmdId = IntercomFlatBufferCodec.CMD_QUERY, subId = subId),
+            )
+            assertEquals(24, encoded.size)
+            val decoded = IntercomFlatBufferCodec.decode(encoded)
+            assertNotNull(decoded)
+            assertEquals(IntercomFlatBufferCodec.CMD_QUERY, decoded!!.cmdId)
+            assertEquals(subId, decoded.subId)
+            assertEquals(0, decoded.intParam1)
+        }
+
+        // Round-trip de CMD_QUERY_RESPOND (cmdId=1001) com parâmetros extras
+        val respondBytes = IntercomFlatBufferCodec.encode(
+            IntercomMessage(
+                cmdId = IntercomFlatBufferCodec.CMD_QUERY_RESPOND,
+                subId = IntercomFlatBufferCodec.SUBID_QUERY_TRANSLATE,
+                intParam1 = 12,
+                intParam3 = 99,
+            ),
+        )
+        val decodedResp = IntercomFlatBufferCodec.decode(respondBytes)
+        assertNotNull(decodedResp)
+        assertEquals(IntercomFlatBufferCodec.CMD_QUERY_RESPOND, decodedResp!!.cmdId)
+        assertEquals(IntercomFlatBufferCodec.SUBID_QUERY_TRANSLATE, decodedResp.subId)
+        assertEquals(12, decodedResp.intParam1)
+        assertEquals(0, decodedResp.intParam2)
+        assertEquals(99, decodedResp.intParam3)
+
+        // Encanamento genérico sendInfo2 via ClusterIpcServer -> AutoContainerController -> Transport (infraestrutura para 0.7.4)
+        val receivedInfo2 = mutableListOf<Pair<Int, ByteArray>>()
+        val fakeTransport = object : AutoContainerTransport {
+            override fun isServiceAvailable(): Boolean = true
+            override fun sendInfo(type: Int, infoInt: Int, infoStr: String): AutoContainerCallResult =
+                AutoContainerCallResult(success = true, returnCode = 0)
+            override fun sendInfo2(type: Int, payload: ByteArray): AutoContainerCallResult {
+                receivedInfo2.add(type to payload)
+                return AutoContainerCallResult(success = true, detail = "ok", returnCode = 0)
+            }
+        }
+        val controller = AutoContainerController(
+            transport = fakeTransport,
+            displayInspector = SecondaryDisplayInspector { SecondaryDisplayInfo.unavailable() },
             sleeper = {},
         )
-        assertTrue(singleOsMachine.mount(mode = ClusterMode.FULLSCREEN, realFullscreenHideBydBars = true))
-        assertFalse(singleOsMachine.current().realFullscreenActive)
-        assertEquals(listOf("info:16", "info:35"), callsSingleOs)
-
-        // 2. Dual-OS com falha em sendInfo2 (rc = -4) faz fallback transparente para 16 -> 35 + Safe Area
-        val callsFail = mutableListOf<String>()
-        var bornFail = false
-        val failMachine = ClusterMountStateMachine(
-            actions = object : ClusterMountActions {
-                override fun checkCapability(): Pair<Boolean, String> = true to "ok"
-                override fun isDualOs(): Boolean = true
-                override fun registerCallback(): AutoContainerCallResult =
-                    AutoContainerCallResult(success = true, returnCode = 0)
-                override fun sendInfo2(channel: Int, payload: ByteArray): AutoContainerCallResult {
-                    callsFail.add("info2:$channel:fail")
-                    return AutoContainerCallResult(success = false, detail = "rc=-4", returnCode = -4)
-                }
-                override fun sendWhitelistedCommand(cmd: Int): AutoContainerCallResult {
-                    callsFail.add("info:$cmd")
-                    if (cmd == 35) bornFail = true
-                    return AutoContainerCallResult(success = true, returnCode = 0)
-                }
-                override fun pollVirtualDisplay(): SecondaryDisplayInfo =
-                    if (bornFail) display else SecondaryDisplayInfo.unavailable()
-                override fun launchHostOnDisplay(displayId: Int, displayInfo: SecondaryDisplayInfo): Pair<Boolean, String> =
-                    true to "ok"
-                override fun verifyFullscreenAttached(displayId: Int): Pair<Boolean, SecondaryDisplayInfo> =
-                    true to display
-                override fun closeLocalHost() = Unit
-            },
-            log = ClusterDiagnosticLog(maxEntries = 50, mirrorToLogcat = false),
-            sleeper = {},
+        val server = ClusterIpcServer(
+            port = 0,
+            sessionToken = "tok123",
+            controller = controller,
+            watchdog = ClusterWatchdog(onTimeout = {}),
+            onShutdownRequested = {},
         )
-        assertTrue(failMachine.mount(mode = ClusterMode.FULLSCREEN, realFullscreenHideBydBars = true))
-        assertFalse(failMachine.current().realFullscreenActive)
-        assertEquals(listOf("info2:8:fail", "info:16", "info:35"), callsFail)
+        val queryPayload = IntercomFlatBufferCodec.encode(
+            IntercomMessage(
+                cmdId = IntercomFlatBufferCodec.CMD_QUERY,
+                subId = IntercomFlatBufferCodec.SUBID_QUERY_SKIN,
+            ),
+        )
+        val ipcLine = ClusterIpcProtocol.encodeRequest(
+            ClusterIpcRequest(
+                token = "tok123",
+                cmd = ClusterIpcProtocol.CMD_SEND_INFO2,
+                mode = IntercomFlatBufferCodec.CHANNEL_INTERCOM,
+                payloadHex = IntercomFlatBufferCodec.toHex(queryPayload),
+            ),
+        )
+        val ipcResp = server.processLine(ipcLine)
+        assertTrue(ipcResp.ok)
+        assertEquals(1, receivedInfo2.size)
+        assertEquals(IntercomFlatBufferCodec.CHANNEL_INTERCOM, receivedInfo2[0].first)
+        assertEquals(
+            IntercomMessage(cmdId = IntercomFlatBufferCodec.CMD_QUERY, subId = IntercomFlatBufferCodec.SUBID_QUERY_SKIN),
+            IntercomFlatBufferCodec.decode(receivedInfo2[0].second),
+        )
     }
 }

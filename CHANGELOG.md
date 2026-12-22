@@ -1,5 +1,12 @@
 # Histórico do BYD Max
 
+## 0.7.3-fix.8 · código 42
+
+- **Fechamento limpo da 0.7.3 (remoção de código morto e experimental):** removidos `ClusterSkinsControlPanel.kt`, `ClusterDaemonPanel.kt`, `ClusterHostActivity.kt` (e declaração no `AndroidManifest.xml`), `Perfil 8.8" (29)` e o modo experimental `Tela cheia real (ocultar barras BYD)` com zeramento automático da Safe Area; `ClusterPresentation` permanece como único caminho de renderização no display secundário.
+- **Montagem, fechamento idempotente e whitelist estrita:** montagem exclusiva `16 → 1100 ms → 35` (ou `16`/`17` direto quando o display `fission_*` já existe); corrigida a duplicação de `cmd=18` em `STEP_80_CLOSE_SEQUENCE` com trava idempotente no fechamento, na desmontagem e no watchdog anti-tela-preta (`18 → 1100 ms → 0` exatamente uma vez); whitelist `sendInfo(1000, cmd, "")` blindada exclusivamente para `{0, 16, 17, 18, 35}` no controlador e no transporte.
+- **IntercomSdk inativa para 0.7.4:** `IntercomFlatBufferCodec` alinhado às constantes reais da IntercomSdk v20250425 (`CMD_QUERY=1` / `SUBID_QUERY_*` `0..4`, `CMD_SET_*=2..5`, `CMD_*_RESPOND=1001..1005`), removendo helpers incorretos de `cmdId=1001`; encanamento genérico `sendInfo2` preservado sem ser chamado na montagem ou fechamento da 0.7.3.
+- **Safe Area no Card 3 (`SecondaryDisplayScreen`):** padrão restaurado para `60/70/0/0 dp` com dois atalhos rápidos claros (**Padrão Song Pro (60/70/0/0)** e **Margem zero (0/0/0/0)**).
+
 ## 0.7.3-fix.7 · código 42
 
 - **Modo Tela Cheia Real (ocultar barras nativas BYD via Intercom canal 8):**

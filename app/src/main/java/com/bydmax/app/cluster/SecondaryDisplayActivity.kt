@@ -30,7 +30,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
         telemetryBridge = ClusterTelemetryBridge.shared(this)
         val presentationManager = ClusterPresentationManager.shared(this)
         val kartEngine = ClusterKartEngine.shared
-        clusterController.setProfile29Enabled(clusterPrefs.current().enableProfile29)
         presentationManager.attach()
 
         setContent {
@@ -92,12 +91,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     onResetSafeArea = { clusterPrefs.resetSafeArea() },
                     onApplyDefaultBydSafeArea = { clusterPrefs.applyDefaultBydBarsSafeArea() },
                     onToggleHideDuplicateBars = { clusterPrefs.setHideNativeDuplicateBars(it) },
-                    onToggleRealFullscreenHideBydBars = { clusterPrefs.setRealFullscreenHideBydBars(it) },
-                    onToggleProfile29 = { enabled ->
-                        clusterPrefs.setEnableProfile29(enabled)
-                        clusterController.setProfile29Enabled(enabled)
-                    },
-                    onToggleActivityHost = { clusterPrefs.setActivityHostEnabled(it) },
                     onToggleWheelPageControl = { clusterPrefs.setWheelPageControlEnabled(it) },
                     onToggleSteeringProbe = { clusterPrefs.setSteeringProbeEnabled(it) },
                     onClearSteeringEvents = { SteeringProbeManager.clear() },

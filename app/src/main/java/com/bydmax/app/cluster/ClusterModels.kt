@@ -76,7 +76,6 @@ data class ClusterDaemonSnapshot(
     val autoContainerAvailable: Boolean = false,
     val blockedByMotion: Boolean = false,
     val blockedBySimulation: Boolean = false,
-    val profile29Enabled: Boolean = false,
     val port: Int = DEFAULT_IPC_PORT,
     val lastHeartbeatAtMs: Long = 0L,
     val lastError: String? = null,

@@ -63,12 +63,6 @@
         <activity android:name=".EngineeringActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".adb.AdbBootstrapActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".cluster.SecondaryDisplayActivity" android:exported="false" android:launchMode="singleTop" />
-        <activity
-            android:name=".cluster.ClusterHostActivity"
-            android:exported="false"
-            android:launchMode="singleTask"
-            android:resizeableActivity="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density" />
         <receiver android:name=".adb.AdbRecoveryReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

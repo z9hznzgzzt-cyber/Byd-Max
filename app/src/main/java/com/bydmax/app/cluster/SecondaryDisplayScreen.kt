@@ -57,7 +57,7 @@ import kotlin.math.roundToInt
  * organizada em 4 cards limpos:
  * 1. Status & Ações (ClusterMountStep, resolução/DPI, daemon, montar e Restaurar painel BYD 18 → 0)
  * 2. Aparência & Skins (prévia responsiva, 4 skins, tema, cores, Tela Central, Trip A/B, Kart e volante)
- * 3. Projeção & Calibração (Perfil 8.8" (29), ClusterHostActivity, barras duplicadas, grade, Safe Area, sonda)
+ * 3. Projeção & Calibração (barras duplicadas, grade, atalhos e ajustes finos de Safe Area, sonda)
  * 4. Log ao Vivo (`ClusterDiagnosticLog` com Copiar e Limpar)
  */
 @Composable
@@ -92,9 +92,6 @@ fun SecondaryDisplayScreen(
     onResetSafeArea: () -> Unit,
     onApplyDefaultBydSafeArea: () -> Unit,
     onToggleHideDuplicateBars: (Boolean) -> Unit,
-    onToggleRealFullscreenHideBydBars: (Boolean) -> Unit = {},
-    onToggleProfile29: (Boolean) -> Unit,
-    onToggleActivityHost: (Boolean) -> Unit,
     onToggleWheelPageControl: (Boolean) -> Unit,
     onToggleSteeringProbe: (Boolean) -> Unit,
     onClearSteeringEvents: () -> Unit,
@@ -110,12 +107,6 @@ fun SecondaryDisplayScreen(
     var copiedSummary by remember { mutableStateOf(false) }
     var copiedLog by remember { mutableStateOf(false) }
 
-    val isDualOs = remember { DualOsDetector.isDualOs() }
-    val effectivePreviewConfig = if (config.realFullscreenHideBydBars && mountState.realFullscreenActive) {
-        config.copy(safeAreaInsetsDp = SafeAreaInsetsDp.ZERO)
-    } else {
-        config
-    }
     val activeDisplayMode = ClusterDisplayMode.fromClusterMode(daemonSnapshot.currentMode)
     val effectivePreviewMode = if (presentationShowing) activeDisplayMode else (previewModeOverride ?: activeDisplayMode)
     val previewAspect = if (displayInfo.width != null && displayInfo.height != null && displayInfo.height > 0) {
@@ -382,7 +373,7 @@ fun SecondaryDisplayScreen(
                 ) {
                     ClusterSkinHost(
                         telemetry = telemetry,
-                        config = effectivePreviewConfig,
+                        config = config,
                         activeDisplayMode = effectivePreviewMode,
                         kartState = kartState,
                         displayInfo = displayInfo,
@@ -506,41 +497,11 @@ fun SecondaryDisplayScreen(
                 Text("3. Projeção & Calibração", color = colors.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Bold)
 
                 ToggleRow(
-                    title = "Tela cheia real (ocultar barras BYD)",
-                    subtitle = if (isDualOs) {
-                        if (mountState.realFullscreenActive) {
-                            "Ativo (canal 8 · cmdId=1001/subId=4 · Safe Area 0/0/0/0)"
-                        } else {
-                            "Dual-OS: envia Intercom canal 8 (cmdId=1001, subId=4) antes de 16→35; fallback automático para 60/70 se falhar"
-                        }
-                    } else {
-                        "Indisponível em veículos Single-OS (fission_single_os=1) — usando Safe Area 60/70/0/0"
-                    },
-                    checked = isDualOs && config.realFullscreenHideBydBars,
-                    onCheckedChange = onToggleRealFullscreenHideBydBars,
-                    enabled = isDualOs,
-                    tag = "cluster_real_fullscreen_switch",
-                )
-                ToggleRow(
                     title = "Ocultar barras duplicadas (BYD Max)",
                     subtitle = "Evita duplicar relógio/marcha e bateria/combustível sobre o overlay da BYD",
                     checked = config.hideNativeDuplicateBars,
                     onCheckedChange = onToggleHideDuplicateBars,
                     tag = "cluster_hide_duplicate_bars_switch",
-                )
-                ToggleRow(
-                    title = "Perfil 8.8\" (29)",
-                    subtitle = "Opt-in: envia 29 → ~1,08 s → 16 (ou 29 → 16 → 17); restaura com 18 → 0",
-                    checked = config.enableProfile29,
-                    onCheckedChange = onToggleProfile29,
-                    tag = "cluster_profile_29_switch",
-                )
-                ToggleRow(
-                    title = "ClusterHostActivity no display do cluster",
-                    subtitle = "Opt-in: lança Activity dedicada (0x18008000) direto no displayId resolvido",
-                    checked = config.activityHostEnabled,
-                    onCheckedChange = onToggleActivityHost,
-                    tag = "cluster_activity_host_switch",
                 )
 
                 Text("Grade de Calibração (${config.safeAreaInsetsDp.compactLabel()})", color = mutedColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -550,11 +511,19 @@ fun SecondaryDisplayScreen(
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onApplyDefaultBydSafeArea, modifier = Modifier.weight(1f).height(38.dp), shape = DashboardShapes.ButtonShape) {
-                        Text("Barras BYD (60/70)", color = colors.onSurface, fontSize = 12.sp)
+                    OutlinedButton(
+                        onClick = onApplyDefaultBydSafeArea,
+                        modifier = Modifier.weight(1f).height(42.dp).testTag("cluster_safe_area_song_pro_button"),
+                        shape = DashboardShapes.ButtonShape,
+                    ) {
+                        Text("Padrão Song Pro (60/70/0/0)", color = colors.onSurface, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    OutlinedButton(onClick = onResetSafeArea, modifier = Modifier.weight(1f).height(38.dp), shape = DashboardShapes.ButtonShape) {
-                        Text("Fullscreen (0 dp)", color = colors.onSurface, fontSize = 12.sp)
+                    OutlinedButton(
+                        onClick = onResetSafeArea,
+                        modifier = Modifier.weight(1f).height(42.dp).testTag("cluster_safe_area_zero_button"),
+                        shape = DashboardShapes.ButtonShape,
+                    ) {
+                        Text("Margem zero (0/0/0/0)", color = colors.onSurface, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
 

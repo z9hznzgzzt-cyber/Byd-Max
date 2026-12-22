@@ -257,6 +257,13 @@ class AndroidAutoContainerTransport(
     }
 
     override fun sendInfo(type: Int, infoInt: Int, infoStr: String): AutoContainerCallResult {
+        if (type == AutoContainerController.SEND_INFO_TYPE) {
+            val rejection = AutoContainerController.validateCommand(infoInt)
+            if (rejection != null) {
+                logSink("[IAutoContainer] sendInfo(type=$type, cmd=$infoInt) BLOQUEADO: $rejection")
+                return AutoContainerCallResult(success = false, detail = rejection, returnCode = -1)
+            }
+        }
         val safeData = infoStr
         val binder = resolveBinder()
         if (binder != null) {

@@ -31,36 +31,33 @@ data class IntercomMessage(
 
 /**
  * Codec FlatBuffer puro Kotlin (zero dependências externas) compatível byte a byte com
- * `com.google.flatbuffers.FlatBufferBuilder` e `com.byd.fbs.cluster.skin.PadToClusterReq`.
+ * `com.google.flatbuffers.FlatBufferBuilder` e `com.byd.fbs.cluster.skin.PadToClusterReq` /
+ * `ClusterToPadRes` da IntercomSdk v20250425 (infraestrutura inativa na 0.7.3, reservada para 0.7.4).
  */
 object IntercomFlatBufferCodec {
     const val CHANNEL_INTERCOM = 8
 
-    // Constantes oficiais de com.byd.cluster.skin.sdk.ClusterSdkConstant
+    // Constantes oficiais de com.byd.cluster.skin.sdk.ClusterSdkConstant (IntercomSdk v20250425)
+    // Pad -> Cluster (requisições)
     const val CMD_QUERY = 1
-    const val CMD_QUERY_RESPOND = 1001
     const val CMD_SET_SKIN = 2
-    const val CMD_SET_SKIN_RESPOND = 1002
     const val CMD_SET_CARBODY = 3
-    const val CMD_SET_CARBODY_RESPOND = 1003
     const val CMD_SET_NFC = 4
-    const val CMD_SET_NFC_RESPOND = 1004
     const val CMD_SET_TRANSLATE = 5
+
+    // Cluster -> Pad (respostas)
+    const val CMD_QUERY_RESPOND = 1001
+    const val CMD_SET_SKIN_RESPOND = 1002
+    const val CMD_SET_CARBODY_RESPOND = 1003
+    const val CMD_SET_NFC_RESPOND = 1004
     const val CMD_SET_TRANSLATE_RESPOND = 1005
 
-    const val SUB_SKIN_CARBODY = 0
-    const val SUB_SKIN = 1
-    const val SUB_CARBODY = 2
-    const val SUB_NFC = 3
-    const val SUB_TRANSLATE_FULLSCREEN = 4
-
-    /** Payload oficial para ativar Tela Cheia Real (ocultar barras nativas BYD): `cmdId=1001, subId=4`. */
-    fun encodeFullscreenHideBars(): ByteArray =
-        encode(IntercomMessage(cmdId = CMD_QUERY_RESPOND, subId = SUB_TRANSLATE_FULLSCREEN))
-
-    /** Payload de restauração/reset do canal 8 (`cmdId=1001, subId=0` — `SKIN_CARBODY`). */
-    fun encodeRestoreLayout(): ByteArray =
-        encode(IntercomMessage(cmdId = CMD_QUERY_RESPOND, subId = SUB_SKIN_CARBODY))
+    // Sub-IDs de CMD_QUERY (Pad -> Cluster) e CMD_QUERY_RESPOND (Cluster -> Pad)
+    const val SUBID_QUERY_SKIN_CARBODY = 0
+    const val SUBID_QUERY_SKIN = 1
+    const val SUBID_QUERY_CARBODY = 2
+    const val SUBID_QUERY_NFC = 3
+    const val SUBID_QUERY_TRANSLATE = 4
 
     /**
      * Serializa `PadToClusterReq` em formato FlatBuffer little-endian padrão (sem file identifier):
@@ -167,26 +164,6 @@ object IntercomFlatBufferCodec {
             }
         } catch (_: NumberFormatException) {
             null
-        }
-    }
-}
-
-/** Detecta suporte Dual-OS (`ro.build.system.fission_single_os != "1"`). */
-object DualOsDetector {
-    const val PROP_FISSION_SINGLE_OS = "ro.build.system.fission_single_os"
-
-    fun isDualOs(propertyReader: (String) -> String = ::readSystemProperty): Boolean {
-        val value = propertyReader(PROP_FISSION_SINGLE_OS).trim()
-        return value != "1"
-    }
-
-    fun readSystemProperty(key: String): String {
-        return try {
-            val sp = Class.forName("android.os.SystemProperties")
-            val get = sp.getMethod("get", String::class.java, String::class.java)
-            (get.invoke(null, key, "") as? String).orEmpty()
-        } catch (_: Throwable) {
-            ""
         }
     }
 }

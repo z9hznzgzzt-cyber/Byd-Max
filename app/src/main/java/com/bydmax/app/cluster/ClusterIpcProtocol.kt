@@ -33,7 +33,6 @@ data class ClusterIpcRequest(
     val cmd: String,
     val mode: Int? = null,
     val rawCode: Int? = null,
-    val profile29: Boolean = false,
     val force: Boolean = false,
     val payloadHex: String? = null,
 )
@@ -71,7 +70,6 @@ object ClusterIpcProtocol {
         parts.add("\"cmd\":${quote(req.cmd)}")
         if (req.mode != null) parts.add("\"mode\":${req.mode}")
         if (req.rawCode != null) parts.add("\"rawCode\":${req.rawCode}")
-        if (req.profile29) parts.add("\"profile29\":true")
         if (req.force) parts.add("\"force\":true")
         if (req.payloadHex != null) parts.add("\"payloadHex\":${quote(req.payloadHex)}")
         return "{${parts.joinToString(",")}}"
@@ -85,7 +83,6 @@ object ClusterIpcProtocol {
             cmd = cmd,
             mode = fields["mode"]?.toIntOrNull(),
             rawCode = fields["rawCode"]?.toIntOrNull(),
-            profile29 = fields["profile29"] == "true",
             force = fields["force"] == "true",
             payloadHex = fields["payloadHex"],
         )
