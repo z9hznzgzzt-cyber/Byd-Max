@@ -11,9 +11,9 @@ import androidx.compose.runtime.setValue
 import com.bydmax.app.ui.theme.DashboardTheme
 
 /**
- * Tela isolada em Kotlin + Jetpack Compose dedicada exclusivamente à gestão e diagnóstico
- * do ADB Bootstrap Local (`127.0.0.1:5555`). Os controles de Display Secundário ficam em
- * `SecondaryDisplayActivity`.
+ * Tela isolada em Kotlin + Jetpack Compose dedicada exclusivamente à suíte ADB Local
+ * (`127.0.0.1:<porta>`), com checklist visual verde/vermelho.
+ * Os controles de Display Secundário / Cluster permanecem em `SecondaryDisplayActivity`.
  */
 class AdbBootstrapActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -23,6 +23,7 @@ class AdbBootstrapActivity : ComponentActivity() {
         setContent {
             DashboardTheme {
                 var snapshot by remember { mutableStateOf(repository.snapshot()) }
+                var launchFeedback by remember { mutableStateOf<String?>(null) }
 
                 DisposableEffect(repository) {
                     val adbListener: (AdbBootstrapSnapshot) -> Unit = { next ->
@@ -36,7 +37,41 @@ class AdbBootstrapActivity : ComponentActivity() {
 
                 AdbBootstrapScreen(
                     snapshot = snapshot,
-                    onTestReconnect = { repository.testOrReconnectManual() },
+                    launchFeedback = launchFeedback,
+                    onRunFullChecklist = {
+                        launchFeedback = null
+                        repository.runFullSetupChecklist()
+                    },
+                    onTestReconnect = {
+                        launchFeedback = null
+                        repository.testOrReconnectManual()
+                    },
+                    onOpenDevTools = {
+                        launchFeedback = when (val res = BydDevToolsLauncher.openBydDevTools(this)) {
+                            is BydLaunchResult.Opened ->
+                                "BYD Development Tools aberto (${res.target}). Ative a depuração ADB/TCP e retorne aqui."
+                            BydLaunchResult.FallbackDevSettings ->
+                                "BYD Development Tools não encontrado; Opções do Desenvolvedor do Android abertas como fallback."
+                            BydLaunchResult.Unavailable ->
+                                "BYD Development Tools e Opções do Desenvolvedor não disponíveis neste firmware."
+                        }
+                    },
+                    onOpenAutoStart = {
+                        val opened = BydDevToolsLauncher.openAppStartManagement(this)
+                        launchFeedback = if (opened) {
+                            "Gerenciador de autostart BYD aberto. Libere o BYD Max para execução em background."
+                        } else {
+                            "Gerenciador de autostart BYD não disponível neste firmware."
+                        }
+                    },
+                    onRegenerateKey = {
+                        launchFeedback = null
+                        repository.regenerateKeyPair()
+                    },
+                    onToggleByd100fSuspended = { suspended ->
+                        Byd100fRecoveryCoordinator.setSuspended(this, suspended)
+                        repository.refreshSafetyStatus()
+                    },
                     onBack = { finish() },
                 )
             }
@@ -45,6 +80,8 @@ class AdbBootstrapActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        AdbBootstrapManager.repository(this).refreshSafetyStatus()
+        val repository = AdbBootstrapManager.repository(this)
+        repository.refreshSafetyStatus()
+        repository.refreshKeyStatus()
     }
 }

@@ -50,7 +50,7 @@ class DadbClusterAdbExecutor(
         return try {
             device = Dadb.create(
                 AdbBootstrapSnapshot.LOCAL_HOST,
-                AdbBootstrapSnapshot.LOCAL_PORT,
+                com.bydmax.app.adb.AdbPortDiscovery.discoverTcpPort(),
                 keyPair,
                 effectiveTimeout,
                 effectiveTimeout,
