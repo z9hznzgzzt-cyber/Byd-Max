@@ -51,7 +51,8 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
-    <application android:usesCleartextTraffic="false"
+    <application android:name=".BydMaxApplication"
+        android:usesCleartextTraffic="false"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
@@ -63,8 +64,22 @@
         <activity android:name=".EngineeringActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".adb.AdbBootstrapActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".cluster.SecondaryDisplayActivity" android:exported="false" android:launchMode="singleTop" />
-        <!-- [CLUSTER-LAB-0.7.4] Activity temporária isolada do Laboratório de Engenharia do Cluster -->
-        <activity android:name=".cluster.lab.ClusterLabActivity" android:exported="false" android:launchMode="singleTop" />
+        <activity android:name=".cluster.engine.SecondaryClusterActivity" android:exported="false" android:launchMode="singleTop" android:resizeableActivity="true" />
+        <service android:name=".cluster.engine.ClusterWatchdogService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Monitoramento e recuperação da projeção no cluster" />
+        </service>
+        <receiver android:name=".cluster.engine.ClusterSystemReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.ACTION_SHUTDOWN" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.QUICKBOOT_POWEROFF" />
+                <action android:name="android.intent.action.SCREEN_ON" />
+                <action android:name="android.intent.action.USER_PRESENT" />
+                <action android:name="com.byd.action.ACC_ON" />
+                <action android:name="com.byd.action.ACC_OFF" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".adb.AdbRecoveryReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

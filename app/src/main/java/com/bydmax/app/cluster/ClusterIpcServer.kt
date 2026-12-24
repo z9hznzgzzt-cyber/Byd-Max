@@ -21,12 +21,15 @@ class ClusterIpcServer(
     private val controller: AutoContainerController,
     private val watchdog: ClusterWatchdog,
     private val onShutdownRequested: () -> Unit,
-    // [CLUSTER-LAB-0.7.4] Handler IPC opcional do Laboratório 0.7.4
-    private val labHandler: ((action: String?, argJson: String?) -> Triple<Boolean, String, String>)? = null,
+    private val naviTypeReader: () -> com.bydmax.app.cluster.engine.InstrumentNaviTypeInfo = {
+        com.bydmax.app.cluster.engine.ClusterAutoServiceBinder.readInstrumentNaviType()
+    },
+    private val naviTypeRestorer: (Int) -> AutoContainerCallResult = { value ->
+        com.bydmax.app.cluster.engine.ClusterAutoServiceBinder.writeInstrumentNaviTypeForRestore(value)
+    },
 ) {
     private val running = AtomicBoolean(false)
 
-    // [CLUSTER-LAB-0.7.4] Pool leve para evitar que operações longas do Lab bloqueiem heartbeats do watchdog
     @Volatile
     private var workerPool: ExecutorService? = null
 
@@ -45,7 +48,6 @@ class ClusterIpcServer(
         val loopback = InetAddress.getByName(ClusterDaemonSnapshot.LOCAL_HOST)
         val socket = ServerSocket(port, 8, loopback)
         serverSocket = socket
-        // [CLUSTER-LAB-0.7.4] Pool concorrente para atender heartbeat sem fila durante sondas/backups
         val pool = Executors.newFixedThreadPool(4) { r ->
             Thread(r, "bydmax-cluster-ipc-worker").apply { isDaemon = true }
         }
@@ -79,8 +81,8 @@ class ClusterIpcServer(
         serverSocket = null
         acceptThread?.interrupt()
         acceptThread = null
-        workerPool?.shutdownNow() // [CLUSTER-LAB-0.7.4]
-        workerPool = null // [CLUSTER-LAB-0.7.4]
+        workerPool?.shutdownNow()
+        workerPool = null
     }
 
     private fun handleClient(socket: Socket) {
@@ -245,32 +247,33 @@ class ClusterIpcServer(
                 }
             }
 
-            // [CLUSTER-LAB-0.7.4] Despacho IPC do Laboratório de Engenharia do Cluster (Fase 1)
-            ClusterIpcProtocol.CMD_LAB -> {
-                val handler = labHandler
-                if (handler == null) {
-                    ClusterIpcResponse(
-                        ok = false,
-                        error = "lab_unavailable",
-                        detail = "Laboratório 0.7.4 não habilitado neste daemon",
-                        mode = controller.currentMode(),
-                        serviceAvailable = controller.isServiceAvailable(),
-                        displayInfo = controller.inspectDisplay(),
-                        watchdogRemainingMs = watchdog.remainingMs(),
-                    )
-                } else {
-                    val (ok, detail, dataJson) = handler(req.labAction, req.labData)
-                    ClusterIpcResponse(
-                        ok = ok,
-                        error = if (ok) null else "lab_action_failed",
-                        detail = detail,
-                        mode = controller.currentMode(),
-                        serviceAvailable = controller.isServiceAvailable(),
-                        displayInfo = controller.inspectDisplay(),
-                        watchdogRemainingMs = watchdog.remainingMs(),
-                        labData = dataJson,
-                    )
-                }
+            ClusterIpcProtocol.CMD_READ_NAVI_TYPE -> {
+                val info = naviTypeReader()
+                ClusterIpcResponse(
+                    ok = info.available,
+                    error = if (info.available) null else "navi_type_unavailable",
+                    detail = info.detail,
+                    mode = controller.currentMode(),
+                    serviceAvailable = controller.isServiceAvailable(),
+                    displayInfo = controller.inspectDisplay(),
+                    watchdogRemainingMs = watchdog.remainingMs(),
+                    naviTypeValue = info.rawValue,
+                )
+            }
+
+            ClusterIpcProtocol.CMD_RESTORE_NAVI_TYPE -> {
+                val value = req.mode ?: -1
+                val res = naviTypeRestorer(value)
+                ClusterIpcResponse(
+                    ok = res.success,
+                    error = if (res.success) null else "navi_type_restore_failed",
+                    detail = res.detail,
+                    mode = controller.currentMode(),
+                    serviceAvailable = controller.isServiceAvailable(),
+                    displayInfo = controller.inspectDisplay(),
+                    watchdogRemainingMs = watchdog.remainingMs(),
+                    naviTypeValue = if (res.success) value else null,
+                )
             }
 
             ClusterIpcProtocol.CMD_SHUTDOWN -> {

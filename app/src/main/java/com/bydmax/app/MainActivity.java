@@ -159,6 +159,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     private int detail;
     Journal journal;
     private long tripRevision;
+    private boolean clusterAutoStartFired;
     void refreshSection() { if(detail!=0) showDetail(detail); updateTrips(); refreshGauge(); }
 
     private static final int[] SECTIONS = {0, R.id.personalize, R.id.hidden_apps, R.id.gauge_settings,
@@ -172,7 +173,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     private static final String[] HINTS = {"", "Aparência, cor e fundo", "Apps ocultos", "Prévia e estilo",
             "Relógio e transparência", "Navegação, clima e mídia", "BYD Max", "Teste DiLink",
             "Sinais e cards","Gravação, tarifas e marcos","Medidas e consumo","Redes, GPS e Bluetooth","Trajetos e mapas",
-            "Regras offline e safe_zones","PIN local e bloqueio","Bootstrap 127.0.0.1:5555","Cluster, skins, calibração e log"};
+            "Regras offline e safe_zones","PIN local e bloqueio","Bootstrap 127.0.0.1:5555","Projeção no painel e automação"};
     private static final int[] ICONS = {0,R.drawable.dock_theme,R.drawable.rail_apps,R.drawable.rail_panel,
             R.drawable.dock_rail,R.drawable.dock_bar,R.drawable.dock_info,R.drawable.rail_settings,
             R.drawable.rail_panel,R.drawable.rail_trips,R.drawable.dock_rail,R.drawable.rail_wifi,R.drawable.dock_info,
@@ -308,6 +309,36 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
+        // Proteção de Display 0: realoca caso abra acidentalmente em display secundário
+        if (Build.VERSION.SDK_INT >= 30) {
+            Display currentDisplay = null;
+            try {
+                currentDisplay = getDisplay();
+            } catch (UnsupportedOperationException ignored) {
+                // Contexto ainda não associado a display (ex.: ambiente Robolectric)
+            }
+            if (currentDisplay != null && currentDisplay.getDisplayId() != Display.DEFAULT_DISPLAY) {
+                Intent relaunch = new Intent(this, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                android.app.ActivityOptions opts = android.app.ActivityOptions.makeBasic()
+                        .setLaunchDisplayId(Display.DEFAULT_DISPLAY);
+                startActivity(relaunch, opts.toBundle());
+                finish();
+                return;
+            }
+        } else if (Build.VERSION.SDK_INT >= 26) {
+            WindowManager wm = getSystemService(WindowManager.class);
+            Display currentDisplay = wm != null ? wm.getDefaultDisplay() : null;
+            if (currentDisplay != null && currentDisplay.getDisplayId() != Display.DEFAULT_DISPLAY) {
+                Intent relaunch = new Intent(this, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                android.app.ActivityOptions opts = android.app.ActivityOptions.makeBasic()
+                        .setLaunchDisplayId(Display.DEFAULT_DISPLAY);
+                startActivity(relaunch, opts.toBundle());
+                finish();
+                return;
+            }
+        }
 
         VehicleCommandController.shared.connect(getApplicationContext());
         theme = new ThemeManager(this);
@@ -550,7 +581,16 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         refreshValetBanner();
         if (!DockOverlayService.active) DockOverlayService.recoverNavigationPolicy(this);
         com.bydmax.app.adb.AdbBootstrapManager.onAppResumed(this);
-        com.bydmax.app.cluster.ClusterPresentationManager.shared(this).attach();
+        if (!clusterAutoStartFired) {
+            clusterAutoStartFired = true;
+            handler.postDelayed(() -> {
+                com.bydmax.app.cluster.engine.ClusterEngineRuntime rt =
+                        com.bydmax.app.cluster.engine.ClusterEngineRuntime.shared(getApplicationContext());
+                if (rt.getPrefs().getAutoStartEnabled() && rt.getPrefs().getClusterEnabled()) {
+                    rt.startAsync(rt.getPrefs().getSelectedMode(), false, "main_on_resume");
+                }
+            }, 400L);
+        }
         resumed = true;
         VehicleFeed.from(this).subscribe(reading);
         AutomationMonitorService.visibility(this, true);

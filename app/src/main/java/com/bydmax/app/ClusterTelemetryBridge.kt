@@ -8,8 +8,6 @@ import com.bydmax.app.cluster.ClusterTelemetrySanitizer
 import com.bydmax.app.cluster.ClusterTelemetryState
 import com.bydmax.app.cluster.ClusterTpmsState
 import com.bydmax.app.cluster.ClusterTripTracker
-// [CLUSTER-LAB-0.7.4] Fallback Binder direto para marcha P via autoservice Txn 5
-import com.bydmax.app.cluster.lab.ClusterAutoServiceBinder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -82,126 +80,6 @@ class ClusterTelemetryBridge private constructor(context: Context) {
     fun resetTripB() {
         tripTracker.resetTripB()
         _telemetry.value = _telemetry.value.copy(tripB = tripTracker.tripB.value)
-    }
-
-    // [CLUSTER-LAB-0.7.4] Resultado diagnóstico da leitura fail-closed de marcha real
-    data class RealGearReadout(
-        val isPark: Boolean,
-        val rawValue: Int?,
-        val source: String,
-        val detail: String,
-    )
-
-    // [CLUSTER-LAB-0.7.4] Conecta primeiro ao leitor comprovado BYDAutoGearboxDevice.getGearboxAutoModeType(),
-    // com fallback para ClusterAutoServiceBinder.readGearIsParkDirect() (autoservice Txn 5) e VehicleFeed;
-    // permanece estritamente fail-closed (isPark == true apenas quando raw == 1).
-    fun readRealGearFailClosed(): RealGearReadout = resolveGearFailClosed(
-        demo = VehicleCommandController.shared.demo,
-        bydGearboxReader = ::readGearFromBydDevice,
-        directBinderReader = { ClusterAutoServiceBinder.readGearIsParkDirect() },
-        feedReader = ::readGearFromVehicleFeed,
-    )
-
-    private fun readGearFromBydDevice(): RealGearReadout? {
-        return try {
-            val repo = BydVehicleRepository(appContext)
-            val gearbox = repo.device("gearbox.BYDAutoGearboxDevice") ?: resolveGearboxDeviceReflective()
-            if (gearbox != null) {
-                val directMode = tryReadRawGearInt(gearbox, "getGearboxAutoModeType")
-                if (directMode != null && directMode in 1..4) {
-                    val label = VehicleSignalCatalog.GEAR.format(directMode.toDouble())
-                    return if (directMode == ClusterAutoServiceBinder.GEARBOX_AUTO_MODE_P) {
-                        RealGearReadout(
-                            isPark = true,
-                            rawValue = directMode,
-                            source = "BYDAutoGearboxDevice.getGearboxAutoModeType",
-                            detail = "Marcha P confirmada (raw=1)",
-                        )
-                    } else {
-                        RealGearReadout(
-                            isPark = false,
-                            rawValue = directMode,
-                            source = "BYDAutoGearboxDevice.getGearboxAutoModeType",
-                            detail = "Marcha atual: $label (raw=$directMode — exige P)",
-                        )
-                    }
-                }
-                val fallbackGear = tryReadRawGearInt(gearbox, "getCurrentGear")
-                if (fallbackGear != null) {
-                    val mapped = when (fallbackGear) {
-                        3 -> 1 // P
-                        1 -> 2 // R
-                        2 -> 4 // D
-                        else -> null
-                    }
-                    if (mapped != null) {
-                        val label = VehicleSignalCatalog.GEAR.format(mapped.toDouble())
-                        return if (mapped == ClusterAutoServiceBinder.GEARBOX_AUTO_MODE_P) {
-                            RealGearReadout(
-                                isPark = true,
-                                rawValue = fallbackGear,
-                                source = "BYDAutoGearboxDevice.getCurrentGear",
-                                detail = "Marcha P confirmada (currentGear=$fallbackGear -> P)",
-                            )
-                        } else {
-                            RealGearReadout(
-                                isPark = false,
-                                rawValue = fallbackGear,
-                                source = "BYDAutoGearboxDevice.getCurrentGear",
-                                detail = "Marcha atual: $label (currentGear=$fallbackGear — exige P)",
-                            )
-                        }
-                    }
-                }
-                // Também tenta o método unificado scalar() do BydVehicleRepository
-                val scalarVal = runCatching { repo.scalar(gearbox, VehicleSignalCatalog.GEAR) }.getOrNull()?.toInt()
-                if (scalarVal != null && scalarVal in 1..4) {
-                    val label = VehicleSignalCatalog.GEAR.format(scalarVal.toDouble())
-                    return RealGearReadout(
-                        isPark = scalarVal == ClusterAutoServiceBinder.GEARBOX_AUTO_MODE_P,
-                        rawValue = scalarVal,
-                        source = "BydVehicleRepository.scalar(GEAR)",
-                        detail = if (scalarVal == ClusterAutoServiceBinder.GEARBOX_AUTO_MODE_P) {
-                            "Marcha P confirmada (raw=1)"
-                        } else {
-                            "Marcha atual: $label (raw=$scalarVal — exige P)"
-                        },
-                    )
-                }
-            }
-            null
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
-    private fun resolveGearboxDeviceReflective(): Any? = try {
-        val clazz = Class.forName("android.hardware.bydauto.gearbox.BYDAutoGearboxDevice")
-        val getInstance = clazz.getMethod("getInstance", Context::class.java)
-        getInstance.invoke(null, appContext)
-    } catch (_: Throwable) {
-        null
-    }
-
-    private fun readGearFromVehicleFeed(): RealGearReadout? {
-        val snap = VehicleFeed.from(appContext).snapshots().value ?: return null
-        val rawGear = snap.gear?.toInt() ?: return null
-        if (rawGear !in 1..4) return null
-        val label = VehicleSignalCatalog.GEAR.format(rawGear.toDouble())
-        return RealGearReadout(
-            isPark = rawGear == 1,
-            rawValue = rawGear,
-            source = "VehicleFeed.snapshots.gear",
-            detail = if (rawGear == 1) "Marcha P confirmada (raw=1)" else "Marcha atual: $label (raw=$rawGear — exige P)",
-        )
-    }
-
-    private fun tryReadRawGearInt(device: Any, methodName: String): Int? = try {
-        val m = device.javaClass.getMethod(methodName)
-        val raw = m.invoke(device)
-        (raw as? Number)?.toInt()
-    } catch (_: Throwable) {
-        null
     }
 
     fun refreshFromCurrentState() {
@@ -400,54 +278,6 @@ class ClusterTelemetryBridge private constructor(context: Context) {
             return synchronized(lock) {
                 instance ?: ClusterTelemetryBridge(context.applicationContext).also { instance = it }
             }
-        }
-
-        // [CLUSTER-LAB-0.7.4] Ordem estrita fail-closed: BYDAutoGearboxDevice -> autoservice Txn 5 -> VehicleFeed
-        internal fun resolveGearFailClosed(
-            demo: Boolean,
-            bydGearboxReader: () -> RealGearReadout?,
-            directBinderReader: () -> ClusterAutoServiceBinder.GearReadResult,
-            feedReader: () -> RealGearReadout?,
-        ): RealGearReadout {
-            if (demo) {
-                return RealGearReadout(
-                    isPark = false,
-                    rawValue = null,
-                    source = "demo_mode",
-                    detail = "Modo Simular ativo (marcha real indisponível)",
-                )
-            }
-
-            // 1) Caminho primário: BYDAutoGearboxDevice.getInstance(context).getGearboxAutoModeType()
-            runCatching { bydGearboxReader() }.getOrNull()?.let { return it }
-
-            // 2) Fallback direto via Binder autoservice Txn 5 (device=1011, feature=0x21200038)
-            val direct = runCatching { directBinderReader() }.getOrElse { t ->
-                ClusterAutoServiceBinder.GearReadResult(
-                    isPark = false,
-                    rawValue = null,
-                    source = "${ClusterAutoServiceBinder.METHOD_BINDER_TXN5}:error",
-                    detail = "${t.javaClass.simpleName}: ${t.message}",
-                )
-            }
-            if (direct.rawValue != null) {
-                return RealGearReadout(
-                    isPark = direct.isPark && direct.rawValue == ClusterAutoServiceBinder.GEARBOX_AUTO_MODE_P,
-                    rawValue = direct.rawValue,
-                    source = direct.source,
-                    detail = direct.detail,
-                )
-            }
-
-            // 3) Fallback passivo final: último snapshot válido entregue pelo VehicleFeed
-            runCatching { feedReader() }.getOrNull()?.let { return it }
-
-            return RealGearReadout(
-                isPark = false,
-                rawValue = null,
-                source = "BYDAutoGearboxDevice+${direct.source}",
-                detail = "Marcha indisponível (fail-closed): ${direct.detail}",
-            )
         }
     }
 }

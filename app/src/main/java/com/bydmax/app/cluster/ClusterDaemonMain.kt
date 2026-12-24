@@ -74,14 +74,9 @@ object ClusterDaemonMain {
 
         var server: ClusterIpcServer? = null
         lateinit var watchdog: ClusterWatchdog
-        var labBridge: com.bydmax.app.cluster.lab.ClusterLabDaemonBridge? = null // [CLUSTER-LAB-0.7.4]
 
         fun shutdownAndRestore(reason: String) {
             if (!cleanedUp.compareAndSet(false, true)) return
-            try {
-                labBridge?.detachFromDaemon() // [CLUSTER-LAB-0.7.4]
-            } catch (_: Throwable) {
-            }
             try {
                 if (reason != "ipc_shutdown") controller.restoreOriginal(force = true)
             } catch (_: Throwable) {
@@ -103,16 +98,6 @@ object ClusterDaemonMain {
             onTimeout = { shutdownAndRestore("watchdog_timeout") },
         )
 
-        // [CLUSTER-LAB-0.7.4] Conecta fachada isolada do Laboratório (buffer passivo Canal 8, journal DIRTY/CLEAN e dead-man switch)
-        val activeLabBridge = com.bydmax.app.cluster.lab.ClusterLabDaemonBridge(
-            controller = controller,
-            transport = transport,
-            watchdog = watchdog,
-        ).also {
-            labBridge = it
-            it.attachToDaemon()
-        }
-
         server = ClusterIpcServer(
             port = parsed.port,
             sessionToken = parsed.token,
@@ -128,7 +113,6 @@ object ClusterDaemonMain {
                     shutdownAndRestore("ipc_shutdown")
                 }, "bydmax-cluster-shutdown").start()
             },
-            labHandler = { action, argJson -> activeLabBridge.handleAction(action, argJson) }, // [CLUSTER-LAB-0.7.4]
         )
 
         Runtime.getRuntime().addShutdownHook(

@@ -71,20 +71,17 @@ open class ClusterIpcClient(
             MODE_TIMEOUT_MS,
         )
 
-    // [CLUSTER-LAB-0.7.4] Chamada IPC autenticada para ações do Laboratório 0.7.4
-    open fun sendLabAction(
-        action: String,
-        argJson: String? = null,
-        readTimeoutMs: Int = LAB_TIMEOUT_MS,
-    ): ClusterIpcResponse =
+    open fun readNaviType(): ClusterIpcResponse =
+        send(ClusterIpcRequest(token = token, cmd = ClusterIpcProtocol.CMD_READ_NAVI_TYPE), MODE_TIMEOUT_MS)
+
+    open fun restoreNaviType(value: Int): ClusterIpcResponse =
         send(
             ClusterIpcRequest(
                 token = token,
-                cmd = ClusterIpcProtocol.CMD_LAB,
-                labAction = action,
-                labData = argJson,
+                cmd = ClusterIpcProtocol.CMD_RESTORE_NAVI_TYPE,
+                mode = value,
             ),
-            readTimeoutMs = readTimeoutMs,
+            MODE_TIMEOUT_MS,
         )
 
     open fun shutdown(): ClusterIpcResponse =
@@ -96,6 +93,5 @@ open class ClusterIpcClient(
     companion object {
         const val DEFAULT_TIMEOUT_MS = 2_500
         const val MODE_TIMEOUT_MS = 6_000
-        const val LAB_TIMEOUT_MS = 35_000 // [CLUSTER-LAB-0.7.4]
     }
 }

@@ -14,7 +14,6 @@ class AutoContainerController(
     private val transport: AutoContainerTransport,
     private val displayInspector: SecondaryDisplayInspector,
     private val sleeper: (Long) -> Unit = { ms -> Thread.sleep(ms) },
-    // [CLUSTER-LAB-0.7.4] Relógio monotônico injetável para rate-limit >= 1100 ms em sendRawCommand
     private val monotonicMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     private val lock = Any()
@@ -22,17 +21,8 @@ class AutoContainerController(
     @Volatile
     private var currentMode: ClusterMode = ClusterMode.UNKNOWN
 
-    // [CLUSTER-LAB-0.7.4] Timestamp monotônico do último envio sendInfo(1000, ...)
     private var hasSentType1000: Boolean = false
     private var lastType1000SentAtMs: Long = 0L
-
-    // [CLUSTER-LAB-0.7.4] Ganchos write-before-send / outcome do journal DIRTY/CLEAN no daemon
-    @Volatile
-    var beforeProjectionSend: ((String) -> String?)? = null
-
-    // [CLUSTER-LAB-0.7.4] Notifica o journal sobre resultado real da restauração 18 -> 1100 ms -> 0
-    @Volatile
-    var onRestoreOutcome: ((ok: Boolean, rc: Int, detail: String) -> Unit)? = null
 
     fun currentMode(): ClusterMode = currentMode
 
@@ -65,11 +55,14 @@ class AutoContainerController(
     }
 
     fun sendInfo2(channel: Int, payload: ByteArray): AutoContainerCallResult = synchronized(lock) {
-        // [CLUSTER-LAB-0.7.4] Trava estrita Fase 1: Canal 8 é 100% somente-leitura (CMDID_1_QUERY, subId=0..4)
         if (channel == IntercomFlatBufferCodec.CHANNEL_INTERCOM) {
-            val rejection = com.bydmax.app.cluster.lab.ClusterToPadResCodec.validatePhase1ReadOnlyChannel8(payload)
-            if (rejection != null) {
-                return AutoContainerCallResult(success = false, detail = rejection, returnCode = -2)
+            val decoded = IntercomFlatBufferCodec.decode(payload)
+            if (decoded == null || decoded.cmdId != IntercomFlatBufferCodec.CMD_QUERY) {
+                return AutoContainerCallResult(
+                    success = false,
+                    detail = "Canal 8 (cmdId=2..5) bloqueado em produção",
+                    returnCode = -2,
+                )
             }
         }
         if (!transport.isServiceAvailable()) {
@@ -82,35 +75,12 @@ class AutoContainerController(
         transport.sendInfo2(channel, payload)
     }
 
-    // [CLUSTER-LAB-0.7.4] Porta controlada Fase 2: permite EXCLUSIVAMENTE cmdId=5 (subId=0); cmdId=2,3,4 seguem BLOQUEADOS
-    fun sendPhase2SetTranslate(payload: ByteArray): AutoContainerCallResult = synchronized(lock) {
-        val rejection = com.bydmax.app.cluster.lab.ClusterToPadResCodec.validatePhase2SetTranslateOnly(payload)
-        if (rejection != null) {
-            return AutoContainerCallResult(success = false, detail = rejection, returnCode = -2)
-        }
-        if (!transport.isServiceAvailable()) {
-            return AutoContainerCallResult(
-                success = false,
-                detail = "Serviço AutoContainer indisponível neste dispositivo",
-                returnCode = -1,
-            )
-        }
-        transport.sendInfo2(IntercomFlatBufferCodec.CHANNEL_INTERCOM, payload)
-    }
-
     /** Envia um comando bruto somente se aprovado pela whitelist estrita. */
     fun sendRawCommand(cmd: Int): AutoContainerCallResult = synchronized(lock) {
         val rejection = validateCommand(cmd)
         if (rejection != null) {
             return AutoContainerCallResult(success = false, detail = rejection, returnCode = -1)
         }
-        // [CLUSTER-LAB-0.7.4] Write-before-send para comandos brutos de projeção (16/17/35)
-        if (cmd == CMD_FULLSCREEN || cmd == CMD_SPLIT_SCREEN || cmd == CMD_CREATE_VIRTUAL_DISPLAY) {
-            val blockReason = beforeProjectionSend?.invoke("raw_cmd:$cmd")
-            if (blockReason != null) {
-                return AutoContainerCallResult(success = false, detail = blockReason, returnCode = -6)
-            }
-        }
         if (!transport.isServiceAvailable()) {
             return AutoContainerCallResult(
                 success = false,
@@ -118,7 +88,6 @@ class AutoContainerController(
                 returnCode = -1,
             )
         }
-        // [CLUSTER-LAB-0.7.4] Rate-limit monotônico obrigatório >= 1100 ms entre comandos sendInfo(1000, ...)
         enforceType1000RateLimitLocked()
         val result = transport.sendInfo(SEND_INFO_TYPE, cmd, "")
         recordType1000SendLocked()
@@ -174,8 +143,6 @@ class AutoContainerController(
         val existingDisplay = displayInspector.inspect()
         when (target) {
             ClusterMode.FULLSCREEN -> {
-                // [CLUSTER-LAB-0.7.4] Journal DIRTY write-before-send antes de 16 -> 1100 ms -> 35
-                beforeProjectionSend?.invoke("setMode:16")?.let { return failureResult(sent, it) }
                 val r16 = dispatchChecked(CMD_FULLSCREEN, sent)
                 if (!r16.success) return failureResult(sent, r16.detail)
                 if (!existingDisplay.available) {
@@ -187,8 +154,6 @@ class AutoContainerController(
             }
 
             ClusterMode.SPLIT_SCREEN -> {
-                // [CLUSTER-LAB-0.7.4] Journal DIRTY write-before-send antes de 17
-                beforeProjectionSend?.invoke("setMode:17")?.let { return failureResult(sent, it) }
                 if (!existingDisplay.available) {
                     val r16 = dispatchChecked(CMD_FULLSCREEN, sent)
                     if (!r16.success) return failureResult(sent, r16.detail)
@@ -208,24 +173,11 @@ class AutoContainerController(
 
             ClusterMode.ORIGINAL_BYD -> {
                 val r18 = dispatchChecked(CMD_ORIGINAL_BYD, sent)
-                if (!r18.success) {
-                    // [CLUSTER-LAB-0.7.4] Mantém journal DIRTY + bloqueio se 18 falhar
-                    onRestoreOutcome?.invoke(false, r18.returnCode ?: -1, r18.detail ?: "Falha em cmd=18")
-                    return failureResult(sent, r18.detail)
-                }
+                if (!r18.success) return failureResult(sent, r18.detail)
                 sleeper(RESTORE_18_TO_0_DELAY_MS)
                 val r0 = dispatchChecked(CMD_QT_REFRESH, sent)
-                if (!r0.success) {
-                    // [CLUSTER-LAB-0.7.4] Mantém journal DIRTY + bloqueio se 0 falhar
-                    onRestoreOutcome?.invoke(false, r0.returnCode ?: -1, r0.detail ?: "Falha em cmd=0")
-                    return failureResult(sent, r0.detail)
-                }
+                if (!r0.success) return failureResult(sent, r0.detail)
                 currentMode = ClusterMode.ORIGINAL_BYD
-                // [CLUSTER-LAB-0.7.4] Confirma CLEAN somente com rc=0 em 18 e 0
-                val rc18 = r18.returnCode ?: 0
-                val rc0 = r0.returnCode ?: 0
-                val combinedRc = if (rc18 == 0 && rc0 == 0) 0 else (if (rc18 != 0) rc18 else rc0)
-                onRestoreOutcome?.invoke(combinedRc == 0, combinedRc, "Restauração 18->0 concluída (rc=$combinedRc)")
             }
 
             ClusterMode.UNKNOWN -> Unit
@@ -251,14 +203,13 @@ class AutoContainerController(
             return AutoContainerCallResult(success = false, detail = rejection, returnCode = -1)
         }
         val result = transport.sendInfo(SEND_INFO_TYPE, cmd, "")
-        recordType1000SendLocked() // [CLUSTER-LAB-0.7.4] Atualiza timestamp monotônico após todo envio type=1000
+        recordType1000SendLocked()
         if (result.success) {
             sent.add(cmd)
         }
         return result
     }
 
-    // [CLUSTER-LAB-0.7.4] Garante intervalo mínimo >= 1100 ms entre chamadas sendInfo(1000, ...)
     private fun enforceType1000RateLimitLocked() {
         if (!hasSentType1000) return
         val elapsedMs = (monotonicMs() - lastType1000SentAtMs).coerceAtLeast(0L)
@@ -268,7 +219,6 @@ class AutoContainerController(
         }
     }
 
-    // [CLUSTER-LAB-0.7.4] Registra timestamp monotônico do último envio sendInfo(1000, ...)
     private fun recordType1000SendLocked() {
         hasSentType1000 = true
         lastType1000SentAtMs = monotonicMs()
@@ -292,12 +242,12 @@ class AutoContainerController(
         const val CMD_SPLIT_SCREEN = 17
         const val CMD_ORIGINAL_BYD = 18
         const val CMD_FORBIDDEN_PROFILE_30 = 30
-        const val CMD_FORBIDDEN_PROFILE_31 = 31 // [CLUSTER-LAB-0.7.4]
+        const val CMD_FORBIDDEN_PROFILE_31 = 31
         const val CMD_CREATE_VIRTUAL_DISPLAY = 35
         const val WAKE_INTERVAL_MS = 1_100L
-        const val QUIRK_16_TO_17_DELAY_MS = 1_100L // [CLUSTER-LAB-0.7.4] Intervalo mínimo >= 1100 ms entre sendInfo(1000, ...)
+        const val QUIRK_16_TO_17_DELAY_MS = 1_100L
         const val RESTORE_18_TO_0_DELAY_MS = 1_100L
-        const val MIN_SEND_INFO_INTERVAL_MS = 1_100L // [CLUSTER-LAB-0.7.4]
+        const val MIN_SEND_INFO_INTERVAL_MS = 1_100L
 
         val ALLOWED_COMMANDS: Set<Int> = setOf(
             CMD_FULLSCREEN,
@@ -306,6 +256,8 @@ class AutoContainerController(
             CMD_QT_REFRESH,
             CMD_CREATE_VIRTUAL_DISPLAY,
         )
+
+        val BLOCKED_COMMANDS: Set<Int> = setOf(1, 30, 31, 41, 86, 90, 91, 92)
 
         fun isCommandAllowed(cmd: Int): Boolean = cmd in ALLOWED_COMMANDS
 
@@ -316,8 +268,8 @@ class AutoContainerController(
             if (cmd == CMD_FORBIDDEN_PROFILE_30) {
                 return "Comando 30 bloqueado permanentemente (layout 12.3\" que trava o painel 8.8\")"
             }
-            if (cmd == CMD_FORBIDDEN_PROFILE_31) {
-                return "Comando 31 bloqueado em 1280x480 / fora da whitelist permitida ($ALLOWED_COMMANDS)"
+            if (cmd in BLOCKED_COMMANDS) {
+                return "Comando $cmd bloqueado permanentemente (fora da whitelist $ALLOWED_COMMANDS)"
             }
             if (cmd !in ALLOWED_COMMANDS) {
                 return "Comando $cmd fora da whitelist permitida ($ALLOWED_COMMANDS)"

@@ -309,25 +309,36 @@ class ClusterDaemonControllerClient(
         }
     }
 
-    // [CLUSTER-LAB-0.7.4] Ponte IPC síncrona em thread do chamador para ações do Laboratório 0.7.4 (sem bloquear heartbeats)
-    fun sendLabActionBlocking(
-        action: String,
-        argJson: String? = null,
-        readTimeoutMs: Int = ClusterIpcClient.LAB_TIMEOUT_MS,
-    ): ClusterIpcResponse {
-        val client = activeClient ?: return ClusterIpcResponse(
-            ok = false,
-            error = "daemon_inactive",
-            detail = "Daemon app_process64 inativo — inicie o daemon antes de rodar sondas/backups uid 2000",
+    /** Lê `INSTRUMENT_NAVI_TYPE` (`device 1007`) via daemon `uid 2000` (Txn 5). */
+    fun readNaviTypeBlocking(): Int? {
+        val client = activeClient ?: return null
+        return try {
+            val resp = client.readNaviType()
+            if (resp.ok) resp.naviTypeValue else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** Restaura `INSTRUMENT_NAVI_TYPE` (`device 1007`) via daemon `uid 2000` (Txn 6). */
+    fun restoreNaviTypeBlocking(value: Int): AutoContainerCallResult {
+        if (value !in 1..4) {
+            return AutoContainerCallResult(false, detail = "Valor inválido de INSTRUMENT_NAVI_TYPE: $value", returnCode = -2)
+        }
+        val client = activeClient ?: return AutoContainerCallResult(
+            success = false,
+            detail = "Daemon inativo para restaurar INSTRUMENT_NAVI_TYPE",
+            returnCode = -1,
         )
         return try {
-            client.sendLabAction(action = action, argJson = argJson, readTimeoutMs = readTimeoutMs)
-        } catch (t: Throwable) {
-            ClusterIpcResponse(
-                ok = false,
-                error = "ipc_exception",
-                detail = "Falha IPC Lab ($action): ${t.message ?: t.javaClass.simpleName}",
+            val resp = client.restoreNaviType(value)
+            AutoContainerCallResult(
+                success = resp.ok,
+                detail = resp.detail ?: resp.error,
+                returnCode = if (resp.ok) 0 else -1,
             )
+        } catch (t: Throwable) {
+            AutoContainerCallResult(false, detail = t.message ?: t.javaClass.simpleName, returnCode = -1)
         }
     }
 
