@@ -156,16 +156,18 @@ class ClusterProjectionOrchestrator(
             }
             logSink("[ORCHESTRATOR] start ok mode=${effectiveMode.name} displayId=${res.displayId} transport=${transport.id}")
         } else {
+            val realDetail = res.detail.ifBlank { res.terminalError ?: "Falha desconhecida" }
             prefs.projectionActive = false
             updateState {
                 it.copy(
                     mode = ClusterMode.OFF,
                     transitioning = false,
-                    lastTransitionLabel = "Falha ao iniciar ($reason)",
-                    lastError = res.detail.ifBlank { res.terminalError ?: "Falha desconhecida" },
+                    lastTransitionLabel = "Falha ao iniciar ($reason): $realDetail",
+                    lastError = realDetail,
                 )
             }
-            logSink("[ORCHESTRATOR] start falhou: ${res.detail} terminal=${res.terminalError}")
+            logSink("[ORCHESTRATOR] start falhou ($reason): $realDetail terminal=${res.terminalError}")
+            try { android.util.Log.w("ClusterEngine", "start falhou ($reason): $realDetail") } catch (_: Throwable) {}
         }
         res
     }

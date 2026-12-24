@@ -57,8 +57,12 @@ class ClusterWatchdogService : Service() {
             pendingRetry = retryExecutor.schedule({
                 if (mySeq != recoverySequence.get()) return@schedule
                 if (!runtime.prefs.clusterEnabled || runtime.prefs.sleepResident) return@schedule
-                runtime.displayTracker.awaitStabilizationBarrier {
-                    mySeq != recoverySequence.get() || reqTs <= runtime.prefs.lastAccOffElapsedMs || runtime.prefs.sleepResident
+                val transport = runtime.selector.select()
+                val hasExternalDisplay = runtime.displayTracker.currentExternalDisplays().isNotEmpty()
+                if (runtime.shouldWaitDisplayBarrier(transport, hasExternalDisplay)) {
+                    runtime.displayTracker.awaitStabilizationBarrier {
+                        mySeq != recoverySequence.get() || reqTs <= runtime.prefs.lastAccOffElapsedMs || runtime.prefs.sleepResident
+                    }
                 }
                 retryEngine.runWithRetry(
                     reqTs = reqTs,

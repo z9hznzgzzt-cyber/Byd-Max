@@ -380,5 +380,27 @@ class Version074ClusterEngineTest {
         val chosen = ClusterTransportSelector(listOf(qt, virtual)).select()
         assertEquals("qt_fission", chosen.id)
         assertTrue(chosen.supportsSplitScreen)
+
+        // Caso 6: Falha do transport propaga motivo real em lastTransitionLabel e lastError
+        val failingTransport = FakeTransport(
+            id = "qt_fission",
+            available = true,
+            onStart = {
+                TransportResult(
+                    ok = false,
+                    terminalError = ClusterRetryEngine.TERMINAL_NO_CLUSTER_DISPLAY,
+                    detail = "waitForDisplay timeout 8000ms (displays=[0])",
+                )
+            },
+        )
+        val orch = ClusterProjectionOrchestrator(
+            prefs = InMemoryClusterEnginePrefs(),
+            transportProvider = { failingTransport },
+            logSink = {},
+        )
+        val failRes = orch.start(ClusterMode.FULL_SCREEN, interactive = true, reason = "user-started")
+        assertFalse(failRes.ok)
+        assertTrue(orch.currentState().lastError!!.contains("waitForDisplay timeout 8000ms"))
+        assertTrue(orch.currentState().lastTransitionLabel.contains("displays=[0]"))
     }
 }

@@ -23,6 +23,7 @@ interface ClusterTransportStrategy {
     val id: String
     val label: String
     val supportsSplitScreen: Boolean
+    val requiresPreExistingDisplay: Boolean get() = true
 
     fun isAvailable(): Boolean
     fun selectionReason(): String = id
@@ -62,23 +63,64 @@ class QtFissionTransport(
     override val id: String = "qt_fission"
     override val label: String = "Qt Fission (AutoContainer)"
     override val supportsSplitScreen: Boolean = true
+    override val requiresPreExistingDisplay: Boolean = false
+
+    private data class StaticProbeCache(
+        val fissionSingleOs: String,
+        val inswver: String,
+        val deviceInfo: String,
+        val hasContainerServicePkg: Boolean,
+    )
+
+    @Volatile
+    private var staticProbeCache: StaticProbeCache? = null
+
+    @Volatile
+    private var cachedAvailability: Boolean? = null
+
+    @Volatile
+    private var lastDaemonAvailable: Boolean = false
 
     @Volatile
     private var lastSelectionReason: String = "não avaliado"
 
+    private val evalLock = Any()
+
     override fun selectionReason(): String = lastSelectionReason
 
     override fun isAvailable(): Boolean {
-        val (available, reason) = evaluateAvailability(
-            fissionSingleOs = propReader("ro.build.system.fission_single_os"),
-            inswver = propReader("apps.setting.product.inswver"),
-            deviceInfo = "${propReader("ro.product.device")} ${propReader("ro.build.display.id")} ${deviceNameProvider()}",
-            daemonAutoContainerAvailable = daemonAutoContainerChecker(),
-            externalDisplayNames = displayTracker.currentExternalDisplays().mapNotNull { it.name },
-            hasContainerServicePkg = packageInstalledChecker(CONTAINER_SERVICE_PKG),
-        )
-        lastSelectionReason = reason
-        return available
+        val daemonAvail = daemonAutoContainerChecker()
+        val existing = cachedAvailability
+        val hadDaemon = lastDaemonAvailable
+        // Reavalia apenas na primeira chamada ou quando daemon.autoContainerAvailable muda de false -> true
+        if (existing != null && !(daemonAvail && !hadDaemon)) {
+            return existing
+        }
+        return synchronized(evalLock) {
+            val recheck = cachedAvailability
+            if (recheck != null && !(daemonAvail && !lastDaemonAvailable)) {
+                return@synchronized recheck
+            }
+            val probe = staticProbeCache ?: StaticProbeCache(
+                fissionSingleOs = propReader("ro.build.system.fission_single_os"),
+                inswver = propReader("apps.setting.product.inswver"),
+                deviceInfo = "${propReader("ro.product.device")} ${propReader("ro.build.display.id")} ${deviceNameProvider()}",
+                hasContainerServicePkg = packageInstalledChecker(CONTAINER_SERVICE_PKG),
+            ).also { staticProbeCache = it }
+
+            val (available, reason) = evaluateAvailability(
+                fissionSingleOs = probe.fissionSingleOs,
+                inswver = probe.inswver,
+                deviceInfo = probe.deviceInfo,
+                daemonAutoContainerAvailable = daemonAvail,
+                externalDisplayNames = displayTracker.currentExternalDisplays().mapNotNull { it.name },
+                hasContainerServicePkg = probe.hasContainerServicePkg,
+            )
+            lastDaemonAvailable = daemonAvail
+            cachedAvailability = available
+            lastSelectionReason = reason
+            available
+        }
     }
 
     override fun start(mode: ClusterMode): TransportResult {
@@ -88,7 +130,15 @@ class QtFissionTransport(
         }
         val snap = daemon.snapshot()
         if (snap.status != ClusterDaemonStatus.ACTIVE || !snap.autoContainerAvailable) {
-            return TransportResult(ok = false, detail = "Daemon AutoContainer indisponível")
+            val msg = "Daemon AutoContainer indisponível (status=${snap.status.name}, available=${snap.autoContainerAvailable}, err=${snap.lastError.orEmpty()})"
+            logWarn(msg)
+            return TransportResult(ok = false, detail = msg)
+        }
+
+        // Mantém a sequência validada da 0.7.3: registra callback Binder antes de 16->35 / 17
+        val cbRes = daemon.registerCallbackBlocking()
+        if (!cbRes.success) {
+            logWarn("registerCallback avisou falha (prosseguindo): rc=${cbRes.returnCode} detail=${cbRes.detail.orEmpty()}")
         }
 
         // Salva INSTRUMENT_NAVI_TYPE (device 1007) antes de alterar o painel
@@ -96,32 +146,49 @@ class QtFissionTransport(
             if (prev in 1..4) prefs.savedNaviType = prev
         }
 
-        val okCommands = if (mode == ClusterMode.SPLIT_SCREEN) {
+        if (mode == ClusterMode.SPLIT_SCREEN) {
             val r17 = daemon.sendWhitelistedRawBlocking(AutoContainerController.CMD_SPLIT_SCREEN)
-            r17.success
+            if (!r17.success) {
+                val msg = "send(17) falhou (rc=${r17.returnCode}): ${r17.detail.orEmpty()}"
+                logWarn(msg)
+                return TransportResult(ok = false, detail = msg)
+            }
         } else {
             val r16 = daemon.sendWhitelistedRawBlocking(AutoContainerController.CMD_FULLSCREEN)
-            if (!r16.success) return TransportResult(ok = false, detail = "Falha em cmd=16: ${r16.detail}")
+            if (!r16.success) {
+                val msg = "send(16) falhou (rc=${r16.returnCode}): ${r16.detail.orEmpty()}"
+                logWarn(msg)
+                return TransportResult(ok = false, detail = msg)
+            }
             try { Thread.sleep(AutoContainerController.WAKE_INTERVAL_MS) } catch (_: InterruptedException) {}
             val r35 = daemon.sendWhitelistedRawBlocking(AutoContainerController.CMD_CREATE_VIRTUAL_DISPLAY)
-            r35.success
-        }
-        if (!okCommands) {
-            return TransportResult(ok = false, detail = "Falha ao enviar sequência Qt para ${mode.label}")
+            if (!r35.success) {
+                val msg = "send(35) falhou (rc=${r35.returnCode}): ${r35.detail.orEmpty()}"
+                logWarn(msg)
+                return TransportResult(ok = false, detail = msg)
+            }
         }
 
         val resolved = pollDisplay(timeoutMs = DISPLAY_POLL_TIMEOUT_MS, intervalMs = DISPLAY_POLL_INTERVAL_MS)
-            ?: return TransportResult(
+        if (resolved == null) {
+            val visibleIds = describeCurrentDisplays()
+            val daemonDisplay = daemon.snapshot().displayInfo
+            val msg = "waitForDisplay timeout ${DISPLAY_POLL_TIMEOUT_MS}ms (displays=$visibleIds, daemonDisplay=${daemonDisplay.displayId ?: "none"}/${daemonDisplay.name ?: "-"})"
+            logWarn(msg)
+            return TransportResult(
                 ok = false,
                 terminalError = ClusterRetryEngine.TERMINAL_NO_CLUSTER_DISPLAY,
-                detail = "Display do cluster não apareceu após 8 s",
+                detail = msg,
             )
+        }
 
         val shown = host.show(resolved.first, resolved.second, mode)
         if (!shown) {
             val fallbackOk = launchFallbackActivity(context, resolved.second.displayId ?: -1, mode)
             if (!fallbackOk) {
-                return TransportResult(ok = false, detail = "Falha ao abrir Presentation e Activity fallback")
+                val msg = "Presentation falhou em ${resolved.second.summary()} e Activity fallback também falhou"
+                logWarn(msg)
+                return TransportResult(ok = false, detail = msg)
             }
         }
         return TransportResult(
@@ -176,13 +243,27 @@ class QtFissionTransport(
     }
 
     private fun pollDisplay(timeoutMs: Long, intervalMs: Long): Pair<Display, SecondaryDisplayInfo>? {
+        val dm = context.getSystemService(DisplayManager::class.java)
         val deadline = SystemClock.elapsedRealtime() + timeoutMs
         while (SystemClock.elapsedRealtime() < deadline) {
             val candidate = displayTracker.resolveBestExternalDisplay()
+                ?: com.bydmax.app.cluster.ClusterDisplayResolver.resolveDisplay(dm)
             if (candidate != null) return candidate
             try { Thread.sleep(intervalMs) } catch (_: InterruptedException) { break }
         }
         return displayTracker.resolveBestExternalDisplay()
+            ?: com.bydmax.app.cluster.ClusterDisplayResolver.resolveDisplay(dm)
+    }
+
+    private fun describeCurrentDisplays(): String {
+        val dm = context.getSystemService(DisplayManager::class.java) ?: return "[DisplayManager=null]"
+        val ids = runCatching { dm.displays.map { it.displayId } }.getOrDefault(emptyList())
+        return ids.toString()
+    }
+
+    private fun logWarn(msg: String) {
+        ClusterDiagnosticLog.shared.append("[QT-FISSION] $msg")
+        try { android.util.Log.w("ClusterEngine", msg) } catch (_: Throwable) {}
     }
 
     companion object {
@@ -384,6 +465,7 @@ class VirtualDisplayTransport(
     override val id: String = "virtual_display"
     override val label: String = "VirtualDisplay (Overlay)"
     override val supportsSplitScreen: Boolean = false
+    override val requiresPreExistingDisplay: Boolean = false
 
     @Volatile
     private var virtualDisplay: VirtualDisplay? = null

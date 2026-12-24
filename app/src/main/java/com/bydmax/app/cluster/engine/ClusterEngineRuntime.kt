@@ -58,7 +58,11 @@ class ClusterEngineRuntime private constructor(context: Context) {
     fun startAsync(mode: ClusterMode, interactive: Boolean, reason: String) {
         val reqTs = android.os.SystemClock.elapsedRealtime()
         scheduler.execute {
-            if (!interactive) {
+            val transport = selector.select()
+            val hasExternalDisplay = displayTracker.currentExternalDisplays().isNotEmpty()
+            // No DiLink 3.0 (QtFissionTransport), não espera a barreira de 75 s / 8 s quando ainda não há display secundário,
+            // pois é o próprio envio 16 -> 35 / 17 quem cria o displayId=1.
+            if (!interactive && shouldWaitDisplayBarrier(transport, hasExternalDisplay)) {
                 displayTracker.awaitStabilizationBarrier {
                     reqTs <= prefs.lastAccOffElapsedMs || prefs.sleepResident || !prefs.clusterEnabled
                 }
@@ -69,6 +73,11 @@ class ClusterEngineRuntime private constructor(context: Context) {
             }
         }
     }
+
+    internal fun shouldWaitDisplayBarrier(
+        transport: ClusterTransportStrategy,
+        hasExternalDisplay: Boolean,
+    ): Boolean = transport.requiresPreExistingDisplay || hasExternalDisplay
 
     fun switchModeAsync(mode: ClusterMode, reason: String = "ui_switch") {
         scheduler.execute {
