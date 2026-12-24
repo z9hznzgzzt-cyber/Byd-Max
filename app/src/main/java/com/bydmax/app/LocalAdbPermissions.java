@@ -81,7 +81,7 @@ final class LocalAdbPermissions {
         long epoch=VehicleCommandController.shared.epoch();
         queue.execute(()->{
             String result="ADB local";
-            try(LocalAdbClient adb=new LocalAdbClient("127.0.0.1",5555,a.getNoBackupFilesDir())){
+            try(LocalAdbClient adb=LocalAdbClient.openLocal(a.getNoBackupFilesDir())){
                 adb.connect();
                 if(epoch!=VehicleCommandController.shared.epoch() || a.isDestroyed())throw new IOException("Modo alterado");
                 if(action==-1){

@@ -26,7 +26,27 @@ final class LocalAdbClient implements AutoCloseable {
             clear(files);
             AdbKeyPair.generate(key, pub);
         }
-        device = Dadb.create(host, 5555, AdbKeyPair.read(key, pub), LIMIT, LIMIT, false);
+        device = Dadb.create(host, port, AdbKeyPair.read(key, pub), LIMIT, LIMIT, false);
+    }
+
+    private LocalAdbClient(String host, int port, File files, boolean allowDynamicPort) throws IOException {
+        if (allowDynamicPort) {
+            com.bydmax.app.adb.AdbEndpointPolicy.validateLoopback(host, port);
+        } else {
+            validate(host, port);
+        }
+        File key = new File(files, "adb_lab_key");
+        File pub = new File(files, "adb_lab_key.pub");
+        if (!key.isFile() || !pub.isFile()) {
+            clear(files);
+            AdbKeyPair.generate(key, pub);
+        }
+        device = Dadb.create(host, port, AdbKeyPair.read(key, pub), LIMIT, LIMIT, false);
+    }
+
+    static LocalAdbClient openLocal(File files) throws IOException {
+        int port = com.bydmax.app.adb.AdbBootstrapManager.resolvedPort();
+        return new LocalAdbClient("127.0.0.1", port, files, true);
     }
 
     static void clear(File files) throws IOException {

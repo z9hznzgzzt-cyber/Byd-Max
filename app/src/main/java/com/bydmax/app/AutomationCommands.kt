@@ -69,7 +69,7 @@ internal object AutomationCommands {
         }
         when (step.kind) {
             AutomationKind.NOTICE -> return step.text
-            AutomationKind.ADB_BRIGHTNESS, AutomationKind.CLOSE -> LocalAdbClient("127.0.0.1", 5555, app.noBackupFilesDir).use {
+            AutomationKind.ADB_BRIGHTNESS, AutomationKind.CLOSE -> LocalAdbClient.openLocal(app.noBackupFilesDir).use {
                 it.connect()
                 if (!ready()) throw BydCommandPort.Blocked("Sessão inativa")
                 if (step.kind == AutomationKind.CLOSE) it.stopLauncherApp(app, step.text)

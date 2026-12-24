@@ -163,7 +163,7 @@ internal object AutomationMedia {
         if (pending.isEmpty()) return
         check(active())
         runCatching {
-            LocalAdbClient("127.0.0.1", 5555, app.noBackupFilesDir).use { adb ->
+            LocalAdbClient.openLocal(app.noBackupFilesDir).use { adb ->
                 adb.connect()
                 for ((stream, target) in pending) {
                     if (stream !in listOf(3, 11, 13)) continue

@@ -4,6 +4,7 @@
     <!-- ADB local 127.0.0.1:5555. Mapas permanecem locais. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
@@ -46,6 +47,8 @@
         <package android:name="com.byd.containerservice" />
         <package android:name="com.byd.data.collect" />
         <package android:name="com.byd.vehiclesettings" />
+        <package android:name="com.byd.byddevelopmenttools" />
+        <package android:name="com.byd.appstartmanagement" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -80,11 +83,25 @@
                 <action android:name="com.byd.action.ACC_OFF" />
             </intent-filter>
         </receiver>
-        <receiver android:name=".adb.AdbRecoveryReceiver" android:exported="true">
+        <receiver android:name=".adb.AdbRecoveryReceiver" android:directBootAware="true" android:exported="true">
             <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <receiver android:name=".adb.AdbInternalRecoveryReceiver" android:directBootAware="true" android:exported="false">
+            <intent-filter>
+                <action android:name="com.bydmax.app.ADB_RECOVERY_START" />
+                <action android:name="com.bydmax.app.ADB_RECOVERY_RETRY" />
+            </intent-filter>
+        </receiver>
+        <provider
+            android:name=".adb.AdbRecoveryProvider"
+            android:authorities="com.bydmax.app.recovery"
+            android:directBootAware="true"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
         <service android:name=".EngineeringService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Diagnóstico local temporário iniciado pelo motorista" />
         </service>

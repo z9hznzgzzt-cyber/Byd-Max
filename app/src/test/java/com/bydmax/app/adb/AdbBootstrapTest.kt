@@ -168,8 +168,10 @@ class AdbBootstrapTest {
     @Test
     fun dadbLocalTransportValidatesEndpointAndPersistsRsaKeyPair() {
         DadbLocalTransport.validateEndpoint("127.0.0.1", 5555)
+        DadbLocalTransport.validateEndpoint("127.0.0.1", 5556)
         assertThrowsIllegalArgument { DadbLocalTransport.validateEndpoint("192.168.0.116", 5555) }
-        assertThrowsIllegalArgument { DadbLocalTransport.validateEndpoint("127.0.0.1", 5556) }
+        assertThrowsIllegalArgument { DadbLocalTransport.validateEndpoint("127.0.0.1", 0) }
+        assertThrowsIllegalArgument { DadbLocalTransport.validateEndpoint("127.0.0.1", 70_000) }
 
         val tempDir = Files.createTempDirectory("bydmax-adb-keys").toFile()
         try {
