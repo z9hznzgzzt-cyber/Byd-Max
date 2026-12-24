@@ -135,10 +135,17 @@ class QtFissionTransport(
             return TransportResult(ok = false, detail = msg)
         }
 
-        // Mantém a sequência validada da 0.7.3: registra callback Binder antes de 16->35 / 17
+        // Mantém a sequência validada da 0.7.3 (ClusterMountStateMachine):
+        // STEP_02 registerCallback + queryProjectionDisplayInfo antes da sequência de abertura
         val cbRes = daemon.registerCallbackBlocking()
+        val cbSummary = "cb=${cbRes.returnCode ?: -1}"
         if (!cbRes.success) {
             logWarn("registerCallback avisou falha (prosseguindo): rc=${cbRes.returnCode} detail=${cbRes.detail.orEmpty()}")
+        }
+        val projRes = daemon.queryProjectionDisplayInfoBlocking()
+        val projSummary = "proj=${projRes.returnCode ?: -1}:${projRes.detail.orEmpty().take(80)}"
+        if (!projRes.success) {
+            logWarn("queryProjectionDisplayInfo avisou falha (prosseguindo): $projSummary")
         }
 
         // Salva INSTRUMENT_NAVI_TYPE (device 1007) antes de alterar o painel
@@ -146,34 +153,58 @@ class QtFissionTransport(
             if (prev in 1..4) prefs.savedNaviType = prev
         }
 
-        if (mode == ClusterMode.SPLIT_SCREEN) {
-            val r17 = daemon.sendWhitelistedRawBlocking(AutoContainerController.CMD_SPLIT_SCREEN)
-            if (!r17.success) {
-                val msg = "send(17) falhou (rc=${r17.returnCode}): ${r17.detail.orEmpty()}"
+        val alreadyExists = resolveAnyClusterDisplay(daemon) != null
+        val wakeCommands = buildQtWakeSequence(mode = mode, displayAlreadyExists = alreadyExists)
+        val sentSummary = mutableListOf<String>()
+
+        for ((index, cmd) in wakeCommands.withIndex()) {
+            val res = daemon.sendWhitelistedRawBlocking(cmd)
+            sentSummary.add("$cmd(rc=${res.returnCode ?: -1})")
+            if (!res.success) {
+                val msg = "send($cmd) falhou (rc=${res.returnCode}): ${res.detail.orEmpty()} [$cbSummary, $projSummary, sent=$sentSummary]"
                 logWarn(msg)
                 return TransportResult(ok = false, detail = msg)
             }
-        } else {
-            val r16 = daemon.sendWhitelistedRawBlocking(AutoContainerController.CMD_FULLSCREEN)
-            if (!r16.success) {
-                val msg = "send(16) falhou (rc=${r16.returnCode}): ${r16.detail.orEmpty()}"
-                logWarn(msg)
-                return TransportResult(ok = false, detail = msg)
-            }
-            try { Thread.sleep(AutoContainerController.WAKE_INTERVAL_MS) } catch (_: InterruptedException) {}
-            val r35 = daemon.sendWhitelistedRawBlocking(AutoContainerController.CMD_CREATE_VIRTUAL_DISPLAY)
-            if (!r35.success) {
-                val msg = "send(35) falhou (rc=${r35.returnCode}): ${r35.detail.orEmpty()}"
-                logWarn(msg)
-                return TransportResult(ok = false, detail = msg)
+            if (index + 1 < wakeCommands.size) {
+                try { Thread.sleep(AutoContainerController.WAKE_INTERVAL_MS) } catch (_: InterruptedException) {}
             }
         }
 
-        val resolved = pollDisplay(timeoutMs = DISPLAY_POLL_TIMEOUT_MS, intervalMs = DISPLAY_POLL_INTERVAL_MS)
+        var resolved = pollDisplay(daemon, timeoutMs = DISPLAY_POLL_TIMEOUT_MS, intervalMs = DISPLAY_POLL_INTERVAL_MS)
+
+        // Fallback seguro (somente whitelist {16, 17, 18, 0, 35}, >= 1100 ms):
+        // Se 16->35 não criou o display virtual a partir de displays=[0], tenta ordem 35->16 (preparar VD antes de standby)
+        if (resolved == null && !alreadyExists) {
+            logWarn("16→35 não expôs display secundário (displays=${describeCurrentDisplays()}); tentando fallback 35→16")
+            try { Thread.sleep(AutoContainerController.WAKE_INTERVAL_MS) } catch (_: InterruptedException) {}
+            val fbCommands = if (mode == ClusterMode.SPLIT_SCREEN) {
+                listOf(
+                    AutoContainerController.CMD_CREATE_VIRTUAL_DISPLAY,
+                    AutoContainerController.CMD_FULLSCREEN,
+                    AutoContainerController.CMD_SPLIT_SCREEN,
+                )
+            } else {
+                FALLBACK_DISPLAY_WAKE_SEQUENCE
+            }
+            for ((index, cmd) in fbCommands.withIndex()) {
+                val res = daemon.sendWhitelistedRawBlocking(cmd)
+                sentSummary.add("fb:$cmd(rc=${res.returnCode ?: -1})")
+                if (!res.success) {
+                    val msg = "fallback send($cmd) falhou (rc=${res.returnCode}): ${res.detail.orEmpty()} [$cbSummary, $projSummary, sent=$sentSummary]"
+                    logWarn(msg)
+                    return TransportResult(ok = false, detail = msg)
+                }
+                if (index + 1 < fbCommands.size) {
+                    try { Thread.sleep(AutoContainerController.WAKE_INTERVAL_MS) } catch (_: InterruptedException) {}
+                }
+            }
+            resolved = pollDisplay(daemon, timeoutMs = DISPLAY_POLL_TIMEOUT_MS, intervalMs = DISPLAY_POLL_INTERVAL_MS)
+        }
+
         if (resolved == null) {
             val visibleIds = describeCurrentDisplays()
             val daemonDisplay = daemon.snapshot().displayInfo
-            val msg = "waitForDisplay timeout ${DISPLAY_POLL_TIMEOUT_MS}ms (displays=$visibleIds, daemonDisplay=${daemonDisplay.displayId ?: "none"}/${daemonDisplay.name ?: "-"})"
+            val msg = "waitForDisplay timeout ${DISPLAY_POLL_TIMEOUT_MS}ms (displays=$visibleIds, daemonDisplay=${daemonDisplay.displayId ?: "none"}/${daemonDisplay.name ?: "-"}, $cbSummary, $projSummary, sent=$sentSummary)"
             logWarn(msg)
             return TransportResult(
                 ok = false,
@@ -242,17 +273,33 @@ class QtFissionTransport(
         }
     }
 
-    private fun pollDisplay(timeoutMs: Long, intervalMs: Long): Pair<Display, SecondaryDisplayInfo>? {
+    private fun resolveAnyClusterDisplay(
+        daemon: com.bydmax.app.cluster.ClusterDaemonControllerClient,
+    ): Pair<Display, SecondaryDisplayInfo>? {
         val dm = context.getSystemService(DisplayManager::class.java)
+        displayTracker.resolveBestExternalDisplay()?.let { return it }
+        com.bydmax.app.cluster.ClusterDisplayResolver.resolveDisplay(dm)?.let { return it }
+        val daemonInfo = daemon.snapshot().displayInfo
+        val daemonId = daemonInfo.displayId
+        if (daemonInfo.available && daemonId != null && daemonId > Display.DEFAULT_DISPLAY && dm != null) {
+            val found = runCatching { dm.getDisplay(daemonId) }.getOrNull()
+            if (found != null) return found to daemonInfo
+        }
+        return null
+    }
+
+    private fun pollDisplay(
+        daemon: com.bydmax.app.cluster.ClusterDaemonControllerClient,
+        timeoutMs: Long,
+        intervalMs: Long,
+    ): Pair<Display, SecondaryDisplayInfo>? {
         val deadline = SystemClock.elapsedRealtime() + timeoutMs
         while (SystemClock.elapsedRealtime() < deadline) {
-            val candidate = displayTracker.resolveBestExternalDisplay()
-                ?: com.bydmax.app.cluster.ClusterDisplayResolver.resolveDisplay(dm)
+            val candidate = resolveAnyClusterDisplay(daemon)
             if (candidate != null) return candidate
             try { Thread.sleep(intervalMs) } catch (_: InterruptedException) { break }
         }
-        return displayTracker.resolveBestExternalDisplay()
-            ?: com.bydmax.app.cluster.ClusterDisplayResolver.resolveDisplay(dm)
+        return resolveAnyClusterDisplay(daemon)
     }
 
     private fun describeCurrentDisplays(): String {
@@ -270,6 +317,44 @@ class QtFissionTransport(
         const val DISPLAY_POLL_TIMEOUT_MS = 8_000L
         const val DISPLAY_POLL_INTERVAL_MS = 250L
         const val CONTAINER_SERVICE_PKG = "com.byd.containerservice"
+
+        /**
+         * Ordem alternativa estritamente whitelisted (`35 -> 16`, >= 1100 ms):
+         * dispara criação do `VirtualDisplay` antes do standby de tela cheia.
+         * Nunca inclui `30` (12.3" / 1920x720) nem `31` (10.25"), que distorcem painéis 8.8" (1280x480).
+         */
+        val FALLBACK_DISPLAY_WAKE_SEQUENCE: List<Int> = listOf(
+            AutoContainerController.CMD_CREATE_VIRTUAL_DISPLAY,
+            AutoContainerController.CMD_FULLSCREEN,
+        )
+
+        /** Sequência idêntica à `ClusterMountStateMachine.buildWakePlan` validada na 0.7.3. */
+        internal fun buildQtWakeSequence(
+            mode: ClusterMode,
+            displayAlreadyExists: Boolean,
+        ): List<Int> = if (!displayAlreadyExists) {
+            if (mode == ClusterMode.SPLIT_SCREEN) {
+                listOf(
+                    AutoContainerController.CMD_FULLSCREEN,
+                    AutoContainerController.CMD_CREATE_VIRTUAL_DISPLAY,
+                    AutoContainerController.CMD_SPLIT_SCREEN,
+                )
+            } else {
+                listOf(
+                    AutoContainerController.CMD_FULLSCREEN,
+                    AutoContainerController.CMD_CREATE_VIRTUAL_DISPLAY,
+                )
+            }
+        } else {
+            if (mode == ClusterMode.SPLIT_SCREEN) {
+                listOf(
+                    AutoContainerController.CMD_FULLSCREEN,
+                    AutoContainerController.CMD_SPLIT_SCREEN,
+                )
+            } else {
+                listOf(AutoContainerController.CMD_FULLSCREEN)
+            }
+        }
 
         private val DUAL_OS_TOKENS = listOf("6125f", "di3.0", "di4.0", "dilink3", "dilink4")
 

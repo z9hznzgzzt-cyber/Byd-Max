@@ -403,4 +403,31 @@ class Version074ClusterEngineTest {
         assertTrue(orch.currentState().lastError!!.contains("waitForDisplay timeout 8000ms"))
         assertTrue(orch.currentState().lastTransitionLabel.contains("displays=[0]"))
     }
+
+    @Test
+    fun qtFissionWakeSequenceMatches073AndNeverUsesBlockedProfile30() {
+        // Sem display secundário (displays=[0]): SPLIT_SCREEN DEVE criar display com 16->35 antes de 17!
+        assertEquals(
+            listOf(16, 35),
+            QtFissionTransport.buildQtWakeSequence(ClusterMode.FULL_SCREEN, displayAlreadyExists = false),
+        )
+        assertEquals(
+            listOf(16, 35, 17),
+            QtFissionTransport.buildQtWakeSequence(ClusterMode.SPLIT_SCREEN, displayAlreadyExists = false),
+        )
+        // Display já existente: não reenvia 35
+        assertEquals(
+            listOf(16),
+            QtFissionTransport.buildQtWakeSequence(ClusterMode.FULL_SCREEN, displayAlreadyExists = true),
+        )
+        assertEquals(
+            listOf(16, 17),
+            QtFissionTransport.buildQtWakeSequence(ClusterMode.SPLIT_SCREEN, displayAlreadyExists = true),
+        )
+        // Fallback 35->16 usa apenas comandos da whitelist estrita (nunca 30/31/1)
+        assertEquals(listOf(35, 16), QtFissionTransport.FALLBACK_DISPLAY_WAKE_SEQUENCE)
+        assertTrue(QtFissionTransport.FALLBACK_DISPLAY_WAKE_SEQUENCE.all { AutoContainerController.isCommandAllowed(it) })
+        assertFalse(AutoContainerController.isCommandAllowed(30))
+        assertFalse(AutoContainerController.isCommandAllowed(31))
+    }
 }
