@@ -59,6 +59,7 @@ data class ClusterEngineState(
     val displaySummary: String = "Nenhum painel secundário detectado",
     val transportId: String = "auto",
     val transportLabel: String = "Detecção automática",
+    val transportReason: String = "",
     val supportsSplitScreen: Boolean = false,
     val daemonStatus: ClusterDaemonStatus = ClusterDaemonStatus.STOPPED,
     val clusterEnabled: Boolean = false,

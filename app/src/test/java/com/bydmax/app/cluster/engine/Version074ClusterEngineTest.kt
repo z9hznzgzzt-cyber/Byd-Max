@@ -324,4 +324,61 @@ class Version074ClusterEngineTest {
         assertFalse(ClusterAutoServiceBinder.writeInstrumentNaviTypeForRestore(5) { null }.success)
         assertFalse(ClusterAutoServiceBinder.writeInstrumentNaviTypeForRestore(2) { null }.success)
     }
+
+    @Test
+    fun qtFissionTransportSelectedOnDiLink3WithoutActiveSecondaryDisplay() {
+        // Caso 1: fission_single_os vazio (bloqueado no UID do app) + inswver 6125f* + SEM display secundário
+        val byInswver = QtFissionTransport.evaluateAvailability(
+            fissionSingleOs = "",
+            inswver = "6125f_240815",
+            deviceInfo = "msm8998",
+            daemonAutoContainerAvailable = false,
+            externalDisplayNames = emptyList(),
+            hasContainerServicePkg = false,
+        )
+        assertTrue("Deve selecionar QtFissionTransport por inswver 6125f* mesmo sem displayId > 0", byInswver.first)
+        assertTrue(byInswver.second.contains("6125f"))
+
+        // Caso 2: fission_single_os=0 + SEM daemon + SEM display secundário
+        val byProp = QtFissionTransport.evaluateAvailability(
+            fissionSingleOs = "0",
+            inswver = "",
+            deviceInfo = "",
+            daemonAutoContainerAvailable = false,
+            externalDisplayNames = emptyList(),
+            hasContainerServicePkg = false,
+        )
+        assertTrue(byProp.first)
+        assertTrue(byProp.second.contains("fission_single_os=0"))
+
+        // Caso 3: fission_single_os=0 ausente, mas com com.byd.containerservice instalado (antes do daemon subir)
+        val byPkg = QtFissionTransport.evaluateAvailability(
+            fissionSingleOs = "",
+            inswver = "",
+            deviceInfo = "",
+            daemonAutoContainerAvailable = false,
+            externalDisplayNames = emptyList(),
+            hasContainerServicePkg = true,
+        )
+        assertTrue(byPkg.first)
+        assertTrue(byPkg.second.contains(QtFissionTransport.CONTAINER_SERVICE_PKG))
+
+        // Caso 4: Single-OS explícito (fission_single_os=1) sem daemon e sem display fission_ -> NÃO seleciona QtFission
+        val singleOs = QtFissionTransport.evaluateAvailability(
+            fissionSingleOs = "1",
+            inswver = "DiLink5.0_2501",
+            deviceInfo = "di5",
+            daemonAutoContainerAvailable = false,
+            externalDisplayNames = emptyList(),
+            hasContainerServicePkg = true,
+        )
+        assertFalse(singleOs.first)
+
+        // Caso 5: ClusterTransportSelector prioriza QtFissionTransport (supportsSplitScreen=true) sobre VirtualDisplay
+        val qt = FakeTransport(id = "qt_fission", available = byInswver.first, supportsSplitScreen = true)
+        val virtual = FakeTransport(id = "virtual_display", available = true, supportsSplitScreen = false)
+        val chosen = ClusterTransportSelector(listOf(qt, virtual)).select()
+        assertEquals("qt_fission", chosen.id)
+        assertTrue(chosen.supportsSplitScreen)
+    }
 }

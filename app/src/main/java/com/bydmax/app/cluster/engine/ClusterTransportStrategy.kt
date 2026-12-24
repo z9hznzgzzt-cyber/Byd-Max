@@ -25,6 +25,7 @@ interface ClusterTransportStrategy {
     val supportsSplitScreen: Boolean
 
     fun isAvailable(): Boolean
+    fun selectionReason(): String = id
     fun start(mode: ClusterMode): TransportResult
     fun switchMode(mode: ClusterMode): TransportResult
     fun stop(reason: String): TransportResult
@@ -44,17 +45,40 @@ class QtFissionTransport(
     private val host: ClusterPresentationHost,
     private val prefs: ClusterEnginePrefs,
     private val propReader: (String) -> String = ::defaultReadSystemProp,
+    private val deviceNameProvider: () -> String = { "${Build.DEVICE} ${Build.MODEL} ${Build.DISPLAY}".trim() },
+    private val packageInstalledChecker: (String) -> Boolean = { pkg ->
+        try {
+            context.packageManager.getPackageInfo(pkg, 0)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    },
+    private val daemonAutoContainerChecker: () -> Boolean = {
+        ClusterDaemonManager.controller(context).snapshot().autoContainerAvailable
+    },
 ) : ClusterTransportStrategy {
 
     override val id: String = "qt_fission"
     override val label: String = "Qt Fission (AutoContainer)"
     override val supportsSplitScreen: Boolean = true
 
+    @Volatile
+    private var lastSelectionReason: String = "não avaliado"
+
+    override fun selectionReason(): String = lastSelectionReason
+
     override fun isAvailable(): Boolean {
-        val fissionSingleOs = propReader("ro.build.system.fission_single_os").trim()
-        if (fissionSingleOs == "0") return true
-        val daemon = ClusterDaemonManager.controller(context).snapshot()
-        return daemon.autoContainerAvailable
+        val (available, reason) = evaluateAvailability(
+            fissionSingleOs = propReader("ro.build.system.fission_single_os"),
+            inswver = propReader("apps.setting.product.inswver"),
+            deviceInfo = "${propReader("ro.product.device")} ${propReader("ro.build.display.id")} ${deviceNameProvider()}",
+            daemonAutoContainerAvailable = daemonAutoContainerChecker(),
+            externalDisplayNames = displayTracker.currentExternalDisplays().mapNotNull { it.name },
+            hasContainerServicePkg = packageInstalledChecker(CONTAINER_SERVICE_PKG),
+        )
+        lastSelectionReason = reason
+        return available
     }
 
     override fun start(mode: ClusterMode): TransportResult {
@@ -164,6 +188,50 @@ class QtFissionTransport(
     companion object {
         const val DISPLAY_POLL_TIMEOUT_MS = 8_000L
         const val DISPLAY_POLL_INTERVAL_MS = 250L
+        const val CONTAINER_SERVICE_PKG = "com.byd.containerservice"
+
+        private val DUAL_OS_TOKENS = listOf("6125f", "di3.0", "di4.0", "dilink3", "dilink4")
+
+        /**
+         * Avalia se a central atual é compatível com `QtFissionTransport` **sem exigir** display
+         * secundário previamente ativo (no DiLink 3.0 Dual-OS o próprio `16->35`/`17` cria o display).
+         */
+        internal fun evaluateAvailability(
+            fissionSingleOs: String,
+            inswver: String,
+            deviceInfo: String,
+            daemonAutoContainerAvailable: Boolean,
+            externalDisplayNames: List<String>,
+            hasContainerServicePkg: Boolean,
+        ): Pair<Boolean, String> {
+            val singleOs = fissionSingleOs.trim()
+            val ver = inswver.trim()
+            val dev = deviceInfo.trim()
+            val diagSuffix = "fission_single_os=${singleOs.ifEmpty { "n/d" }}, inswver=${ver.ifEmpty { "n/d" }}, device=${dev.take(40).ifEmpty { "n/d" }}"
+
+            if (daemonAutoContainerAvailable) {
+                return true to "daemon:AutoContainer ($diagSuffix)"
+            }
+            if (singleOs == "0") {
+                return true to "fission_single_os=0 ($diagSuffix)"
+            }
+            if (externalDisplayNames.any { it.contains("fission_", ignoreCase = true) }) {
+                return true to "display:fission_* ($diagSuffix)"
+            }
+            val verLower = ver.lowercase()
+            if (DUAL_OS_TOKENS.any { verLower.contains(it) }) {
+                return true to "inswver=$ver ($diagSuffix)"
+            }
+            val devLower = dev.lowercase()
+            if (DUAL_OS_TOKENS.any { devLower.contains(it) }) {
+                return true to "device_match ($diagSuffix)"
+            }
+            // Se explicitamente Single-OS (fission_single_os=1), não assume Qt Dual-OS apenas pelo pacote
+            if (singleOs != "1" && hasContainerServicePkg) {
+                return true to "pkg:$CONTAINER_SERVICE_PKG ($diagSuffix)"
+            }
+            return false to "indisponível ($diagSuffix)"
+        }
 
         fun defaultReadSystemProp(key: String): String = try {
             val sp = Class.forName("android.os.SystemProperties")

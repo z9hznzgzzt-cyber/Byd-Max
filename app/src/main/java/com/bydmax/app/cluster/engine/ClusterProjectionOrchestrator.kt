@@ -68,6 +68,7 @@ class ClusterProjectionOrchestrator(
             cur.copy(
                 transportId = transport.id,
                 transportLabel = transport.label,
+                transportReason = transport.selectionReason(),
                 supportsSplitScreen = transport.supportsSplitScreen,
                 displaySummary = displaySummary ?: cur.displaySummary,
                 daemonStatus = daemonStatus ?: cur.daemonStatus,
