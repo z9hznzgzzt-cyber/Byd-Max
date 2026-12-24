@@ -371,7 +371,7 @@ class AdbBootstrapRepository(
             setStep(
                 AdbChecklistStepId.TCP_PORT_OPEN,
                 AdbStepStatus.FAIL,
-                "Porta $host:$port fechada. Abra BYD DevTools e ative ADB TCP.",
+                "Porta $host:$port fechada. Abra BYD DevTools e habilite \"Wireless adb debug switch\" e \"Debug mode when USB is connected\".",
             )
             setStep(AdbChecklistStepId.ADB_HANDSHAKE, AdbStepStatus.PENDING, "Aguardando porta aberta")
             handleNonConnected(

@@ -448,7 +448,7 @@ fun AdbBootstrapScreen(
                 )
                 GuideStep(
                     number = "1",
-                    text = "Com o veículo parado (0 km/h), toque em \"Abrir BYD DevTools\" e habilite a depuração ADB/TCP na interface de fábrica da multimídia.",
+                    text = "Com o veículo parado (0 km/h), toque em \"Abrir BYD DevTools\" e habilite as duas opções:\n• Wireless adb debug switch\n• Debug mode when USB is connected",
                     mutedColor = mutedColor,
                 )
                 GuideStep(

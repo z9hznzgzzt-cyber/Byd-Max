@@ -44,7 +44,7 @@ enum class AdbChecklistStepId(
     DEV_TOOLS_READY(
         order = 1,
         title = "Ferramentas BYD (ativação inicial)",
-        description = "Verifica se o painel BYD Development Tools está disponível para habilitar o ADB TCP.",
+        description = "Verifica o BYD Development Tools para habilitar \"Wireless adb debug switch\" e \"Debug mode when USB is connected\".",
         optional = true,
     ),
     PORT_DISCOVERY(

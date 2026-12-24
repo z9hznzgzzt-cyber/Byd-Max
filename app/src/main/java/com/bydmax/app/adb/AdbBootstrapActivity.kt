@@ -49,7 +49,7 @@ class AdbBootstrapActivity : ComponentActivity() {
                     onOpenDevTools = {
                         launchFeedback = when (val res = BydDevToolsLauncher.openBydDevTools(this)) {
                             is BydLaunchResult.Opened ->
-                                "BYD Development Tools aberto (${res.target}). Ative a depuração ADB/TCP e retorne aqui."
+                                "BYD Development Tools aberto (${res.target}). Habilite \"Wireless adb debug switch\" e \"Debug mode when USB is connected\", depois retorne aqui."
                             BydLaunchResult.FallbackDevSettings ->
                                 "BYD Development Tools não encontrado; Opções do Desenvolvedor do Android abertas como fallback."
                             BydLaunchResult.Unavailable ->
