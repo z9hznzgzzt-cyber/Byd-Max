@@ -13,12 +13,13 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.provider.Settings
+import android.util.DisplayMetrics
+import android.util.Log
 import android.view.Display
+import android.view.Gravity
 import android.view.Window
 import android.view.WindowManager
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
@@ -32,13 +33,8 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.bydmax.app.ClusterTelemetryBridge
 import com.bydmax.app.cluster.ClusterDiagnosticLog
-import com.bydmax.app.cluster.ClusterDisplayMode
-import com.bydmax.app.cluster.ClusterKartEngine
-import com.bydmax.app.cluster.ClusterPreferencesRepository
 import com.bydmax.app.cluster.SecondaryDisplayInfo
-import com.bydmax.app.cluster.ui.ClusterSkinHost
 import com.bydmax.app.ui.theme.DashboardTheme
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,10 +44,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Host Compose de produção para displays secundários (`Presentation` na Main Thread):
- * - Reaproveita o renderer/composable existente `ClusterSkinHost`.
+ * Host Compose limpo para displays secundários (`Presentation` na Main Thread):
+ * - Renderiza o tema único leve `SimpleClusterProjection`.
+ * - Aplica fullscreen/imersivo real (`0x780` + `0x1706` + `getRealMetrics` `TOP|LEFT 0,0 w×h`) ANTES e DEPOIS de `show()`.
  * - Contador monotônico de geração (`AtomicLong`) descarta callbacks obsoletos.
- * - `DisplayListener` no `displayId` alvo + escuta `ACTION_CLOSE_CLUSTER` e emite `ACTION_CLUSTER_CLOSED`.
  */
 class ClusterPresentationHost(
     context: Context,
@@ -60,13 +56,11 @@ class ClusterPresentationHost(
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
     private val displayManager = appContext.getSystemService(DisplayManager::class.java)
-    private val preferences = ClusterPreferencesRepository.shared(appContext)
     private val telemetryBridge = ClusterTelemetryBridge.shared(appContext)
-    private val kartEngine = ClusterKartEngine.shared
     private val generation = AtomicLong(0L)
     private val closeReceiverRegistered = AtomicBoolean(false)
 
-    private val _displayMode = MutableStateFlow(ClusterDisplayMode.FULL_16)
+    private val _clusterMode = MutableStateFlow(ClusterMode.FULL_SCREEN)
     private val _displayInfo = MutableStateFlow(SecondaryDisplayInfo.unavailable())
     private val _showing = MutableStateFlow(false)
     val showing: StateFlow<Boolean> = _showing.asStateFlow()
@@ -105,7 +99,7 @@ class ClusterPresentationHost(
     fun currentDisplayId(): Int = activeDisplayId
 
     fun updateDisplayMode(mode: ClusterMode) {
-        _displayMode.value = ClusterDisplayMode.fromClusterMode(mode.toLegacyMode())
+        _clusterMode.value = mode
     }
 
     fun show(display: Display, info: SecondaryDisplayInfo, mode: ClusterMode): Boolean {
@@ -120,7 +114,10 @@ class ClusterPresentationHost(
             latch.countDown()
         }
         if (Looper.myLooper() != Looper.getMainLooper()) {
-            latch.await(3, TimeUnit.SECONDS)
+            val completed = latch.await(3, TimeUnit.SECONDS)
+            if (!completed) {
+                logWarn("Timeout aguardando show() da Presentation na Main Thread")
+            }
         }
         return opened
     }
@@ -132,17 +129,18 @@ class ClusterPresentationHost(
             telemetryBridge.acquireClusterFeed()
             val created = EngineClusterPresentation(
                 outerContext = appContext,
-                display = display,
-                preferences = preferences,
+                targetDisplay = display,
                 telemetryBridge = telemetryBridge,
-                displayModeFlow = _displayMode,
+                modeFlow = _clusterMode,
                 displayInfoFlow = _displayInfo,
-                kartEngine = kartEngine,
                 onDismissCallback = {
                     handleStaleGuardedClose(myGen, display.displayId, "presentation_dismissed")
                 },
             )
+            // Aplica flags fullscreen/imersivas ANTES (com setType) e DEPOIS de show() (sem setType após show).
+            created.applyFullscreenImmersive(display, allowSetType = true)
             created.show()
+            created.applyFullscreenImmersive(display, allowSetType = false)
             presentation = created
             activeDisplayId = display.displayId
             activeGeneration = myGen
@@ -151,7 +149,7 @@ class ClusterPresentationHost(
             ClusterDiagnosticLog.shared.append("[PRESENTATION-HOST] Ativa gen=$myGen ${info.summary()}")
             true
         } catch (t: Throwable) {
-            ClusterDiagnosticLog.shared.append("[PRESENTATION-HOST] Falha ao abrir Presentation: ${t.message}")
+            logWarn("Falha ao abrir Presentation: ${t.javaClass.simpleName}: ${t.message}")
             dismissOnMainThread(emitClosed = false, reason = "show_failed")
             false
         }
@@ -172,9 +170,17 @@ class ClusterPresentationHost(
         activeDisplayId = -1
         activeGeneration = -1L
         _showing.value = false
-        try { displayManager?.unregisterDisplayListener(displayListener) } catch (_: Throwable) {}
+        try {
+            displayManager?.unregisterDisplayListener(displayListener)
+        } catch (t: Throwable) {
+            logWarn("Erro ao desregistrar DisplayListener: ${t.javaClass.simpleName}: ${t.message}")
+        }
         if (oldPresentation != null) {
-            try { oldPresentation.dismissInternal() } catch (_: Throwable) {}
+            try {
+                oldPresentation.dismissInternal()
+            } catch (t: Throwable) {
+                logWarn("Erro ao fechar Presentation: ${t.javaClass.simpleName}: ${t.message}")
+            }
             telemetryBridge.releaseClusterFeed()
             if (emitClosed) {
                 emitClusterClosed(oldDisplayId, reason)
@@ -183,7 +189,6 @@ class ClusterPresentationHost(
     }
 
     private fun handleStaleGuardedClose(callbackGen: Long, displayId: Int, reason: String) {
-        // Descarta callbacks obsoletos de gerações anteriores
         if (callbackGen != activeGeneration) return
         activeGeneration = -1L
         activeDisplayId = -1
@@ -193,7 +198,11 @@ class ClusterPresentationHost(
         if (old != null) {
             telemetryBridge.releaseClusterFeed()
         }
-        try { displayManager?.unregisterDisplayListener(displayListener) } catch (_: Throwable) {}
+        try {
+            displayManager?.unregisterDisplayListener(displayListener)
+        } catch (t: Throwable) {
+            logWarn("Erro ao desregistrar DisplayListener no close: ${t.javaClass.simpleName}: ${t.message}")
+        }
         emitClusterClosed(displayId, reason)
     }
 
@@ -202,7 +211,11 @@ class ClusterPresentationHost(
             .setPackage(appContext.packageName)
             .putExtra(ClusterEngineIntents.EXTRA_DISPLAY_ID, displayId)
             .putExtra(ClusterEngineIntents.EXTRA_REASON, reason)
-        try { appContext.sendBroadcast(intent) } catch (_: Throwable) {}
+        try {
+            appContext.sendBroadcast(intent)
+        } catch (t: Throwable) {
+            logWarn("Erro ao enviar ACTION_CLUSTER_CLOSED: ${t.javaClass.simpleName}: ${t.message}")
+        }
         onClosed(displayId, reason)
     }
 
@@ -216,16 +229,19 @@ class ClusterPresentationHost(
         }
     }
 
+    private fun logWarn(msg: String) {
+        ClusterDiagnosticLog.shared.append("[PRESENTATION-HOST] $msg")
+        try { Log.w("ClusterEngine", msg) } catch (_: Throwable) {}
+    }
+
     private class EngineClusterPresentation(
         outerContext: Context,
-        display: Display,
-        private val preferences: ClusterPreferencesRepository,
+        private val targetDisplay: Display,
         private val telemetryBridge: ClusterTelemetryBridge,
-        private val displayModeFlow: StateFlow<ClusterDisplayMode>,
+        private val modeFlow: StateFlow<ClusterMode>,
         private val displayInfoFlow: StateFlow<SecondaryDisplayInfo>,
-        private val kartEngine: ClusterKartEngine,
         private val onDismissCallback: () -> Unit,
-    ) : Presentation(outerContext, display), LifecycleOwner, SavedStateRegistryOwner {
+    ) : Presentation(outerContext, targetDisplay), LifecycleOwner, SavedStateRegistryOwner {
 
         private val lifecycleRegistry = LifecycleRegistry(this)
         private val savedStateRegistryController = SavedStateRegistryController.create(this)
@@ -234,6 +250,28 @@ class ClusterPresentationHost(
 
         override val lifecycle: Lifecycle get() = lifecycleRegistry
         override val savedStateRegistry: SavedStateRegistry get() = savedStateRegistryController.savedStateRegistry
+
+        @Suppress("DEPRECATION")
+        fun applyFullscreenImmersive(display: Display, allowSetType: Boolean = false) {
+            val win = window ?: return
+            win.setBackgroundDrawable(ColorDrawable(Color.BLACK))
+            win.setFormat(PixelFormat.OPAQUE)
+            win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            win.addFlags(FULLSCREEN_WINDOW_FLAGS)
+            if (allowSetType && Settings.canDrawOverlays(context)) {
+                win.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            }
+            val metrics = DisplayMetrics()
+            display.getRealMetrics(metrics)
+            val params = win.attributes
+            params.gravity = Gravity.TOP or Gravity.LEFT
+            params.x = 0
+            params.y = 0
+            params.width = metrics.widthPixels
+            params.height = metrics.heightPixels
+            win.attributes = params
+            win.decorView.systemUiVisibility = IMMERSIVE_SYSTEM_UI_FLAGS
+        }
 
         override fun onCreate(savedInstanceState: Bundle?) {
             requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -245,49 +283,23 @@ class ClusterPresentationHost(
             savedStateRegistryController.performRestore(savedInstanceState)
 
             window?.apply {
-                setBackgroundDrawable(ColorDrawable(Color.BLACK))
-                setFormat(PixelFormat.OPAQUE)
-                addFlags(
-                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
-                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                )
-                if (Settings.canDrawOverlays(context)) {
-                    setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
-                }
-                setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
                 decorView.setViewTreeLifecycleOwner(this@EngineClusterPresentation)
                 decorView.setViewTreeSavedStateRegistryOwner(this@EngineClusterPresentation)
             }
+            applyFullscreenImmersive(targetDisplay, allowSetType = true)
 
             val composeView = ComposeView(context).apply {
                 setViewTreeLifecycleOwner(this@EngineClusterPresentation)
                 setViewTreeSavedStateRegistryOwner(this@EngineClusterPresentation)
                 setContent {
                     DashboardTheme {
-                        val config by preferences.config.collectAsState()
                         val telemetry by telemetryBridge.telemetry.collectAsState()
-                        val mode by displayModeFlow.collectAsState()
+                        val mode by modeFlow.collectAsState()
                         val info by displayInfoFlow.collectAsState()
-                        val kart by kartEngine.state.collectAsState()
-
-                        LaunchedEffect(kart.lapRunning) {
-                            while (kart.lapRunning) {
-                                kartEngine.tick(SystemClock.elapsedRealtime())
-                                delay(40L)
-                            }
-                        }
-
-                        ClusterSkinHost(
+                        SimpleClusterProjection(
                             telemetry = telemetry,
-                            config = config,
-                            activeDisplayMode = mode,
-                            kartState = kart,
+                            mode = mode,
                             displayInfo = info,
-                            onAutoCycleAdvance = {
-                                preferences.stepCenterPage(+1, telemetry.availableCenterPages())
-                            },
                         )
                     }
                 }
@@ -296,6 +308,7 @@ class ClusterPresentationHost(
                 lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
             }
             setContentView(composeView)
+            applyFullscreenImmersive(targetDisplay, allowSetType = false)
             setOnDismissListener {
                 if (!suppressingCallback.get()) {
                     onDismissCallback()
@@ -305,6 +318,7 @@ class ClusterPresentationHost(
 
         override fun onStart() {
             super.onStart()
+            applyFullscreenImmersive(targetDisplay, allowSetType = false)
             if (lifecycleRegistry.currentState == Lifecycle.State.CREATED) {
                 lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
             }
@@ -344,5 +358,13 @@ class ClusterPresentationHost(
             }
             super.dismiss()
         }
+    }
+
+    companion object {
+        /** `FLAG_FULLSCREEN (0x400) | FLAG_LAYOUT_NO_LIMITS (0x200) | FLAG_LAYOUT_IN_SCREEN (0x100) | FLAG_KEEP_SCREEN_ON (0x80) = 0x780`. */
+        const val FULLSCREEN_WINDOW_FLAGS = 0x780
+
+        /** `IMMERSIVE_STICKY | LAYOUT_FULLSCREEN | LAYOUT_HIDE_NAVIGATION | LAYOUT_STABLE | FULLSCREEN | HIDE_NAVIGATION = 0x1706`. */
+        const val IMMERSIVE_SYSTEM_UI_FLAGS = 0x1706
     }
 }

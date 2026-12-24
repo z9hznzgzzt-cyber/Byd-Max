@@ -327,12 +327,12 @@ class Version073ClusterTest {
 
     @Test
     fun autoContainerWhitelistAllowsOnly0_16_17_18_35AndRejectsAllForbiddenIds() {
-        val forbiddenOrOutside = listOf(1, 19, 20, 29, 30, 41, 74, 86, 90, 91, 92)
+        val forbiddenOrOutside = listOf(1, 19, 20, 30, 31, 41, 74, 86, 90, 91, 92)
         for (bad in forbiddenOrOutside) {
             assertFalse("Comando $bad deve ser rejeitado pela whitelist", AutoContainerController.isCommandAllowed(bad))
             assertNotNull("validateCommand($bad) deve retornar erro", AutoContainerController.validateCommand(bad))
         }
-        for (allowed in listOf(0, 16, 17, 18, 35)) {
+        for (allowed in listOf(0, 16, 17, 18, 29, 35)) {
             assertTrue("Comando $allowed deve ser permitido", AutoContainerController.isCommandAllowed(allowed))
             assertNull(AutoContainerController.validateCommand(allowed))
         }

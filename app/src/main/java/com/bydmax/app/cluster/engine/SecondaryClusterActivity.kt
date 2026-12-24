@@ -6,28 +6,23 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
+import android.util.Log
 import android.view.Display
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.bydmax.app.ClusterTelemetryBridge
-import com.bydmax.app.cluster.ClusterDisplayMode
-import com.bydmax.app.cluster.ClusterKartEngine
-import com.bydmax.app.cluster.ClusterPreferencesRepository
+import com.bydmax.app.cluster.ClusterDiagnosticLog
 import com.bydmax.app.cluster.SecondaryDisplayInfo
-import com.bydmax.app.cluster.ui.ClusterSkinHost
 import com.bydmax.app.ui.theme.DashboardTheme
-import kotlinx.coroutines.delay
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Fallback leve de `Activity` para display secundário (usada por `FreeformDirectTransport`
- * ou caso `Presentation` falhe no `QtFissionTransport`).
- * Ouve `ACTION_CLOSE_CLUSTER` e emite `ACTION_CLUSTER_CLOSED` em `onDestroy()`.
+ * Fallback leve de `Activity` para display secundário:
+ * - Aplica flags `0x680` (`FLAG_FULLSCREEN | FLAG_LAYOUT_NO_LIMITS | FLAG_KEEP_SCREEN_ON`) + `0x1706` no `onCreate()`.
+ * - Renderiza o tema único leve `SimpleClusterProjection`.
+ * - Ouve `ACTION_CLOSE_CLUSTER` e emite `ACTION_CLUSTER_CLOSED` em `onDestroy()`.
  */
 class SecondaryClusterActivity : ComponentActivity() {
     private lateinit var telemetryBridge: ClusterTelemetryBridge
@@ -39,16 +34,17 @@ class SecondaryClusterActivity : ComponentActivity() {
         }
     }
 
+    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         isActive.set(true)
         activeDisplayId = if (Build.VERSION.SDK_INT >= 30) {
             runCatching { display?.displayId }.getOrNull() ?: Display.DEFAULT_DISPLAY
         } else {
-            @Suppress("DEPRECATION")
             windowManager?.defaultDisplay?.displayId ?: Display.DEFAULT_DISPLAY
         }
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.addFlags(FALLBACK_WINDOW_FLAGS)
+        window.decorView.systemUiVisibility = ClusterPresentationHost.IMMERSIVE_SYSTEM_UI_FLAGS
 
         val filter = IntentFilter(ClusterEngineIntents.ACTION_CLOSE_CLUSTER)
         if (Build.VERSION.SDK_INT >= 33) {
@@ -57,34 +53,16 @@ class SecondaryClusterActivity : ComponentActivity() {
             registerReceiver(closeReceiver, filter)
         }
 
-        val prefs = ClusterPreferencesRepository.shared(this)
         telemetryBridge = ClusterTelemetryBridge.shared(this)
-        val kartEngine = ClusterKartEngine.shared
-        val modeExtra = intent.getStringExtra(EXTRA_CLUSTER_MODE)
-        val displayMode = ClusterDisplayMode.fromClusterMode(ClusterMode.fromName(modeExtra).toLegacyMode())
+        val clusterMode = ClusterMode.fromName(intent.getStringExtra(EXTRA_CLUSTER_MODE))
 
         setContent {
             DashboardTheme {
-                val config by prefs.config.collectAsState()
                 val telemetry by telemetryBridge.telemetry.collectAsState()
-                val kart by kartEngine.state.collectAsState()
-
-                LaunchedEffect(kart.lapRunning) {
-                    while (kart.lapRunning) {
-                        kartEngine.tick(SystemClock.elapsedRealtime())
-                        delay(40L)
-                    }
-                }
-
-                ClusterSkinHost(
+                SimpleClusterProjection(
                     telemetry = telemetry,
-                    config = config,
-                    activeDisplayMode = displayMode,
-                    kartState = kart,
+                    mode = clusterMode,
                     displayInfo = SecondaryDisplayInfo(available = true, displayId = activeDisplayId),
-                    onAutoCycleAdvance = {
-                        prefs.stepCenterPage(+1, telemetry.availableCenterPages())
-                    },
                 )
             }
         }
@@ -104,18 +82,33 @@ class SecondaryClusterActivity : ComponentActivity() {
         isActive.set(false)
         val closedDisplayId = activeDisplayId
         activeDisplayId = -1
-        try { unregisterReceiver(closeReceiver) } catch (_: Throwable) {}
+        try {
+            unregisterReceiver(closeReceiver)
+        } catch (t: Throwable) {
+            logWarn("Erro ao desregistrar closeReceiver: ${t.javaClass.simpleName}: ${t.message}")
+        }
         val closed = Intent(ClusterEngineIntents.ACTION_CLUSTER_CLOSED)
             .setPackage(packageName)
             .putExtra(ClusterEngineIntents.EXTRA_DISPLAY_ID, closedDisplayId)
             .putExtra(ClusterEngineIntents.EXTRA_REASON, "activity_destroyed")
-        try { sendBroadcast(closed) } catch (_: Throwable) {}
+        try {
+            sendBroadcast(closed)
+        } catch (t: Throwable) {
+            logWarn("Erro ao enviar ACTION_CLUSTER_CLOSED: ${t.javaClass.simpleName}: ${t.message}")
+        }
         ClusterEngineRuntime.shared(applicationContext).orchestrator.onClusterClosed()
         super.onDestroy()
     }
 
+    private fun logWarn(msg: String) {
+        ClusterDiagnosticLog.shared.append("[SECONDARY-ACTIVITY] $msg")
+        try { Log.w("ClusterEngine", msg) } catch (_: Throwable) {}
+    }
+
     companion object {
         const val EXTRA_CLUSTER_MODE = "cluster_mode"
+        /** `FLAG_FULLSCREEN (0x400) | FLAG_LAYOUT_NO_LIMITS (0x200) | FLAG_KEEP_SCREEN_ON (0x80) = 0x680`. */
+        const val FALLBACK_WINDOW_FLAGS = 0x680
         val isActive = AtomicBoolean(false)
 
         @Volatile

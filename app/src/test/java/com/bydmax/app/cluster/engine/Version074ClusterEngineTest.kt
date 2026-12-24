@@ -243,7 +243,7 @@ class Version074ClusterEngineTest {
 
     @Test
     fun autoContainerWhitelistAndRateLimitEnforcedAndChannel8Disabled() {
-        assertEquals(setOf(0, 16, 17, 18, 35), AutoContainerController.ALLOWED_COMMANDS)
+        assertEquals(setOf(0, 16, 17, 18, 29, 35), AutoContainerController.ALLOWED_COMMANDS)
         for (blocked in listOf(1, 30, 31, 41, 86, 90, 91, 92, 99, -1)) {
             assertFalse("Comando $blocked deve ser bloqueado", AutoContainerController.isCommandAllowed(blocked))
         }
@@ -405,17 +405,17 @@ class Version074ClusterEngineTest {
     }
 
     @Test
-    fun qtFissionWakeSequenceMatches073AndNeverUsesBlockedProfile30() {
-        // Sem display secundário (displays=[0]): SPLIT_SCREEN DEVE criar display com 16->35 antes de 17!
+    fun qtFissionWakeSequenceUsesProfile29AndNeverUsesBlocked30Or31() {
+        // Sem display secundário (displays=[0]): usa perfil 8.8" (29) antes de 16->35(/17)
         assertEquals(
-            listOf(16, 35),
+            listOf(29, 16, 35),
             QtFissionTransport.buildQtWakeSequence(ClusterMode.FULL_SCREEN, displayAlreadyExists = false),
         )
         assertEquals(
-            listOf(16, 35, 17),
+            listOf(29, 16, 35, 17),
             QtFissionTransport.buildQtWakeSequence(ClusterMode.SPLIT_SCREEN, displayAlreadyExists = false),
         )
-        // Display já existente: não reenvia 35
+        // Display já existente: não reenvia 29 nem 35
         assertEquals(
             listOf(16),
             QtFissionTransport.buildQtWakeSequence(ClusterMode.FULL_SCREEN, displayAlreadyExists = true),
@@ -424,10 +424,15 @@ class Version074ClusterEngineTest {
             listOf(16, 17),
             QtFissionTransport.buildQtWakeSequence(ClusterMode.SPLIT_SCREEN, displayAlreadyExists = true),
         )
-        // Fallback 35->16 usa apenas comandos da whitelist estrita (nunca 30/31/1)
-        assertEquals(listOf(35, 16), QtFissionTransport.FALLBACK_DISPLAY_WAKE_SEQUENCE)
+        // Fallback 29->35->16 usa apenas comandos da whitelist estrita (nunca 30/31/1)
+        assertEquals(listOf(29, 35, 16), QtFissionTransport.FALLBACK_DISPLAY_WAKE_SEQUENCE)
         assertTrue(QtFissionTransport.FALLBACK_DISPLAY_WAKE_SEQUENCE.all { AutoContainerController.isCommandAllowed(it) })
         assertFalse(AutoContainerController.isCommandAllowed(30))
         assertFalse(AutoContainerController.isCommandAllowed(31))
+
+        // Flags fullscreen/imersivas exatas (0x780, 0x680 e 0x1706)
+        assertEquals(0x780, ClusterPresentationHost.FULLSCREEN_WINDOW_FLAGS)
+        assertEquals(0x680, SecondaryClusterActivity.FALLBACK_WINDOW_FLAGS)
+        assertEquals(0x1706, ClusterPresentationHost.IMMERSIVE_SYSTEM_UI_FLAGS)
     }
 }

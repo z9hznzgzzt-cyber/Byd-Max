@@ -35,6 +35,7 @@ data class ClusterIpcRequest(
     val rawCode: Int? = null,
     val force: Boolean = false,
     val payloadHex: String? = null,
+    val fileName: String? = null,
 )
 
 /** Resposta NDJSON devolvida pelo daemon ao app. */
@@ -65,6 +66,10 @@ object ClusterIpcProtocol {
     const val CMD_SEND_INFO2 = "send_info2"
     const val CMD_READ_NAVI_TYPE = "read_navi_type"
     const val CMD_RESTORE_NAVI_TYPE = "restore_navi_type"
+    const val CMD_SET_OVERLAY_TRIGGER = "set_overlay_trigger"
+    const val CMD_RCC_STATUS = "rcc_status"
+    const val CMD_RCC_INSTALL = "rcc_install"
+    const val CMD_RCC_ROLLBACK = "rcc_rollback"
     const val CMD_SHUTDOWN = "shutdown"
 
     fun encodeRequest(req: ClusterIpcRequest): String {
@@ -75,6 +80,7 @@ object ClusterIpcProtocol {
         if (req.rawCode != null) parts.add("\"rawCode\":${req.rawCode}")
         if (req.force) parts.add("\"force\":true")
         if (req.payloadHex != null) parts.add("\"payloadHex\":${quote(req.payloadHex)}")
+        if (req.fileName != null) parts.add("\"fileName\":${quote(req.fileName)}")
         return "{${parts.joinToString(",")}}"
     }
 
@@ -88,6 +94,7 @@ object ClusterIpcProtocol {
             rawCode = fields["rawCode"]?.toIntOrNull(),
             force = fields["force"] == "true",
             payloadHex = fields["payloadHex"],
+            fileName = fields["fileName"],
         )
     }
 

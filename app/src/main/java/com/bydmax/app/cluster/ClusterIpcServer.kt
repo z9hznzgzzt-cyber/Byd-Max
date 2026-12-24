@@ -27,6 +27,10 @@ class ClusterIpcServer(
     private val naviTypeRestorer: (Int) -> AutoContainerCallResult = { value ->
         com.bydmax.app.cluster.engine.ClusterAutoServiceBinder.writeInstrumentNaviTypeForRestore(value)
     },
+    private val overlayTriggerWriter: (Boolean) -> com.bydmax.app.cluster.engine.ClusterOverlayTrigger.TriggerWriteResult = { enabled ->
+        com.bydmax.app.cluster.engine.ClusterOverlayTrigger.writeTrigger(enabled)
+    },
+    private val rccInstaller: com.bydmax.app.cluster.engine.ClusterRccInstaller? = null,
 ) {
     private val running = AtomicBoolean(false)
 
@@ -276,6 +280,96 @@ class ClusterIpcServer(
                 )
             }
 
+            ClusterIpcProtocol.CMD_SET_OVERLAY_TRIGGER -> {
+                val res = overlayTriggerWriter(req.force)
+                ClusterIpcResponse(
+                    ok = res.ok,
+                    error = if (res.ok) null else "overlay_trigger_failed",
+                    detail = res.detail,
+                    mode = controller.currentMode(),
+                    serviceAvailable = controller.isServiceAvailable(),
+                    displayInfo = controller.inspectDisplay(),
+                    watchdogRemainingMs = watchdog.remainingMs(),
+                    naviTypeValue = if (res.enabled) 1 else 0,
+                )
+            }
+
+            ClusterIpcProtocol.CMD_RCC_STATUS -> {
+                val installer = rccInstaller
+                if (installer == null) {
+                    ClusterIpcResponse(
+                        ok = false,
+                        error = "rcc_installer_unavailable",
+                        detail = "Instalador RCC indisponível neste daemon",
+                    )
+                } else {
+                    val st = installer.queryStatus()
+                    ClusterIpcResponse(
+                        ok = st.ok,
+                        error = if (st.ok) null else "rcc_status_failed",
+                        detail = "${st.detail} | trigger=${if (st.triggerEnabled) "ON(2x1)" else "OFF(1x1)"} | candidatos=${st.userRccFiles.joinToString(",")}",
+                        mode = controller.currentMode(),
+                        serviceAvailable = controller.isServiceAvailable(),
+                        displayInfo = controller.inspectDisplay(),
+                        watchdogRemainingMs = watchdog.remainingMs(),
+                        naviTypeValue = if (st.triggerEnabled) 1 else 0,
+                    )
+                }
+            }
+
+            ClusterIpcProtocol.CMD_RCC_INSTALL -> {
+                val installer = rccInstaller
+                val fileName = req.fileName.orEmpty()
+                if (installer == null) {
+                    ClusterIpcResponse(
+                        ok = false,
+                        error = "rcc_installer_unavailable",
+                        detail = "Instalador RCC indisponível neste daemon",
+                    )
+                } else {
+                    val res = installer.installRcc(fileName = fileName, manualConfirmed = req.force)
+                    ClusterIpcResponse(
+                        ok = res.ok,
+                        error = if (res.ok) null else "rcc_install_failed",
+                        detail = res.detail,
+                        mode = controller.currentMode(),
+                        serviceAvailable = controller.isServiceAvailable(),
+                        displayInfo = controller.inspectDisplay(),
+                        watchdogRemainingMs = watchdog.remainingMs(),
+                    )
+                }
+            }
+
+            ClusterIpcProtocol.CMD_RCC_ROLLBACK -> {
+                val installer = rccInstaller
+                if (installer == null) {
+                    val offRes = overlayTriggerWriter(false)
+                    ClusterIpcResponse(
+                        ok = offRes.ok,
+                        error = if (offRes.ok) null else "rcc_rollback_failed",
+                        detail = offRes.detail,
+                        mode = controller.currentMode(),
+                        serviceAvailable = controller.isServiceAvailable(),
+                        displayInfo = controller.inspectDisplay(),
+                        watchdogRemainingMs = watchdog.remainingMs(),
+                    )
+                } else {
+                    val res = installer.rollbackToOem(
+                        installOemRccIfPresent = (req.mode ?: 0) == 1,
+                        manualConfirmed = req.force,
+                    )
+                    ClusterIpcResponse(
+                        ok = res.ok,
+                        error = if (res.ok) null else "rcc_rollback_failed",
+                        detail = res.detail,
+                        mode = controller.currentMode(),
+                        serviceAvailable = controller.isServiceAvailable(),
+                        displayInfo = controller.inspectDisplay(),
+                        watchdogRemainingMs = watchdog.remainingMs(),
+                    )
+                }
+            }
+
             ClusterIpcProtocol.CMD_SHUTDOWN -> {
                 val restore = controller.restoreOriginal(force = true)
                 val resp = ClusterIpcResponse(
@@ -300,6 +394,6 @@ class ClusterIpcServer(
     }
 
     companion object {
-        private const val CLIENT_TIMEOUT_MS = 6_000
+        private const val CLIENT_TIMEOUT_MS = 20_000
     }
 }

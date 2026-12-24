@@ -40,18 +40,32 @@ class ClusterEngineRuntime private constructor(context: Context) {
             val intent = Intent(ClusterEngineIntents.ACTION_CLOSE_CLUSTER)
                 .setPackage(appContext.packageName)
                 .putExtra(ClusterEngineIntents.EXTRA_REASON, reason)
-            try { appContext.sendBroadcast(intent) } catch (_: Throwable) {}
+            try {
+                appContext.sendBroadcast(intent)
+            } catch (t: Throwable) {
+                ClusterDiagnosticLog.shared.append("[RUNTIME] sendCloseBroadcast falhou: ${t.javaClass.simpleName}: ${t.message}")
+                try { android.util.Log.w("ClusterEngine", "sendCloseBroadcast falhou", t) } catch (_: Throwable) {}
+            }
         },
         stopWatchdogService = {
             try {
                 appContext.stopService(Intent(appContext, ClusterWatchdogService::class.java))
-            } catch (_: Throwable) {}
+            } catch (t: Throwable) {
+                ClusterDiagnosticLog.shared.append("[RUNTIME] stopWatchdogService falhou: ${t.javaClass.simpleName}: ${t.message}")
+                try { android.util.Log.w("ClusterEngine", "stopWatchdogService falhou", t) } catch (_: Throwable) {}
+            }
         },
         scheduleRecovery = { delayMs, reason, reqTs ->
             ClusterWatchdogService.scheduleRecovery(appContext, delayMs, reason, reqTs)
         },
         cancelPendingRecoveries = {
             ClusterWatchdogService.cancelPendingRecoveries()
+        },
+        setOverlayTrigger = { enabled, reason ->
+            val res = ClusterDaemonManager.controller(appContext).setOverlayTriggerBlocking(enabled)
+            ClusterDiagnosticLog.shared.append(
+                "[OVERLAY-TRIGGER] enabled=$enabled reason=$reason ok=${res.success} detail=${res.detail.orEmpty()}",
+            )
         },
     )
 
@@ -96,8 +110,46 @@ class ClusterEngineRuntime private constructor(context: Context) {
 
     fun restoreOriginalEmergencyAsync() {
         scheduler.execute {
+            // stopManual já executa setOverlayTrigger(false) + stopWatchdogService() + 18 -> 1100 ms -> 0 + 1007.
             orchestrator.stopManual("emergency_restore")
-            ClusterDaemonManager.controller(appContext).restorePanelBydBlocking()
+        }
+    }
+
+    fun queryRccStatusAsync() {
+        scheduler.execute {
+            orchestrator.updateRccStatus("Consultando 1001/4…", busy = true)
+            val daemon = ClusterDaemonManager.controller(appContext)
+            if (daemon.snapshot().status != com.bydmax.app.cluster.ClusterDaemonStatus.ACTIVE) {
+                daemon.startDaemonBlocking()
+            }
+            val res = daemon.queryRccStatusBlocking()
+            orchestrator.updateRccStatus(res.detail.orEmpty().ifBlank { if (res.success) "OK" else "Falha 1001/4" }, busy = false)
+        }
+    }
+
+    fun installRccAsync(
+        fileName: String = ClusterRccInstaller.DEFAULT_BYDMAX_RCC_NAME,
+        manualConfirmed: Boolean,
+    ) {
+        scheduler.execute {
+            orchestrator.updateRccStatus("Instalando $fileName (Marcha P)…", busy = true)
+            val daemon = ClusterDaemonManager.controller(appContext)
+            if (daemon.snapshot().status != com.bydmax.app.cluster.ClusterDaemonStatus.ACTIVE) {
+                daemon.startDaemonBlocking()
+            }
+            val res = daemon.installRccBlocking(fileName = fileName, manualConfirmed = manualConfirmed)
+            orchestrator.updateRccStatus(res.detail.orEmpty().ifBlank { if (res.success) "Instalado" else "Falha" }, busy = false)
+        }
+    }
+
+    fun rollbackRccOemAsync(installOemRccIfPresent: Boolean, manualConfirmed: Boolean) {
+        scheduler.execute {
+            orchestrator.updateRccStatus("Restaurando OEM…", busy = true)
+            val res = ClusterDaemonManager.controller(appContext).rollbackRccOemBlocking(
+                installOemRccIfPresent = installOemRccIfPresent,
+                manualConfirmed = manualConfirmed,
+            )
+            orchestrator.updateRccStatus(res.detail.orEmpty().ifBlank { if (res.success) "OEM restaurado" else "Falha rollback" }, busy = false)
         }
     }
 

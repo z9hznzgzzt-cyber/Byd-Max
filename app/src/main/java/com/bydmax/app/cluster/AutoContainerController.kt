@@ -75,6 +75,25 @@ class AutoContainerController(
         transport.sendInfo2(channel, payload)
     }
 
+    /**
+     * Porta controlada exclusivamente para `CMDID_5_SET_TRANSLATE` (clean-room `.rcc` + rollback OEM).
+     * Bloqueia permanentemente `cmdId=2, 3, 4` e qualquer payload fora de `(cmdId=5, subId=0, strParam1)`.
+     */
+    fun sendSetTranslateControlled(payload: ByteArray): AutoContainerCallResult = synchronized(lock) {
+        val rejection = com.bydmax.app.cluster.engine.ClusterRccProtocol.validateSetTranslateOnly(payload)
+        if (rejection != null) {
+            return AutoContainerCallResult(success = false, detail = rejection, returnCode = -2)
+        }
+        if (!transport.isServiceAvailable()) {
+            return AutoContainerCallResult(
+                success = false,
+                detail = "Serviço AutoContainer indisponível neste dispositivo",
+                returnCode = -1,
+            )
+        }
+        transport.sendInfo2(IntercomFlatBufferCodec.CHANNEL_INTERCOM, payload)
+    }
+
     /** Envia um comando bruto somente se aprovado pela whitelist estrita. */
     fun sendRawCommand(cmd: Int): AutoContainerCallResult = synchronized(lock) {
         val rejection = validateCommand(cmd)
@@ -241,6 +260,8 @@ class AutoContainerController(
         const val CMD_FULLSCREEN = 16
         const val CMD_SPLIT_SCREEN = 17
         const val CMD_ORIGINAL_BYD = 18
+        /** `SCREEN_8_8` (1280×480 — Song Pro DM-i). Mantém `30` (12.3") e `31` (10.25") bloqueados. */
+        const val CMD_PROFILE_8_8 = 29
         const val CMD_FORBIDDEN_PROFILE_30 = 30
         const val CMD_FORBIDDEN_PROFILE_31 = 31
         const val CMD_CREATE_VIRTUAL_DISPLAY = 35
@@ -254,6 +275,7 @@ class AutoContainerController(
             CMD_SPLIT_SCREEN,
             CMD_ORIGINAL_BYD,
             CMD_QT_REFRESH,
+            CMD_PROFILE_8_8,
             CMD_CREATE_VIRTUAL_DISPLAY,
         )
 

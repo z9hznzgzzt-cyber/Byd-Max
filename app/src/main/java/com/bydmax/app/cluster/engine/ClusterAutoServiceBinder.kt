@@ -43,11 +43,22 @@ object ClusterAutoServiceBinder {
     const val FEATURE_INSTRUMENT_NAVI_TYPE = 0x40C03032
     const val FEATURE_INSTRUMENT_NAVI_TYPE_SET = 0x4C10A018
 
+    const val DEVICE_GEARBOX = 1011
+    const val FEATURE_GEAR_AUTO_MODE = 0x21200038
+    const val GEARBOX_AUTO_MODE_P = 1
+
     const val TXN_READ_INT = 5
     const val TXN_WRITE_INT = 6
 
     const val METHOD_BINDER_TXN5 = "autoservice:binder_txn5"
     const val METHOD_BINDER_TXN6 = "autoservice:binder_txn6"
+
+    data class GearReadResult(
+        val isPark: Boolean,
+        val rawValue: Int?,
+        val source: String,
+        val detail: String,
+    )
 
     private fun resolveServiceBinder(): IBinder? = try {
         val sm = Class.forName("android.os.ServiceManager")
@@ -164,6 +175,57 @@ object ClusterAutoServiceBinder {
             try { data?.recycle() } catch (_: Throwable) {}
             try { reply?.recycle() } catch (_: Throwable) {}
         }
+    }
+
+    /** Revalidação independente de marcha P no daemon (`uid 2000`, fail-closed) via `autoservice` Txn 5. */
+    fun readGearIsParkDirect(
+        binderProvider: () -> IBinder? = ::resolveServiceBinder,
+    ): GearReadResult {
+        val deviceId = findIntField(
+            classNames = listOf(
+                "android.hardware.bydauto.BYDAutoConstants",
+                "android.hardware.bydauto.gearbox.BYDAutoGearboxDevice",
+            ),
+            fieldNames = listOf("BYDAUTO_DEVICE_GEARBOX", "DEVICE_GEARBOX"),
+        ) ?: DEVICE_GEARBOX
+        val featureId = findIntField(
+            classNames = listOf(
+                "android.hardware.bydauto.BYDAutoFeatureIds",
+                "android.hardware.bydauto.BYDAutoFeatureIds\$Gearbox",
+            ),
+            fieldNames = listOf("GEARBOX_AUTO_MODE_TYPE", "GEARBOX_AUTO_MODE"),
+        ) ?: FEATURE_GEAR_AUTO_MODE
+        val source = "$METHOD_BINDER_TXN5($deviceId,0x${featureId.toString(16).uppercase()})"
+        val (raw, detail) = readIntDirect(deviceId, featureId, binderProvider)
+        if (raw == null || !isValidBydAutoInt(raw)) {
+            return GearReadResult(
+                isPark = false,
+                rawValue = raw,
+                source = source,
+                detail = if (raw == null) detail else "Valor inválido/sentinela no daemon (raw=$raw) · $detail",
+            )
+        }
+        return if (raw == GEARBOX_AUTO_MODE_P) {
+            GearReadResult(isPark = true, rawValue = raw, source = source, detail = "Marcha P confirmada (raw=1)")
+        } else {
+            GearReadResult(isPark = false, rawValue = raw, source = source, detail = "Marcha não é P (raw=$raw — exige 1)")
+        }
+    }
+
+    private fun findIntField(classNames: List<String>, fieldNames: List<String>): Int? {
+        for (className in classNames) {
+            try {
+                val clazz = Class.forName(className)
+                for (fieldName in fieldNames) {
+                    val field = clazz.fields.firstOrNull { f ->
+                        f.type == Int::class.javaPrimitiveType && f.name == fieldName
+                    } ?: continue
+                    return field.getInt(null)
+                }
+            } catch (_: Throwable) {
+            }
+        }
+        return null
     }
 
     internal fun isValidBydAutoInt(value: Int): Boolean =

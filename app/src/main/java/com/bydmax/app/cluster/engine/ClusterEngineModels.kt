@@ -69,6 +69,9 @@ data class ClusterEngineState(
     val circuitBreakerUntilMs: Long = 0L,
     val lastTransitionLabel: String = "Nenhuma",
     val lastError: String? = null,
+    val rccStatusText: String = "Não consultado",
+    val rccBusy: Boolean = false,
+    val overlayTriggerActive: Boolean = false,
 ) {
     fun statusLabel(): String = when {
         transitioning -> "Iniciando…"

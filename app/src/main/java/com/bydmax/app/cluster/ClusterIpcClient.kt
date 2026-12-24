@@ -84,6 +84,44 @@ open class ClusterIpcClient(
             MODE_TIMEOUT_MS,
         )
 
+    open fun setOverlayTrigger(enabled: Boolean): ClusterIpcResponse =
+        send(
+            ClusterIpcRequest(
+                token = token,
+                cmd = ClusterIpcProtocol.CMD_SET_OVERLAY_TRIGGER,
+                force = enabled,
+            ),
+            DEFAULT_TIMEOUT_MS,
+        )
+
+    open fun rccStatus(): ClusterIpcResponse =
+        send(
+            ClusterIpcRequest(token = token, cmd = ClusterIpcProtocol.CMD_RCC_STATUS),
+            RCC_TIMEOUT_MS,
+        )
+
+    open fun rccInstall(fileName: String, manualConfirmed: Boolean): ClusterIpcResponse =
+        send(
+            ClusterIpcRequest(
+                token = token,
+                cmd = ClusterIpcProtocol.CMD_RCC_INSTALL,
+                fileName = fileName,
+                force = manualConfirmed,
+            ),
+            RCC_TIMEOUT_MS,
+        )
+
+    open fun rccRollback(installOemRccIfPresent: Boolean, manualConfirmed: Boolean): ClusterIpcResponse =
+        send(
+            ClusterIpcRequest(
+                token = token,
+                cmd = ClusterIpcProtocol.CMD_RCC_ROLLBACK,
+                mode = if (installOemRccIfPresent) 1 else 0,
+                force = manualConfirmed,
+            ),
+            RCC_TIMEOUT_MS,
+        )
+
     open fun shutdown(): ClusterIpcResponse =
         send(
             ClusterIpcRequest(token = token, cmd = ClusterIpcProtocol.CMD_SHUTDOWN),
@@ -93,5 +131,6 @@ open class ClusterIpcClient(
     companion object {
         const val DEFAULT_TIMEOUT_MS = 2_500
         const val MODE_TIMEOUT_MS = 6_000
+        const val RCC_TIMEOUT_MS = 18_000
     }
 }

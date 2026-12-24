@@ -58,6 +58,7 @@ object HiddenApiExemption {
 class AndroidAutoContainerTransport(
     private val shellRunner: (List<String>) -> ShellOutput = ::defaultShellRunner,
     private val logSink: (String) -> Unit = { line -> ClusterDiagnosticLog.shared.append(line) },
+    private val onChannelPayload: (channel: Int, payload: ByteArray) -> Unit = { _, _ -> },
 ) : AutoContainerTransport {
 
     @Volatile
@@ -356,14 +357,20 @@ class AndroidAutoContainerTransport(
             return 0
         }
         if (paramType.isInterface) {
+            val txnMethods = resolveCallbackTransactionMethods(paramType)
             val localBinder = object : Binder() {
                 override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-                    return if (code == INTERFACE_TRANSACTION) {
-                        reply?.writeString(paramType.name)
-                        true
-                    } else {
-                        reply?.writeNoException()
-                        true
+                    return try {
+                        if (code == INTERFACE_TRANSACTION) {
+                            reply?.writeString(paramType.name)
+                            true
+                        } else {
+                            dispatchIncomingCallbackParcel(paramType, code, data, txnMethods)
+                            reply?.writeNoException()
+                            true
+                        }
+                    } catch (_: Throwable) {
+                        super.onTransact(code, data, reply, flags)
                     }
                 }
             }
@@ -376,11 +383,85 @@ class AndroidAutoContainerTransport(
                     "hashCode" -> System.identityHashCode(proxy)
                     "equals" -> args != null && args.isNotEmpty() && proxy === args[0]
                     "toString" -> "BydMaxAutoContainerCallback"
-                    else -> defaultReturnValue(method.returnType)
+                    else -> {
+                        if (args != null) {
+                            val ch = args.firstOrNull { it is Int } as? Int
+                            val payload = args.firstOrNull { it is ByteArray } as? ByteArray
+                            if (ch != null && payload != null) {
+                                try {
+                                    onChannelPayload(ch, payload)
+                                } catch (_: Throwable) {
+                                }
+                            }
+                        }
+                        defaultReturnValue(method.returnType)
+                    }
                 }
             }
         }
         return null
+    }
+
+    /** Mapeia códigos `TRANSACTION_*` de `IContainerCallback$Stub` para decodificar respostas reais do Canal 8. */
+    private fun resolveCallbackTransactionMethods(iface: Class<*>): Map<Int, java.lang.reflect.Method> {
+        val map = HashMap<Int, java.lang.reflect.Method>()
+        try {
+            val stubClass = Class.forName("${iface.name}\$Stub")
+            val byName = iface.declaredMethods.associateBy { it.name }
+            for (field in stubClass.declaredFields) {
+                if (!field.name.startsWith("TRANSACTION_")) continue
+                if (field.type != Int::class.javaPrimitiveType) continue
+                field.isAccessible = true
+                val txnCode = runCatching { field.getInt(null) }.getOrNull() ?: continue
+                val methodName = field.name.removePrefix("TRANSACTION_")
+                val method = byName[methodName] ?: iface.declaredMethods.firstOrNull {
+                    it.name.equals(methodName, ignoreCase = true)
+                }
+                if (method != null) map[txnCode] = method
+            }
+        } catch (_: Throwable) {
+        }
+        return map
+    }
+
+    /** Decodifica o `Parcel` recebido em `IContainerCallback.onTransact` sem jamais quebrar o Binder. */
+    private fun dispatchIncomingCallbackParcel(
+        iface: Class<*>,
+        code: Int,
+        data: Parcel,
+        txnMethods: Map<Int, java.lang.reflect.Method>,
+    ) {
+        try {
+            data.enforceInterface(iface.name)
+            val method = txnMethods[code]
+            if (method != null) {
+                val types = method.parameterTypes
+                when {
+                    types.size == 2 && types[0] == Int::class.javaPrimitiveType && types[1] == ByteArray::class.java -> {
+                        val ch = data.readInt()
+                        val bytes = data.createByteArray()
+                        if (bytes != null) onChannelPayload(ch, bytes)
+                    }
+                    types.size == 1 && types[0] == ByteArray::class.java -> {
+                        val bytes = data.createByteArray()
+                        if (bytes != null) onChannelPayload(IntercomFlatBufferCodec.CHANNEL_INTERCOM, bytes)
+                    }
+                    else -> Unit
+                }
+            } else {
+                val ch = if (data.dataAvail() >= 4) data.readInt() else -1
+                if (data.dataAvail() >= 4) {
+                    val mark = data.dataPosition()
+                    val maybeLen = data.readInt()
+                    if (maybeLen in 1..65536 && maybeLen <= data.dataAvail()) {
+                        data.setDataPosition(mark)
+                        val bytes = data.createByteArray()
+                        if (bytes != null) onChannelPayload(ch, bytes)
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+        }
     }
 
     private fun defaultReturnValue(type: Class<*>): Any? = when (type) {

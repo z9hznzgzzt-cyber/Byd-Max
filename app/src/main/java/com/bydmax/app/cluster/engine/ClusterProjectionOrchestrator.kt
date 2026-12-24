@@ -24,6 +24,7 @@ class ClusterProjectionOrchestrator(
     private val stopWatchdogService: () -> Unit = {},
     private val scheduleRecovery: (delayMs: Long, reason: String, reqTs: Long) -> Unit = { _, _, _ -> },
     private val cancelPendingRecoveries: () -> Unit = {},
+    private val setOverlayTrigger: (enabled: Boolean, reason: String) -> Unit = { _, _ -> },
     private val elapsedClockMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val logSink: (String) -> Unit = { line -> ClusterDiagnosticLog.shared.append(line) },
 ) {
@@ -142,6 +143,8 @@ class ClusterProjectionOrchestrator(
 
         val res = transport.start(effectiveMode)
         if (res.ok) {
+            val wantOverlay = effectiveMode == ClusterMode.FULL_SCREEN
+            safeSetOverlayTrigger(wantOverlay, "start_${effectiveMode.name}")
             prefs.projectionActive = true
             prefs.activeDisplayId = res.displayId
             lastStableStartElapsedMs = elapsedClockMs()
@@ -150,18 +153,21 @@ class ClusterProjectionOrchestrator(
                     mode = effectiveMode,
                     transitioning = false,
                     displayId = res.displayId,
+                    overlayTriggerActive = wantOverlay,
                     lastTransitionLabel = "Ativo · ${effectiveMode.label} ($reason)",
                     lastError = null,
                 )
             }
             logSink("[ORCHESTRATOR] start ok mode=${effectiveMode.name} displayId=${res.displayId} transport=${transport.id}")
         } else {
+            safeSetOverlayTrigger(false, "start_failed")
             val realDetail = res.detail.ifBlank { res.terminalError ?: "Falha desconhecida" }
             prefs.projectionActive = false
             updateState {
                 it.copy(
                     mode = ClusterMode.OFF,
                     transitioning = false,
+                    overlayTriggerActive = false,
                     lastTransitionLabel = "Falha ao iniciar ($reason): $realDetail",
                     lastError = realDetail,
                 )
@@ -207,6 +213,8 @@ class ClusterProjectionOrchestrator(
 
         val res = transport.switchMode(mode)
         if (res.ok) {
+            val wantOverlay = mode == ClusterMode.FULL_SCREEN
+            safeSetOverlayTrigger(wantOverlay, "switch_${mode.name}")
             prefs.projectionActive = true
             prefs.activeDisplayId = res.displayId
             lastStableStartElapsedMs = elapsedClockMs()
@@ -215,6 +223,7 @@ class ClusterProjectionOrchestrator(
                     mode = mode,
                     transitioning = false,
                     displayId = res.displayId,
+                    overlayTriggerActive = wantOverlay,
                     lastTransitionLabel = "Ativo · ${mode.label}",
                     lastError = null,
                 )
@@ -250,6 +259,7 @@ class ClusterProjectionOrchestrator(
     private fun stopLocked(reason: String): TransportResult {
         val now = elapsedClockMs()
         intentionalStopUntilMs = now + INTENTIONAL_STOP_WINDOW_MS
+        safeSetOverlayTrigger(false, "stop_$reason")
         cancelPendingRecoveries()
         sendCloseBroadcast(reason)
 
@@ -257,6 +267,7 @@ class ClusterProjectionOrchestrator(
             it.copy(
                 transitioning = true,
                 clusterEnabled = prefs.clusterEnabled,
+                overlayTriggerActive = false,
                 lastTransitionLabel = "Parando ($reason)…",
             )
         }
@@ -275,6 +286,7 @@ class ClusterProjectionOrchestrator(
                 displayId = -1,
                 crashCount = 0,
                 clusterEnabled = prefs.clusterEnabled,
+                overlayTriggerActive = false,
                 lastTransitionLabel = "Desligado ($reason)",
                 lastError = if (res.ok) null else res.detail,
             )
@@ -290,6 +302,7 @@ class ClusterProjectionOrchestrator(
             return@withLock CloseClassification.EXPECTED_TRANSITION
         }
         if (nowMs < intentionalStopUntilMs) {
+            safeSetOverlayTrigger(false, "intentional_close")
             prefs.projectionActive = false
             prefs.activeDisplayId = -1
             crashCount = 0
@@ -299,6 +312,7 @@ class ClusterProjectionOrchestrator(
                     mode = ClusterMode.OFF,
                     displayId = -1,
                     crashCount = 0,
+                    overlayTriggerActive = false,
                     lastTransitionLabel = "Fechamento intencional confirmado",
                 )
             }
@@ -307,6 +321,7 @@ class ClusterProjectionOrchestrator(
         }
 
         // 2 = UNEXPECTED_CLOSE
+        safeSetOverlayTrigger(false, "unexpected_close")
         prefs.projectionActive = false
         prefs.activeDisplayId = -1
 
@@ -353,14 +368,16 @@ class ClusterProjectionOrchestrator(
         CloseClassification.UNEXPECTED_CLOSE
     }
 
-    /** Registra `ACC_OFF` / `SHUTDOWN`, ativa *sleep residency* e invalida tentativas em voo. */
+    /** Registra `ACC_OFF` / `SHUTDOWN`, ativa *sleep residency*, desliga gatilho overlay e invalida tentativas em voo. */
     fun onAccOff(elapsedMs: Long = elapsedClockMs()) = lock.withLock {
         prefs.lastAccOffElapsedMs = elapsedMs
         prefs.sleepResident = true
+        safeSetOverlayTrigger(false, "acc_off")
         cancelPendingRecoveries()
         updateState {
             it.copy(
                 sleepResident = true,
+                overlayTriggerActive = false,
                 lastTransitionLabel = "ACC_OFF (sleep residency ativa)",
             )
         }
@@ -386,6 +403,18 @@ class ClusterProjectionOrchestrator(
 
     fun circuitBreakerRemainingMs(nowMs: Long = elapsedClockMs()): Long =
         (circuitBreakerUntilMs - nowMs).coerceAtLeast(0L)
+
+    fun updateRccStatus(text: String, busy: Boolean = false) {
+        updateState { it.copy(rccStatusText = text, rccBusy = busy) }
+    }
+
+    private fun safeSetOverlayTrigger(enabled: Boolean, reason: String) {
+        try {
+            setOverlayTrigger(enabled, reason)
+        } catch (t: Throwable) {
+            logSink("[ORCHESTRATOR] setOverlayTrigger($enabled, $reason) erro: ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
 
     private fun updateState(transform: (ClusterEngineState) -> ClusterEngineState) {
         _state.value = transform(_state.value)

@@ -342,6 +342,95 @@ class ClusterDaemonControllerClient(
         }
     }
 
+    /** Alterna atomicamente `/sdcard/.cluster/translate/bydmax_mode.png` (`2×1` = ON, `1×1` = OFF) via daemon `uid 2000`. */
+    fun setOverlayTriggerBlocking(enabled: Boolean): AutoContainerCallResult {
+        val client = activeClient
+        if (client != null) {
+            try {
+                val resp = client.setOverlayTrigger(enabled)
+                if (resp.ok || !enabled) {
+                    return AutoContainerCallResult(
+                        success = resp.ok,
+                        detail = resp.detail ?: resp.error,
+                        returnCode = if (resp.ok) 0 else -1,
+                    )
+                }
+            } catch (_: Throwable) {
+                // Fallback abaixo quando tentando desligar em emergência
+            }
+        }
+        val localRes = com.bydmax.app.cluster.engine.ClusterOverlayTrigger.writeTrigger(enabled)
+        return AutoContainerCallResult(
+            success = localRes.ok,
+            detail = localRes.detail,
+            returnCode = if (localRes.ok) 0 else -1,
+        )
+    }
+
+    fun queryRccStatusBlocking(): AutoContainerCallResult {
+        val client = activeClient ?: return AutoContainerCallResult(
+            success = false,
+            detail = "Daemon inativo para consultar status RCC (1001/4)",
+            returnCode = -1,
+        )
+        return try {
+            val resp = client.rccStatus()
+            AutoContainerCallResult(
+                success = resp.ok,
+                detail = resp.detail ?: resp.error,
+                returnCode = if (resp.ok) 0 else -1,
+            )
+        } catch (t: Throwable) {
+            AutoContainerCallResult(false, detail = t.message ?: t.javaClass.simpleName, returnCode = -1)
+        }
+    }
+
+    fun installRccBlocking(fileName: String, manualConfirmed: Boolean): AutoContainerCallResult {
+        val client = activeClient ?: return AutoContainerCallResult(
+            success = false,
+            detail = "Daemon inativo para instalar RCC via cmdId=5",
+            returnCode = -1,
+        )
+        return try {
+            val resp = client.rccInstall(fileName = fileName, manualConfirmed = manualConfirmed)
+            AutoContainerCallResult(
+                success = resp.ok,
+                detail = resp.detail ?: resp.error,
+                returnCode = if (resp.ok) 0 else -1,
+            )
+        } catch (t: Throwable) {
+            AutoContainerCallResult(false, detail = t.message ?: t.javaClass.simpleName, returnCode = -1)
+        }
+    }
+
+    fun rollbackRccOemBlocking(installOemRccIfPresent: Boolean, manualConfirmed: Boolean): AutoContainerCallResult {
+        val client = activeClient ?: run {
+            val offRes = com.bydmax.app.cluster.engine.ClusterOverlayTrigger.writeTrigger(enabled = false)
+            return AutoContainerCallResult(
+                success = offRes.ok && !installOemRccIfPresent,
+                detail = if (installOemRccIfPresent) {
+                    "${offRes.detail} | Daemon inativo para instalar OEMRestore*.rcc"
+                } else {
+                    offRes.detail
+                },
+                returnCode = if (offRes.ok) 0 else -1,
+            )
+        }
+        return try {
+            val resp = client.rccRollback(
+                installOemRccIfPresent = installOemRccIfPresent,
+                manualConfirmed = manualConfirmed,
+            )
+            AutoContainerCallResult(
+                success = resp.ok,
+                detail = resp.detail ?: resp.error,
+                returnCode = if (resp.ok) 0 else -1,
+            )
+        } catch (t: Throwable) {
+            AutoContainerCallResult(false, detail = t.message ?: t.javaClass.simpleName, returnCode = -1)
+        }
+    }
+
     internal fun sendInfo2Blocking(channel: Int, payload: ByteArray): AutoContainerCallResult {
         val decoded = IntercomFlatBufferCodec.decode(payload)
         val hex = IntercomFlatBufferCodec.toHex(payload)

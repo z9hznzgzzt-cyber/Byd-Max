@@ -64,10 +64,17 @@ object ClusterDaemonMain {
 
         HiddenApiExemption.exempt()
 
-        val transport = AndroidAutoContainerTransport()
+        val replyBuffer = com.bydmax.app.cluster.engine.Channel8ReplyBuffer()
+        val transport = AndroidAutoContainerTransport(
+            onChannelPayload = { ch, payload -> replyBuffer.recordPayload(ch, payload) },
+        )
         val controller = AutoContainerController(
             transport = transport,
             displayInspector = AndroidSecondaryDisplayInspector(),
+        )
+        val rccInstaller = com.bydmax.app.cluster.engine.ClusterRccInstaller(
+            controller = controller,
+            replyBuffer = replyBuffer,
         )
         val stopLatch = CountDownLatch(1)
         val cleanedUp = AtomicBoolean(false)
@@ -77,6 +84,10 @@ object ClusterDaemonMain {
 
         fun shutdownAndRestore(reason: String) {
             if (!cleanedUp.compareAndSet(false, true)) return
+            try {
+                com.bydmax.app.cluster.engine.ClusterOverlayTrigger.writeTrigger(enabled = false)
+            } catch (_: Throwable) {
+            }
             try {
                 if (reason != "ipc_shutdown") controller.restoreOriginal(force = true)
             } catch (_: Throwable) {
@@ -103,6 +114,7 @@ object ClusterDaemonMain {
             sessionToken = parsed.token,
             controller = controller,
             watchdog = watchdog,
+            rccInstaller = rccInstaller,
             onShutdownRequested = {
                 Thread({
                     // Aguarda um instante curto para a resposta IPC terminar o flush antes de fechar o socket.

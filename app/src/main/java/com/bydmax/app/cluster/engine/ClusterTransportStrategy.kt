@@ -175,10 +175,11 @@ class QtFissionTransport(
         // Fallback seguro (somente whitelist {16, 17, 18, 0, 35}, >= 1100 ms):
         // Se 16->35 não criou o display virtual a partir de displays=[0], tenta ordem 35->16 (preparar VD antes de standby)
         if (resolved == null && !alreadyExists) {
-            logWarn("16→35 não expôs display secundário (displays=${describeCurrentDisplays()}); tentando fallback 35→16")
+            logWarn("29→16→35 não expôs display secundário (displays=${describeCurrentDisplays()}); tentando fallback 29→35→16")
             try { Thread.sleep(AutoContainerController.WAKE_INTERVAL_MS) } catch (_: InterruptedException) {}
             val fbCommands = if (mode == ClusterMode.SPLIT_SCREEN) {
                 listOf(
+                    AutoContainerController.CMD_PROFILE_8_8,
                     AutoContainerController.CMD_CREATE_VIRTUAL_DISPLAY,
                     AutoContainerController.CMD_FULLSCREEN,
                     AutoContainerController.CMD_SPLIT_SCREEN,
@@ -319,28 +320,31 @@ class QtFissionTransport(
         const val CONTAINER_SERVICE_PKG = "com.byd.containerservice"
 
         /**
-         * Ordem alternativa estritamente whitelisted (`35 -> 16`, >= 1100 ms):
-         * dispara criação do `VirtualDisplay` antes do standby de tela cheia.
-         * Nunca inclui `30` (12.3" / 1920x720) nem `31` (10.25"), que distorcem painéis 8.8" (1280x480).
+         * Ordem alternativa estritamente whitelisted (`29 -> 35 -> 16`, >= 1100 ms):
+         * seleciona perfil 8.8" (`29`), cria o `VirtualDisplay` (`35`) e entra em standby (`16`).
+         * Nunca inclui `30` (12.3" / 1920x720) nem `31` (10.25"), que seguem bloqueados.
          */
         val FALLBACK_DISPLAY_WAKE_SEQUENCE: List<Int> = listOf(
+            AutoContainerController.CMD_PROFILE_8_8,
             AutoContainerController.CMD_CREATE_VIRTUAL_DISPLAY,
             AutoContainerController.CMD_FULLSCREEN,
         )
 
-        /** Sequência idêntica à `ClusterMountStateMachine.buildWakePlan` validada na 0.7.3. */
+        /** Sequência limpa com perfil `SCREEN_8_8` (`29`) quando `displays=[0]`. */
         internal fun buildQtWakeSequence(
             mode: ClusterMode,
             displayAlreadyExists: Boolean,
         ): List<Int> = if (!displayAlreadyExists) {
             if (mode == ClusterMode.SPLIT_SCREEN) {
                 listOf(
+                    AutoContainerController.CMD_PROFILE_8_8,
                     AutoContainerController.CMD_FULLSCREEN,
                     AutoContainerController.CMD_CREATE_VIRTUAL_DISPLAY,
                     AutoContainerController.CMD_SPLIT_SCREEN,
                 )
             } else {
                 listOf(
+                    AutoContainerController.CMD_PROFILE_8_8,
                     AutoContainerController.CMD_FULLSCREEN,
                     AutoContainerController.CMD_CREATE_VIRTUAL_DISPLAY,
                 )
