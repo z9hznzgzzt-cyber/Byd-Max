@@ -56,6 +56,7 @@ fun ClusterControlScreen(
     onPrimaryAction: () -> Unit,
     onSelectMode: (ClusterMode) -> Unit,
     onRestoreOriginal: () -> Unit,
+    onOpenCarPlayBridge: () -> Unit = {},
     onQueryRccStatus: () -> Unit = {},
     onInstallBydMaxRcc: () -> Unit = {},
     onRollbackRccOem: (installOemRccIfPresent: Boolean) -> Unit = {},
@@ -251,13 +252,45 @@ fun ClusterControlScreen(
                         onClick = { onSelectMode(ClusterMode.FULL_SCREEN) },
                         modifier = Modifier.weight(1f).testTag("cluster_mode_full"),
                     )
+                    ModeButton(
+                        label = ClusterMode.APPLE_CARPLAY.label,
+                        selected = selectedMode == ClusterMode.APPLE_CARPLAY,
+                        enabled = !state.transitioning,
+                        onClick = { onSelectMode(ClusterMode.APPLE_CARPLAY) },
+                        modifier = Modifier.weight(1f).testTag("cluster_mode_apple_carplay"),
+                    )
+                }
+                Text(
+                    text = "Apple CarPlay é opcional: o BYD Max funciona 100% sem CarPlay/DiPlay. Ao selecionar, o BYD Max libera a projeção própria e abre o painel da ponte.",
+                    color = mutedColor,
+                    fontSize = 12.sp,
+                )
+                OutlinedButton(
+                    onClick = onOpenCarPlayBridge,
+                    enabled = !state.transitioning,
+                    modifier = Modifier.fillMaxWidth().height(44.dp).testTag("cluster_open_carplay_bridge_button"),
+                    shape = DashboardShapes.ButtonShape,
+                    border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.55f)),
+                ) {
+                    Text(
+                        text = "Abrir Ponte Apple CarPlay (DiPlay)",
+                        color = colors.primary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }
 
         // Botão principal: Iniciar / Parar
         Button(
-            onClick = onPrimaryAction,
+            onClick = {
+                if (selectedMode == ClusterMode.APPLE_CARPLAY && !state.isActive()) {
+                    onOpenCarPlayBridge()
+                } else {
+                    onPrimaryAction()
+                }
+            },
             enabled = !state.transitioning,
             modifier = Modifier.fillMaxWidth().height(60.dp).testTag("cluster_primary_action_button"),
             shape = DashboardShapes.ButtonShape,
@@ -270,6 +303,7 @@ fun ClusterControlScreen(
                 text = when {
                     state.transitioning -> "Aguarde…"
                     state.isActive() -> "Parar Projeção"
+                    selectedMode == ClusterMode.APPLE_CARPLAY -> "Abrir Painel Apple CarPlay"
                     else -> "Iniciar Projeção (${selectedMode.label})"
                 },
                 fontSize = 17.sp,

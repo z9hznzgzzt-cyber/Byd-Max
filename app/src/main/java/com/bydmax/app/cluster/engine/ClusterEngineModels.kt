@@ -24,10 +24,11 @@ object ClusterEngineIntents {
 enum class ClusterMode(val label: String) {
     OFF("Desligado"),
     SPLIT_SCREEN("Meia Tela"),
-    FULL_SCREEN("Tela Cheia");
+    FULL_SCREEN("Tela Cheia"),
+    APPLE_CARPLAY("Apple CarPlay");
 
     fun toLegacyMode(): LegacyClusterMode = when (this) {
-        OFF -> LegacyClusterMode.ORIGINAL_BYD
+        OFF, APPLE_CARPLAY -> LegacyClusterMode.ORIGINAL_BYD
         SPLIT_SCREEN -> LegacyClusterMode.SPLIT_SCREEN
         FULL_SCREEN -> LegacyClusterMode.FULLSCREEN
     }
@@ -77,10 +78,11 @@ data class ClusterEngineState(
         transitioning -> "Iniciando…"
         mode == ClusterMode.FULL_SCREEN -> "Ativo · Tela Cheia"
         mode == ClusterMode.SPLIT_SCREEN -> "Ativo · Meia Tela"
+        mode == ClusterMode.APPLE_CARPLAY -> "Apple CarPlay (DiPlay)"
         else -> "Desligado"
     }
 
-    fun isActive(): Boolean = mode != ClusterMode.OFF
+    fun isActive(): Boolean = mode == ClusterMode.FULL_SCREEN || mode == ClusterMode.SPLIT_SCREEN
 }
 
 /** Resultado padronizado das operações de transporte e orquestração. */

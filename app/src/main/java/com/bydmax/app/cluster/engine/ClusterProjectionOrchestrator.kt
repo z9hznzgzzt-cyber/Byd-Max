@@ -25,13 +25,18 @@ class ClusterProjectionOrchestrator(
     private val scheduleRecovery: (delayMs: Long, reason: String, reqTs: Long) -> Unit = { _, _, _ -> },
     private val cancelPendingRecoveries: () -> Unit = {},
     private val setOverlayTrigger: (enabled: Boolean, reason: String) -> Unit = { _, _ -> },
+    private val dismissPresentationOnly: (reason: String) -> Unit = {},
     private val elapsedClockMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val logSink: (String) -> Unit = { line -> ClusterDiagnosticLog.shared.append(line) },
 ) {
     private val lock = ReentrantLock()
     private val _state = MutableStateFlow(
         ClusterEngineState(
-            mode = if (prefs.projectionActive) prefs.selectedMode else ClusterMode.OFF,
+            mode = when {
+                prefs.projectionActive -> prefs.selectedMode
+                prefs.selectedMode == ClusterMode.APPLE_CARPLAY -> ClusterMode.APPLE_CARPLAY
+                else -> ClusterMode.OFF
+            },
             displayId = prefs.activeDisplayId,
             clusterEnabled = prefs.clusterEnabled,
             autoStartEnabled = prefs.autoStartEnabled,
@@ -91,6 +96,9 @@ class ClusterProjectionOrchestrator(
     ): TransportResult = lock.withLock {
         if (mode == ClusterMode.OFF) {
             return@withLock stopLocked(reason)
+        }
+        if (mode == ClusterMode.APPLE_CARPLAY) {
+            return@withLock yieldForExternalClusterLocked(reason)
         }
 
         val now = elapsedClockMs()
@@ -187,8 +195,11 @@ class ClusterProjectionOrchestrator(
         if (mode == ClusterMode.OFF) {
             return@withLock stopManualLocked(reason)
         }
+        if (mode == ClusterMode.APPLE_CARPLAY) {
+            return@withLock yieldForExternalClusterLocked(reason)
+        }
         val current = _state.value.mode
-        if (current == ClusterMode.OFF) {
+        if (current == ClusterMode.OFF || current == ClusterMode.APPLE_CARPLAY) {
             return@withLock start(mode, interactive = interactive, reason = reason)
         }
         val transport = transportProvider()
@@ -243,6 +254,51 @@ class ClusterProjectionOrchestrator(
     /** Ordem obrigatória de parada manual: (1) `clusterEnabled=false`, (2) `stopService`, (3) `stop("user-stopped")`. */
     fun stopManual(reason: String = "user-stopped"): TransportResult = lock.withLock {
         stopManualLocked(reason)
+    }
+
+    /**
+     * Cede o controle do cluster ao app externo DiPlay (`APPLE_CARPLAY`):
+     * libera `Presentation` e desliga watchdog/retries SEM enviar `18 -> 0` no `AutoContainer`,
+     * evitando disputa por `mDisplayId=1` enquanto o DiPlay assume.
+     */
+    fun yieldForExternalCluster(reason: String = "apple_carplay_handoff"): TransportResult = lock.withLock {
+        yieldForExternalClusterLocked(reason)
+    }
+
+    private fun yieldForExternalClusterLocked(reason: String): TransportResult {
+        val now = elapsedClockMs()
+        expectedTransitionUntilMs = 0L
+        intentionalStopUntilMs = now + INTENTIONAL_STOP_WINDOW_MS
+        prefs.clusterEnabled = false
+        prefs.selectedMode = ClusterMode.APPLE_CARPLAY
+        prefs.projectionActive = false
+        prefs.activeDisplayId = -1
+        stopWatchdogService()
+        cancelPendingRecoveries()
+        safeSetOverlayTrigger(false, reason)
+        dismissPresentationOnly(reason)
+        sendCloseBroadcast(reason)
+        crashCount = 0
+        firstCrashElapsedMs = 0L
+
+        updateState {
+            it.copy(
+                mode = ClusterMode.APPLE_CARPLAY,
+                transitioning = false,
+                displayId = -1,
+                crashCount = 0,
+                clusterEnabled = false,
+                overlayTriggerActive = false,
+                lastTransitionLabel = "Cedido ao Apple CarPlay / DiPlay ($reason)",
+                lastError = null,
+            )
+        }
+        logSink("[ORCHESTRATOR] yieldForExternalCluster reason=$reason (sem 18->0)")
+        return TransportResult(
+            ok = true,
+            displayId = -1,
+            detail = "Projeção do BYD Max liberada para Apple CarPlay (DiPlay) sem enviar 18 -> 0.",
+        )
     }
 
     private fun stopManualLocked(reason: String): TransportResult {
@@ -309,11 +365,15 @@ class ClusterProjectionOrchestrator(
             firstCrashElapsedMs = 0L
             updateState {
                 it.copy(
-                    mode = ClusterMode.OFF,
+                    mode = if (it.mode == ClusterMode.APPLE_CARPLAY) ClusterMode.APPLE_CARPLAY else ClusterMode.OFF,
                     displayId = -1,
                     crashCount = 0,
                     overlayTriggerActive = false,
-                    lastTransitionLabel = "Fechamento intencional confirmado",
+                    lastTransitionLabel = if (it.mode == ClusterMode.APPLE_CARPLAY) {
+                        "Cluster liberado para Apple CarPlay / DiPlay"
+                    } else {
+                        "Fechamento intencional confirmado"
+                    },
                 )
             }
             logSink("[ORCHESTRATOR] ACTION_CLUSTER_CLOSED -> 1 (INTENTIONAL_STOP)")

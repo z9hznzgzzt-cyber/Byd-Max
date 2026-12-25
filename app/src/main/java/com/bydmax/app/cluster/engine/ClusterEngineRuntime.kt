@@ -67,6 +67,9 @@ class ClusterEngineRuntime private constructor(context: Context) {
                 "[OVERLAY-TRIGGER] enabled=$enabled reason=$reason ok=${res.success} detail=${res.detail.orEmpty()}",
             )
         },
+        dismissPresentationOnly = { reason ->
+            host.dismiss(emitClosed = false, reason = reason)
+        },
     )
 
     fun startAsync(mode: ClusterMode, interactive: Boolean, reason: String) {
@@ -105,6 +108,12 @@ class ClusterEngineRuntime private constructor(context: Context) {
     fun stopManualAsync(reason: String = "user-stopped") {
         scheduler.execute {
             orchestrator.stopManual(reason)
+        }
+    }
+
+    fun yieldForAppleCarPlayAsync(reason: String = "apple_carplay_handoff") {
+        scheduler.execute {
+            orchestrator.yieldForExternalCluster(reason)
         }
     }
 

@@ -1,5 +1,6 @@
 package com.bydmax.app.cluster
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -9,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.bydmax.app.carplay.CarPlayBridgeActivity
 import com.bydmax.app.cluster.engine.ClusterControlScreen
 import com.bydmax.app.cluster.engine.ClusterEngineRuntime
 import com.bydmax.app.cluster.engine.ClusterMode as EngineClusterMode
@@ -56,9 +58,15 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     onSelectMode = { mode ->
                         selectedMode = mode
                         runtime.prefs.selectedMode = mode
-                        if (state.isActive()) {
+                        if (mode == EngineClusterMode.APPLE_CARPLAY) {
+                            runtime.yieldForAppleCarPlayAsync("apple_carplay_handoff")
+                            startActivity(Intent(this, CarPlayBridgeActivity::class.java))
+                        } else if (state.isActive()) {
                             runtime.switchModeAsync(mode, reason = "user-mode-${mode.name}")
                         }
+                    },
+                    onOpenCarPlayBridge = {
+                        startActivity(Intent(this, CarPlayBridgeActivity::class.java))
                     },
                     onRestoreOriginal = {
                         runtime.restoreOriginalEmergencyAsync()
