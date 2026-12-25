@@ -1,72 +1,73 @@
 # AGENTS.md — Contrato de Engenharia do BYD Max
 
-Este arquivo define apenas o **contrato vigente e as regras permanentes** do projeto **BYD Max** (`C:\BYD-Max\Projeto`). Histórico de mudanças fica em `CHANGELOG.md`; planejamento futuro fica em `ROADMAP.md`.
+Este arquivo define o **contrato vigente e as regras permanentes** do projeto **BYD Max** (`C:\BYD-Max\Projeto`). Histórico de entregas fica em `CHANGELOG.md`; planejamento por marco fica em `ROADMAP.md`.
 
----
+## 1. Stack, Branches, Escopo e Limites Arquiteturais
 
-## 1. Stack, Branches e Limites Arquiteturais
+- **Núcleo 100% offline e zero GMS:** todas as funções essenciais rodam offline (Android 10 / API 29 / DiLink 3.0, ADB loopback `127.0.0.1:5555`), sem depender de Google Play Services, sem Home Assistant e sem desbloqueio em nuvem — mantendo compatibilidade tanto com centrais DiLink sem GMS quanto com as novas centrais com Google OS embarcado. Qualquer integração em nuvem futura (`0.8.6`) deve ser **estritamente opt-in** e não degradar o modo offline.
+- **Fronteira XML vs. Jetpack Compose (Opção A):** manter telas legadas em **Java + XML** até a `0.9.0`; construir **novos módulos e telas isoladas em Kotlin + Jetpack Compose** reutilizando `ui/theme/` (`DashboardTheme`), sem misturar reescrita de telas legadas.
+- **Escopo curto e disciplina de versionamento:** cada versão entrega **um foco principal claro**. Hotfixes (`-fix.x`) servem **exclusivamente** para corrigir pequenos bugs ou falhas dentro da própria versão. Qualquer nova funcionalidade relevante ou mudança estrutural abre uma nova versão.
+- **Isolamento de pesquisa (`*.lab.*`):** toda engenharia reversa ou teste exploratório (`.rcc`, câmeras, novos serviços Binder) deve ficar confinado em um pacote removível `com.bydmax.app.<dominio>.lab.*`, com um único ponto de entrada discreto, e ser **removido integralmente** antes de fechar a versão.
+- **Isolamento de branches e worktrees:**
+  - `feature/*` (em `C:\BYD-Max\Worktrees\<X.Y.Z>`) e `main`: código limpo, multi-veículo e testável em modo Simular. **Nunca** adicionar `BydPermissionContext` em `feature/*` ou `main`, **nunca** tocar em `car/*` nem em `origin/main` sem autorização.
+  - `car/*`: reservada apenas para integração local do veículo (`BydPermissionContext` e coleta em campo via `car-deploy.ps1`).
+- **Multi-veículo e Matriz de Telas BYD (Brasil):** usar `VehicleCapabilities` (`EXIST_*` e motorização EV vs. DM-i/PHEV) para ativar ou ocultar recursos dinamicamente, sem hardcode de modelo único:
+  - **Central `10,1"` rotativa** (Dolphin Mini): layout compacto (menos colunas simultâneas, alvo de toque `>= 56 dp`).
+  - **Central `12,8"` rotativa** (Dolphin/Plus, Yuan Pro, Song Pro, King, Shark): referência `1920×1080 @ 240 dpi` (`1280×720 dp` Horizontal / `720×1280 dp` Vertical).
+  - **Central `15,6"` rotativa sem GMS** (Yuan Plus orig., Song Plus até 2026, Seal, Sealion 7, Han, Tan): layout amplo em Horizontal/Vertical.
+  - **Central `15,6"` fixa com Google OS** (Song Plus 2027, Atto 8 2027 e linha futura): **sem rotação elétrica** — ocultar controles de rotação e modo retrato via `EXIST_ROTATION = 0`.
+  - **Clusters:** **5"** (Dolphin, Yuan Plus orig.) e **7"** (Dolphin Mini) → sem projeção; **8,8"** (Song Pro, King, Yuan Pro) → perfil compacto `1280×480 @ 320 dpi` (`640×240 dp`); **10,25"** (Shark, Seal, Sealion 7) e **12,3"** (Song Plus, Han, Tan) → perfil Wide HD `1920×720`.
+- **Segurança de repositório:** nunca commitar credenciais, chaves privadas, certificados MFi (`.p7b`/`.pk8`) ou APKs extraídos da ROM (`C:\BYD-Max\Lab\`).
 
-- **Stack e Fronteira XML vs. Jetpack Compose (Opção A):**
-  - **Zero GMS** (sem Google Play Services) e **offline-first** para todas as funções essenciais (Android 10 / API 29 / DiLink 3.0).
-  - **Opção A (fronteira oficial):** manter telas e fluxos legados em **Java + XML** até o redesign dedicado; construir **novos módulos e telas isoladas em Kotlin + Jetpack Compose** (com tema `DashboardTheme` compartilhado e sem misturar reescrita de telas legadas).
-- **Isolamento de branches:**
-  - `feature/*`: código limpo, multi-veículo e testável em modo Simular. **Nunca** adicionar `BydPermissionContext` em `feature/*`, **nunca** tocar em branches `car/*` e **não** gerar APK por padrão.
-  - `car/*`: reservada para integração específica do veículo (`BydPermissionContext`, deploy e coleta em campo via `car-deploy.ps1`).
-- **Multi-veículo e Universalidade:**
-  - Usar `VehicleCapabilities` (`EXIST_*` e tipo de motorização EV vs. DM-i/PHEV) para ativar ou ocultar recursos dinamicamente. Nunca introduzir hardcodes exclusivos de um único modelo BYD.
-  - Preservar compatibilidade com orientações **Horizontal e Vertical** e diferentes tamanhos de tela (`10,1"` a `15,6"`).
-- **Segurança de repositório:** nunca commitar credenciais, chaves privadas ou certificados MFi (`.p7b`/`.pk8`).
+## 2. Cluster Secundário (`AutoContainer`) e Fronteira CarPlay
 
----
+- **Whitelist estrita do `AutoContainer` (`type = 1000`):** aceitar somente `{0, 16, 17, 18, 29, 35}` com intervalo `>= 1100 ms` entre comandos de transição. **Estritamente bloqueados:** `{1, 30, 31, 41, 86, 90, 91, 92}`.
+- **Fechamento idempotente e segurança de painel:** toda desmontagem, erro ou watchdog deve enviar **exatamente uma** sequência `18 → 1100 ms → 0` (nunca `cmd=18` duplicado) e nunca bloquear o retorno ao painel original BYD.
+- **Independência de licença (`Byd-Max` × `CarPlay4BydMax`):**
+  - `com.bydmax.app` (`Byd-Max`) permanece **100% livre de código GPL-3.0**, sem chaves MFi não certificadas, sem dongle USB obrigatório e sem download de APK em nuvem.
+  - O receptor CarPlay próprio vive no repositório/APK separado `CarPlay4BydMax` (`com.bydmax.carplay`, GPL-3.0 puro) e integra-se ao BYD Max exclusivamente via contrato IPC versionado (`ICarPlayBridgeV1`, permissão `com.bydmax.permission.CARPLAY_BRIDGE`, nível `signature`), mantendo fallback simples para provedores externos (`DiPlay`, nativo ou pacote escolhido).
+  - **Proteção de `carplayserv` e Bluetooth:** nunca pausar/desativar `com.byd.carplay.ui` sem `am force-stop` prévio, snapshot de estado, confirmação explícita e ação direta de **Restaurar CarPlay original** com ciclo de Bluetooth de 3 s (sem apagar pareamentos).
 
-## 2. Segurança, Automação e Modo Valet
+## 3. Segurança, Automação e Modo Valet
 
 - **`SafetyGate` (inviolável):** ações físicas de carroceria, vidros e rotação exigem modo Real, marcha `P` e velocidade HAL `== 0` com leitura recente (`<= 1 s`). Nunca disparar em movimento ou em modo Simular.
-- **`LocalAutomationEngine`:**
-  - 100% offline e sempre subordinado ao `SafetyGate`.
-  - Guardrails obrigatórios: toggle mestre desligado por padrão, `enabled = 1` e `dry_run = 0` por padrão em novas AutomationPlan, `cooldown_sec >= 60`, histerese Haversine em `safe_zones` e auditoria em `automation_log`.
-- **`ValetManager`:**
-  - PIN (4–6 dígitos) armazenado exclusivamente com hash **SHA-256 + salt de 16 bytes** (nunca texto puro).
-  - Quando ativo, bloqueia Engenharia/Sonda, Configurações/ADB, edição de Automações e Controles de Carroceria/Energia. Só executa regras habilitadas e autorizadas explicitamente no Valet, registrando métricas da sessão em `valet_sessions`.
+- **`LocalAutomationEngine`:** 100% offline e subordinado ao `SafetyGate`. Guardrails obrigatórios: toggle mestre desligado por padrão, `enabled = 1` e `dry_run = 0` por padrão em novas regras, `cooldown_sec >= 60`, histerese Haversine em `safe_zones` e auditoria em `automation_log`.
+- **`ValetManager`:** PIN (4–6 dígitos) salvo exclusivamente com hash **SHA-256 + salt de 16 bytes**. Quando ativo, bloqueia Engenharia/Sonda, Configurações/ADB, edição de Automações e Controles de Carroceria/Energia; executa apenas regras autorizadas (`allow_in_valet = 1`) e registra a sessão em `valet_sessions`.
 
----
+## 4. Persistência (SQLite)
 
-## 3. Persistência (SQLite)
-
-- **Schema atual:** versão **6** (`safe_zones`, `automation_rules`, `automation_log`, `valet_sessions` com limites e excedentes).
+- **Schema atual:** versão **6** (`safe_zones`, `automation_rules`, `automation_log`, `valet_sessions`).
 - Toda migração futura deve ser **estritamente aditiva** (`CREATE TABLE IF NOT EXISTS` / `ALTER TABLE`), preservando 100% dos dados existentes e coberta por teste unitário de migração.
 
----
+## 5. Pipeline HAL, Modelo DM-i e Engenharia
 
-## 4. Pipeline HAL, Modelo DM-i e Engenharia
-
-- **Barramento único:** UI, widgets, cluster, automações e viagens devem observar o estado reativo compartilhado (evitar polling duplicado por tela/widget).
-- **Callbacks:**
-  - Usar `onDataEventChanged` como fonte única no fluxo padrão; manter `onDataChanged` apenas atrás de flag de auditoria desligada por padrão.
-  - Usar `registerListener(listener, int[])` nos devices suportados, excluindo `setting.push.-1728052840` fora do modo engenharia.
-  - Aplicar *coalescing/deadband* pré-fila nos sinais de alta taxa: `bodywork.push.300941320` (`Δ >= 1,0°` ou `<= 10 Hz`), `bodywork.push.300941336` (`Δ >= 4` ou `<= 10 Hz`) e `charging.push.1145045016` (`Δ >= 1,0 A` ou `<= 10 Hz`).
-- **Polling:**
-  - Auto-suspender na sessão qualquer getter após **3 falhas consecutivas** de sentinela (`65535`) ou erro SDK (`-10011`, `-10013`).
-  - Manter getters estáticos/cobertos por push em `<= 0,5 Hz` (sem atrasar leituras sob demanda do `SafetyGate`).
-  - Usar `gearbox.getCurrentGear()` apenas como fallback de `gearbox.getGearboxAutoModeType()`.
-- **Normalização e Domínio DM-i (`DmiPowertrainMapper`):**
-  - `engine.getEngineSpeed()`: normalizar sentinela `8191` (`0x1FFF`) para `0 RPM (EV)`, sem contabilizar falha nem marcar `INDISPONIVEL`.
-  - `statistic.getRemainingBatteryPower() / 10.0`: fonte preferencial de SOC com 1 casa decimal (`fallback`: `getSOCBatteryPercentage()`).
-  - `batteryPowerKw = (hvVolt * hvCurrent) / 1000.0` (janela ~1 s); `charging.push.1186988040` (corrente motor de tração) deve ficar isolada dessa conta.
-  - `iceWheelPowerKw = max(0, enginePowerKw - batteryPowerKw)` quando acoplado (`ENERGY_STATE ∈ {8, 12}`); `0` em EV/desacoplado.
+- **Barramento único:** UI, widgets, cluster, automações e viagens observam o estado reativo compartilhado (zero polling duplicado).
+- **Callbacks:** usar `onDataEventChanged` como fonte única padrão (`onDataChanged` somente atrás de flag de auditoria desligada); usar `registerListener(listener, int[])` excluindo `setting.push.-1728052840` fora da Engenharia; aplicar *coalescing/deadband* pré-fila em `bodywork.push.300941320` (`Δ >= 1,0°` ou `<= 10 Hz`), `bodywork.push.300941336` (`Δ >= 4` ou `<= 10 Hz`) e `charging.push.1145045016` (`Δ >= 1,0 A` ou `<= 10 Hz`).
+- **Polling:** auto-suspender na sessão qualquer getter após **3 falhas consecutivas** (`65535`, `-10011`, `-10013`); manter getters estáticos/cobertos por push em `<= 0,5 Hz` (sem atrasar leituras sob demanda do `SafetyGate`); usar `gearbox.getCurrentGear()` apenas como fallback de `gearbox.getGearboxAutoModeType()`.
+- **Domínio DM-i (`DmiPowertrainMapper`):**
+  - `engine.getEngineSpeed()`: normalizar `8191` (`0x1FFF`) para `0 RPM (EV)`, sem contabilizar falha.
+  - `statistic.getRemainingBatteryPower() / 10.0`: fonte preferencial de SOC com 1 casa decimal (fallback `getSOCBatteryPercentage()`).
+  - `batteryPowerKw = (hvVolt * hvCurrent) / 1000.0` (janela ~1 s), isolando `charging.push.1186988040`.
+  - `iceWheelPowerKw = max(0, enginePowerKw - batteryPowerKw)` quando `ENERGY_STATE ∈ {8, 12}`; `0` em EV/desacoplado.
   - `ENERGY_STATE (873463832)`: `2` EV, `5` Regen EV, `30` HEV Série, `15` Regen HEV, `8` HEV Paralelo, `12` HEV Direto + Carga, `32` Transição (debounce `750 ms`).
-- **Engenharia e Exportação ZIP:**
-  - Pushes orientados a evento (`tyre.*`, `light.*`, `audio.*`, `ac.*`, `gearbox.692060194`, `setting.606076973`, `energy.{555745294,874512420,874512424}`) têm `eventDriven = true` e nunca expiram como `DESATUALIZADO`.
-  - Garantir `flush()`/`close()` antes de compactar `sinais.csv` e `falhas.csv` (`> 0 bytes`) e truncamento seguro por seção em `resumo-ia.txt` preservando linhas completas e JSON de `callbacks` válido.
+- **Engenharia e ZIP:** pushes orientados a evento têm `eventDriven = true` e nunca expiram como `DESATUALIZADO`. Garantir `flush()`/`close()` antes de compactar `sinais.csv` e `falhas.csv` (`> 0 bytes`) e truncamento seguro por seção em `resumo-ia.txt`.
 
----
+## 6. Experiência de Uso, UI e Contrato de Saída do Executor
 
-## 5. Governança de Documentação e Validação
+- **Ponto de entrada explícito:** nunca improvisar onde uma nova tela ou botão será colocado. Seguir exatamente o caminho de cliques e os rótulos definidos no prompt aprovado.
+- **Higiene visual automotiva:** separar controles de uso diário (motorista) de opções técnicas/ADB/debug (sempre recolhidas em `Avançado` ou isoladas em `*.lab.*`).
+- **Fase de Redesign (`0.9.0+`):** toda tela nova ou migrada segue o contrato visual `UI_SPEC.md`, ficha de anatomia do mockup em `dp` e validação com `@Preview` nas dimensões alvo (`1280×720 dp` central / `640×240 dp` e `1920×720` cluster).
+- **Relatório obrigatório ao concluir qualquer tarefa:** fechar sempre com 3 linhas objetivas:
+  1. **Onde abrir no app:** caminho exato de cliques;
+  2. **Como testar em 30 s:** passos práticos de verificação;
+  3. **Arquivos alterados:** lista enxuta + resumo dos testes executados.
 
-- **`ROADMAP.md`:** ao iniciar um marco, marcar como `🚧 Em andamento`; ao concluir, mudar para `✅ Concluída` em formato resumido (sem apagar) e apontar para o `CHANGELOG.md`. Não adicionar hotfixes (`-fix.x`) ao roadmap.
-- **`CHANGELOG.md`:** registrar todas as entregas, correções, hotfixes e validações em campo.
-- **`README.md`:** manter focado na usabilidade atual, recursos ativos e uso de `android-dev.ps1` / `car-deploy.ps1`.
-- **`AGENTS.md`:** manter enxuto; atualizar apenas quando mudar uma regra permanente ou contrato de arquitetura.
-- **Validação obrigatória antes de concluir qualquer tarefa:**
-  - Executar `.\android-dev.ps1 -Release` (sem `-Apk`) como fechamento padrão pré-commit, garantindo verificação de branch/versão, `git diff --check`, ausência de `BydPermissionContext` em `feature/*`, **testes unitários + Lint 100% verdes**.
-  - Entregar commits limpos, resumo objetivo dos arquivos alterados e comando de push.
+## 7. Validação em 2 Marchas e Governança de Documentação
+
+- **Marcha rápida (iterações de desenvolvimento e `-fix.x`):** compilar e rodar **apenas os testes unitários do módulo alterado** (ex.: `.\gradlew.bat :app:compileDebugKotlin :app:testDebugUnitTest --tests "com.bydmax.app.<modulo>.*"`), evitando rodar a suite inteira e o Lint global a cada ajuste pequeno.
+- **Marcha completa (1× no fechamento da versão, antes de merge/tag):** executar `.\android-dev.ps1 -Release` garantindo branch/versão, `git diff --check`, zero `BydPermissionContext` em `feature/*`/`main`, **suite completa de testes + Lint 100% verdes**.
+- **Documentação sempre sincronizada no fechamento de cada versão:**
+  - `CHANGELOG.md`: registrar a versão, hotfixes relevantes e resultado da validação física no Song Pro.
+  - `ROADMAP.md`: mover a versão concluída para `Marcos Concluídos` em resumo de 1–2 linhas apontando para o `CHANGELOG.md` e marcar a próxima como `🚧 Em andamento`.
+  - `README.md`: atualizar versão/code e recursos ativos.
+  - `AGENTS.md`: alterar apenas quando mudar uma regra permanente ou contrato de arquitetura.

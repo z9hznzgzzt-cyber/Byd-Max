@@ -1,5 +1,28 @@
 # Histórico do BYD Max
 
+## 0.7.6 · código 45
+
+- **Base unificada (`0.7.4` + `0.7.5`):** merge de `483d893` (`v0.7.4`) e `78c6833` (`0.7.5`) em `256db0c`.
+- **Ponte CarPlay opcional (`DiPlay`) e restauração segura (`7f14996`):** novo pacote `com.bydmax.app.carplay` com `DiPlayBridgeManager`, `StockCarPlayManager`, `CarPlayBluetoothInhibitor`, `CarPlayBridgeActivity` e `CarPlayBridgeScreen` (registrada no `AndroidManifest.xml`), integrado a `SecondaryDisplayActivity`, `ClusterControlScreen`, `ClusterEngineModels`, `ClusterEngineRuntime` e `ClusterProjectionOrchestrator`.
+- **Testes unitários:** cobertura adicionada em `Version076CarPlayBridgeTest`.
+
+## 0.7.5 · código 44
+
+- **Suíte ADB local (`9e2d36a`):** checklist verde/vermelho (`AdbBootstrapState`, `AdbBootstrapScreen`, `AdbBootstrapRepository`), `AdbdReviveManager`, `Byd100fRecovery`, `BydDevToolsLauncher`, `AdbPortDiscovery`, `AdbSession`, `AdbSetupBootstrapper`, `AdbRecoveryProvider` (UID 2000) e `AdbInternalRecoveryReceiver`, com testes em `Version075AdbSuiteTest`. (Sem tag `v0.7.5` no Git; integrada à `main` via merge `256db0c`.)
+- **Guia ADB (`78c6833`):** detalhamento das opções *"Wireless adb debug switch"* e *"Debug mode when USB is connected"* em `AdbBootstrapActivity`, `AdbBootstrapRepository`, `AdbBootstrapScreen` e `AdbBootstrapState`.
+
+## 0.7.4 · código 43
+
+- **Unificação do motor do cluster (`3afcc9e`):** novo pacote de produção `com.bydmax.app.cluster.engine` (`ClusterAutoServiceBinder`, `ClusterControlScreen`, `ClusterDisplayTracker`, `ClusterEngineModels`, `ClusterEngineRuntime`, `ClusterPresentationHost`, `ClusterProjectionOrchestrator`, `ClusterSystemReceiver`, `ClusterTransportStrategy`, `ClusterWatchdogService`, `SecondaryClusterActivity`) e `BydMaxApplication`, com remoção do laboratório temporário (`com.bydmax.app.cluster.lab.*`), `SecondaryDisplayScreen`, `ClusterPresentationManager` e `ClusterTelemetryBridge`.
+- **Transporte, temas e estabilidade (`d1eeb40`, `08eafd4`, `18d674c`):** restauração da UI de temas e seleção do `QtFissionTransport` para split-screen; cache de detecção de transporte, correção de deadlock na barreira de display e exibição do erro real de inicialização; alinhamento da sequência de wake com a `0.7.3` e fallback `35 → 16`.
+- **Fechamento da `v0.7.4` (`483d893`):**
+  - Gatilho atômico `bydmax_mode.png` (`ClusterOverlayTrigger`) e ciclo de vida no `ClusterProjectionOrchestrator`, além de `SimpleClusterProjection`.
+  - Protocolo e instalador clean-room `cmdId=5` (`ClusterRccProtocol`, `ClusterRccInstaller`) com trava de marcha `P`, backup SHA-256 e rollback OEM.
+  - Decodificação real de callbacks `IContainerCallback` via Binder `onTransact` (`1001/4` e `1005`) e aceitação de resposta `cmd=1005` estado `4` (adiado) com erro `0`.
+  - Correção de envio duplicado de `18 → 0` em `restoreOriginalEmergencyAsync` e movimentação de `setType(TYPE_APPLICATION_OVERLAY)` para antes de `show()`.
+  - Testes unitários em `ClusterCleanRoomRccTest` e `Version074ClusterEngineTest` (registro no commit: `testDebugUnitTest` e `assembleDebug` verdes).
+- **Histórico anterior da branch (`fbcf6bc`..`5619144`):** Fases 1 e 2 do Laboratório do Cluster (depois removido em `3afcc9e`), incluindo rate-limit `1100 ms`, logcat seguro, fallback `auto_container`, header `16B` no watcher, `autoservice` Binder direto, `CMDID_5` controlado, fluxo em 2 etapas, aba 5, leitura real de marcha `P` via `BYDAutoGearboxDevice` e fallbacks numéricos no daemon.
+
 ## 0.7.3-fix.8 · código 42
 
 - **Fechamento limpo da 0.7.3 (remoção de código morto e experimental):** removidos `ClusterSkinsControlPanel.kt`, `ClusterDaemonPanel.kt`, `ClusterHostActivity.kt` (e declaração no `AndroidManifest.xml`), `Perfil 8.8" (29)` e o modo experimental `Tela cheia real (ocultar barras BYD)` com zeramento automático da Safe Area; `ClusterPresentation` permanece como único caminho de renderização no display secundário.
