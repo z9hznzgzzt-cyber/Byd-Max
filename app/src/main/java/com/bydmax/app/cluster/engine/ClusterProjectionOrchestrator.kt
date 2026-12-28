@@ -464,8 +464,20 @@ class ClusterProjectionOrchestrator(
     fun circuitBreakerRemainingMs(nowMs: Long = elapsedClockMs()): Long =
         (circuitBreakerUntilMs - nowMs).coerceAtLeast(0L)
 
-    fun updateRccStatus(text: String, busy: Boolean = false) {
-        updateState { it.copy(rccStatusText = text, rccBusy = busy) }
+    fun updateRccStatus(
+        text: String,
+        busy: Boolean = false,
+        candidates: List<String>? = null,
+        triggerActive: Boolean? = null,
+    ) {
+        updateState {
+            it.copy(
+                rccStatusText = text,
+                rccBusy = busy,
+                rccCandidates = candidates ?: it.rccCandidates,
+                overlayTriggerActive = triggerActive ?: it.overlayTriggerActive,
+            )
+        }
     }
 
     private fun safeSetOverlayTrigger(enabled: Boolean, reason: String) {

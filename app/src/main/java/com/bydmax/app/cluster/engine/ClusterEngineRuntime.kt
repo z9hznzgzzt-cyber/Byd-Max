@@ -124,6 +124,26 @@ class ClusterEngineRuntime private constructor(context: Context) {
         }
     }
 
+    fun refreshRccCandidatesLocal() {
+        val dir = java.io.File(ClusterRccInstaller.USER_RCC_DIR_PATH)
+        val local = if (dir.exists() && dir.isDirectory) {
+            dir.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".rcc", ignoreCase = true) }
+                ?.sortedBy { it.name }
+                ?.map { it.name }
+                ?: emptyList()
+        } else {
+            emptyList()
+        }
+        if (local.isNotEmpty()) {
+            orchestrator.updateRccStatus(
+                text = orchestrator.currentState().rccStatusText,
+                busy = orchestrator.currentState().rccBusy,
+                candidates = local,
+            )
+        }
+    }
+
     fun queryRccStatusAsync() {
         scheduler.execute {
             orchestrator.updateRccStatus("Consultando 1001/4…", busy = true)
@@ -131,8 +151,13 @@ class ClusterEngineRuntime private constructor(context: Context) {
             if (daemon.snapshot().status != com.bydmax.app.cluster.ClusterDaemonStatus.ACTIVE) {
                 daemon.startDaemonBlocking()
             }
-            val res = daemon.queryRccStatusBlocking()
-            orchestrator.updateRccStatus(res.detail.orEmpty().ifBlank { if (res.success) "OK" else "Falha 1001/4" }, busy = false)
+            val res = daemon.queryRccStatusFullBlocking()
+            orchestrator.updateRccStatus(
+                text = res.detail.ifBlank { if (res.ok) "OK" else "Falha 1001/4" },
+                busy = false,
+                candidates = res.rccFiles,
+                triggerActive = res.triggerEnabled,
+            )
         }
     }
 

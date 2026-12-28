@@ -25,6 +25,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
         val runtime = ClusterEngineRuntime.shared(this)
         val daemonController = ClusterDaemonManager.controller(this)
         runtime.refreshMetadata()
+        runtime.refreshRccCandidatesLocal()
 
         setContent {
             DashboardTheme {
@@ -74,8 +75,8 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     onQueryRccStatus = {
                         runtime.queryRccStatusAsync()
                     },
-                    onInstallBydMaxRcc = {
-                        runtime.installRccAsync(manualConfirmed = true)
+                    onInstallRcc = { fileName ->
+                        runtime.installRccAsync(fileName = fileName, manualConfirmed = true)
                     },
                     onRollbackRccOem = { installOemRccIfPresent ->
                         runtime.rollbackRccOemAsync(
@@ -92,5 +93,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
         super.onResume()
         ClusterDaemonManager.controller(this).refreshSafetyStatus()
         ClusterEngineRuntime.shared(this).refreshMetadata()
+        ClusterEngineRuntime.shared(this).refreshRccCandidatesLocal()
     }
 }

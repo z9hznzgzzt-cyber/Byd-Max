@@ -5,6 +5,7 @@ import com.bydmax.app.cluster.AutoContainerController
 import com.bydmax.app.cluster.AutoContainerTransport
 import com.bydmax.app.cluster.ClusterIpcProtocol
 import com.bydmax.app.cluster.ClusterIpcRequest
+import com.bydmax.app.cluster.ClusterIpcResponse
 import com.bydmax.app.cluster.IntercomFlatBufferCodec
 import com.bydmax.app.cluster.SecondaryDisplayInfo
 import org.junit.Assert.assertEquals
@@ -16,6 +17,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class ClusterCleanRoomRccTest {
 
@@ -246,12 +250,118 @@ class ClusterCleanRoomRccTest {
             token = "abc",
             cmd = ClusterIpcProtocol.CMD_RCC_INSTALL,
             force = true,
-            fileName = "Di3F_DynastyOceanTranslate_V0001_Translate_BYDMax05.rcc",
+            fileName = "Di3F_DynastyOceanTranslate_V0001_Translate_BYDMax06Diag.rcc",
         )
         val decoded = ClusterIpcProtocol.decodeRequest(ClusterIpcProtocol.encodeRequest(req))
         assertNotNull(decoded)
         assertEquals(ClusterIpcProtocol.CMD_RCC_INSTALL, decoded!!.cmd)
         assertEquals(req.fileName, decoded.fileName)
         assertTrue(decoded.force)
+
+        val resp = ClusterIpcResponse(
+            ok = true,
+            detail = "ok",
+            rccFiles = listOf(
+                "Di3F_DynastyOceanTranslate_V0001_Translate_BYDMax06.rcc",
+                "Di3F_DynastyOceanTranslate_V0001_Translate_BYDMax06Diag.rcc",
+                "Di3F_DynastyOceanTranslate_V0001_Translate_OEMRestore01.rcc",
+            ),
+        )
+        val decodedResp = ClusterIpcProtocol.decodeResponse(ClusterIpcProtocol.encodeResponse(resp))
+        assertNotNull(decodedResp)
+        assertEquals(resp.rccFiles, decodedResp!!.rccFiles)
+    }
+
+    @Test
+    fun rccInstallerKeepsCopiedFileOnTimeoutAndNeverDeletesSource() {
+        val userDir = tempFolder.newFolder("user_rcc_timeout")
+        val translateDir = tempFolder.newFolder("dest_translate_timeout")
+        val backupDir = tempFolder.newFolder("backups_timeout")
+        val uiVer = "Di3F_DynastyOceanTranslate_V0001"
+        val rccName = "${uiVer}_Translate_BYDMax06Diag.rcc"
+        val srcFile = File(userDir, rccName).apply {
+            writeBytes(byteArrayOf('q'.code.toByte(), 'r'.code.toByte(), 'e'.code.toByte(), 's'.code.toByte(), 1, 2, 3))
+        }
+
+        val replyBuffer = Channel8ReplyBuffer()
+        val transport = object : AutoContainerTransport {
+            override fun isServiceAvailable() = true
+            override fun sendInfo(type: Int, infoInt: Int, infoStr: String) = AutoContainerCallResult(true, returnCode = 0)
+            override fun sendInfo2(type: Int, payload: ByteArray) = AutoContainerCallResult(true, returnCode = 0)
+        }
+        val controller = AutoContainerController(
+            transport = transport,
+            displayInspector = { SecondaryDisplayInfo.unavailable() },
+        )
+        val installer = ClusterRccInstaller(
+            controller = controller,
+            replyBuffer = replyBuffer,
+            userRccDir = userDir,
+            translateDestDir = translateDir,
+            backupRootDir = backupDir,
+            propReader = { "6125f_1for2" },
+            parkGearChecker = { true to "P" },
+        )
+
+        val res = installer.installRcc(
+            fileName = rccName,
+            manualConfirmed = true,
+            expectedUiVersionOverride = uiVer,
+            responseTimeoutMs = 50L,
+        )
+        assertFalse(res.ok)
+        assertTrue(srcFile.exists())
+        assertTrue(File(translateDir, rccName).exists())
+        assertNotNull(res.copiedPath)
+    }
+
+    @Test
+    fun rccInstallerAutoProvisionsBundledRccFromApkWithoutOverwritingUserFiles() {
+        val userDir = tempFolder.newFolder("user_rcc_bundled")
+        val translateDir = tempFolder.newFolder("dest_translate_bundled")
+        val backupDir = tempFolder.newFolder("backups_bundled")
+        val fakeApk = tempFolder.newFile("fake.apk")
+        val bundledBytes = byteArrayOf('q'.code.toByte(), 'r'.code.toByte(), 'e'.code.toByte(), 's'.code.toByte(), 7, 7, 7)
+        val oemBytes = byteArrayOf('q'.code.toByte(), 'r'.code.toByte(), 'e'.code.toByte(), 's'.code.toByte(), 1, 1, 1)
+
+        ZipOutputStream(FileOutputStream(fakeApk)).use { zos ->
+            zos.putNextEntry(ZipEntry("assets/cluster_rcc/Di3F_DynastyOceanTranslate_V0001_Translate_BYDMax07.rcc"))
+            zos.write(bundledBytes)
+            zos.closeEntry()
+            zos.putNextEntry(ZipEntry("assets/cluster_rcc/Di3F_DynastyOceanTranslate_V0001_Translate_OEMRestore01.rcc"))
+            zos.write(oemBytes)
+            zos.closeEntry()
+            zos.putNextEntry(ZipEntry("assets/cluster_rcc/ignored.txt"))
+            zos.write("ignore".toByteArray())
+            zos.closeEntry()
+        }
+        val customUserFile = File(userDir, "custom_user.rcc").apply { writeText("keep-me") }
+
+        val transport = object : AutoContainerTransport {
+            override fun isServiceAvailable() = false
+            override fun sendInfo(type: Int, infoInt: Int, infoStr: String) = AutoContainerCallResult(false)
+        }
+        val controller = AutoContainerController(
+            transport = transport,
+            displayInspector = { SecondaryDisplayInfo.unavailable() },
+        )
+        val installer = ClusterRccInstaller(
+            controller = controller,
+            replyBuffer = Channel8ReplyBuffer(),
+            userRccDir = userDir,
+            translateDestDir = translateDir,
+            backupRootDir = backupDir,
+            apkPathProvider = { fakeApk.absolutePath },
+        )
+
+        val extractedFirst = installer.provisionBundledRccAssets()
+        assertEquals(2, extractedFirst)
+        assertTrue(File(userDir, "Di3F_DynastyOceanTranslate_V0001_Translate_BYDMax07.rcc").readBytes().contentEquals(bundledBytes))
+        assertTrue(File(userDir, "Di3F_DynastyOceanTranslate_V0001_Translate_OEMRestore01.rcc").readBytes().contentEquals(oemBytes))
+        assertFalse(File(userDir, "ignored.txt").exists())
+        assertEquals("keep-me", customUserFile.readText())
+
+        // Segunda execução é idempotente (0 arquivos regravados)
+        assertEquals(0, installer.provisionBundledRccAssets())
     }
 }

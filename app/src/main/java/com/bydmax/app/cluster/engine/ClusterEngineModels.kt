@@ -72,6 +72,7 @@ data class ClusterEngineState(
     val lastError: String? = null,
     val rccStatusText: String = "Não consultado",
     val rccBusy: Boolean = false,
+    val rccCandidates: List<String> = emptyList(),
     val overlayTriggerActive: Boolean = false,
 ) {
     fun statusLabel(): String = when {

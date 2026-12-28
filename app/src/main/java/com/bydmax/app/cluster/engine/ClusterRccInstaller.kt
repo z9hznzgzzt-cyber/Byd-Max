@@ -7,6 +7,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 /** Estado resumido do slot `translate` e arquivos clean-room disponíveis. */
 data class RccStatusResult(
@@ -48,10 +49,73 @@ class ClusterRccInstaller(
         val gear = ClusterAutoServiceBinder.readGearIsParkDirect()
         gear.isPark to gear.detail
     },
+    private val apkPathProvider: () -> String? = ::defaultApkPathFromClasspath,
 ) {
     private val lock = Any()
 
+    /**
+     * Provisiona automaticamente os pacotes clean-room embutidos em `assets/cluster_rcc/` do APK
+     * para `/sdcard/BYDMax/cluster_rcc/` sem apagar nem sobrescrever arquivos já existentes com mesmo tamanho.
+     */
+    fun provisionBundledRccAssets(): Int {
+        val apkPath = apkPathProvider()?.takeIf { it.isNotBlank() } ?: return 0
+        val apkFile = File(apkPath)
+        if (!apkFile.exists() || !apkFile.isFile) return 0
+        if (!userRccDir.exists() && !userRccDir.mkdirs()) return 0
+        var extracted = 0
+        try {
+            ZipFile(apkFile).use { zip ->
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    if (entry.isDirectory) continue
+                    val name = entry.name
+                    if (!name.startsWith(BUNDLED_ASSETS_PREFIX) || !name.endsWith(".rcc", ignoreCase = true)) {
+                        continue
+                    }
+                    val baseName = name.removePrefix(BUNDLED_ASSETS_PREFIX)
+                    if (baseName.isBlank() || baseName.contains('/') || baseName.contains('\\') || baseName.contains("..")) {
+                        continue
+                    }
+                    val target = File(userRccDir, baseName)
+                    if (target.exists() && target.isFile && entry.size > 0L && target.length() == entry.size) {
+                        continue
+                    }
+                    val temp = File(userRccDir, ".$baseName.tmp")
+                    try {
+                        zip.getInputStream(entry).use { input ->
+                            FileOutputStream(temp).use { output ->
+                                val buf = ByteArray(16 * 1024)
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n <= 0) break
+                                    output.write(buf, 0, n)
+                                }
+                                output.flush()
+                                try { output.fd.sync() } catch (_: Throwable) {}
+                            }
+                        }
+                        if (!temp.renameTo(target)) {
+                            if (target.exists()) target.delete()
+                            if (!temp.renameTo(target)) {
+                                temp.delete()
+                                continue
+                            }
+                        }
+                        extracted++
+                    } catch (_: Throwable) {
+                        try { temp.delete() } catch (_: Throwable) {}
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+            // Falha ao ler APK não deve impedir o uso de arquivos colocados manualmente pelo usuário.
+        }
+        return extracted
+    }
+
     fun queryStatus(timeoutMs: Long = QUERY_TIMEOUT_MS): RccStatusResult {
+        provisionBundledRccAssets()
         val triggerOn = ClusterOverlayTrigger.isTriggerEnabled(translateDestDir)
         val candidates = listUserRccFiles()
         if (!controller.isServiceAvailable()) {
@@ -122,6 +186,8 @@ class ClusterRccInstaller(
             return RccInstallResult(false, "Instalação .rcc exige confirmação manual explícita.")
         }
 
+        provisionBundledRccAssets()
+
         val (isPark, gearDetail) = try {
             parkGearChecker()
         } catch (t: Throwable) {
@@ -175,10 +241,15 @@ class ClusterRccInstaller(
 
         val cb = controller.registerCallback()
         if (!cb.success) {
-            if (!existedBefore) dest.delete()
+            val cleanup = if (!existedBefore) {
+                dest.delete()
+                " [removido de .cluster/translate]"
+            } else {
+                " [pré-existente mantido]"
+            }
             return RccInstallResult(
                 ok = false,
-                detail = "Falha ao registrar callback antes de cmdId=5: ${cb.detail.orEmpty()}",
+                detail = "Falha ao registrar callback antes de cmdId=5: ${cb.detail.orEmpty()}$cleanup",
                 backupDir = backupDir.absolutePath,
             )
         }
@@ -194,28 +265,40 @@ class ClusterRccInstaller(
             },
         )
         if (!sendRes.success) {
-            if (!existedBefore) dest.delete()
+            val cleanup = if (!existedBefore) {
+                dest.delete()
+                " [removido de .cluster/translate]"
+            } else {
+                " [pré-existente mantido]"
+            }
             return RccInstallResult(
                 ok = false,
-                detail = "Falha ao enviar cmdId=5: ${sendRes.detail.orEmpty()}",
+                detail = "Falha ao enviar cmdId=5: ${sendRes.detail.orEmpty()}$cleanup",
                 backupDir = backupDir.absolutePath,
             )
         }
         if (replyMsg == null) {
-            // Mantemos o backup; se o arquivo é novo, removemos para manter estado consistente.
-            if (!existedBefore) dest.delete()
+            // NÃO apagar dest em timeout: o cluster pode ter aceito ou enfileirado o .rcc sem responder dentro da janela.
             return RccInstallResult(
                 ok = false,
-                detail = "Timeout (${responseTimeoutMs}ms) aguardando resposta 1005 após cmdId=5",
+                detail = "Timeout (${responseTimeoutMs}ms) aguardando resposta 1005 após cmdId=5 [arquivo mantido em ${dest.absolutePath}; consulte 1001/4]",
+                copiedPath = dest.absolutePath,
                 backupDir = backupDir.absolutePath,
             )
         }
         val decoded = ClusterRccProtocol.decodeSetTranslateReply(replyMsg)
         if (!decoded.isSuccess) {
-            if (!existedBefore) dest.delete()
+            val explicitError = decoded.errorCode != 0 && !decoded.isIdempotentAlreadyActive
+            val cleanup = if (explicitError && !existedBefore) {
+                dest.delete()
+                " [removido de .cluster/translate]"
+            } else {
+                " [mantido em .cluster/translate]"
+            }
             return RccInstallResult(
                 ok = false,
-                detail = "Cluster recusou $fileName: ${decoded.detail}",
+                detail = "Cluster recusou $fileName: ${decoded.detail}$cleanup",
+                copiedPath = if (explicitError && !existedBefore) null else dest.absolutePath,
                 backupDir = backupDir.absolutePath,
             )
         }
@@ -233,6 +316,7 @@ class ClusterRccInstaller(
         manualConfirmed: Boolean,
         expectedUiVersionOverride: String? = null,
     ): RccInstallResult = synchronized(lock) {
+        provisionBundledRccAssets()
         val offRes = ClusterOverlayTrigger.writeTrigger(enabled = false, translateDir = translateDestDir)
         if (!installOemRccIfPresent) {
             return RccInstallResult(
@@ -338,9 +422,17 @@ class ClusterRccInstaller(
     companion object {
         const val USER_RCC_DIR_PATH = "/sdcard/BYDMax/cluster_rcc"
         const val BACKUP_ROOT_DIR_PATH = "/sdcard/BYDMax/cluster_rcc_backups"
-        const val DEFAULT_BYDMAX_RCC_NAME = "Di3F_DynastyOceanTranslate_V0001_Translate_BYDMax05.rcc"
+        const val BUNDLED_ASSETS_PREFIX = "assets/cluster_rcc/"
+        const val DEFAULT_BYDMAX_RCC_NAME = "Di3F_DynastyOceanTranslate_V0001_Translate_BYDMax07.rcc"
         const val QUERY_TIMEOUT_MS = 4_000L
         const val INSTALL_TIMEOUT_MS = 12_000L
         private val QRES_MAGIC = byteArrayOf(0x71, 0x72, 0x65, 0x73) // "qres"
+
+        fun defaultApkPathFromClasspath(): String? {
+            val cp = System.getProperty("java.class.path") ?: return null
+            return cp.split(File.pathSeparatorChar)
+                .map { it.trim() }
+                .firstOrNull { it.endsWith(".apk", ignoreCase = true) && File(it).isFile }
+        }
     }
 }

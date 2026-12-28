@@ -313,6 +313,7 @@ class ClusterIpcServer(
                         displayInfo = controller.inspectDisplay(),
                         watchdogRemainingMs = watchdog.remainingMs(),
                         naviTypeValue = if (st.triggerEnabled) 1 else 0,
+                        rccFiles = st.userRccFiles,
                     )
                 }
             }

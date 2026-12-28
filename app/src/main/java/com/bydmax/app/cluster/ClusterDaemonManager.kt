@@ -367,22 +367,54 @@ class ClusterDaemonControllerClient(
         )
     }
 
-    fun queryRccStatusBlocking(): AutoContainerCallResult {
-        val client = activeClient ?: return AutoContainerCallResult(
-            success = false,
+    data class RccStatusQueryResult(
+        val ok: Boolean,
+        val detail: String,
+        val rccFiles: List<String> = emptyList(),
+        val triggerEnabled: Boolean? = null,
+    )
+
+    fun queryRccStatusFullBlocking(): RccStatusQueryResult {
+        val client = activeClient ?: return RccStatusQueryResult(
+            ok = false,
             detail = "Daemon inativo para consultar status RCC (1001/4)",
-            returnCode = -1,
+            rccFiles = listLocalUserRccFiles(),
         )
         return try {
             val resp = client.rccStatus()
-            AutoContainerCallResult(
-                success = resp.ok,
-                detail = resp.detail ?: resp.error,
-                returnCode = if (resp.ok) 0 else -1,
+            val files = resp.rccFiles.ifEmpty { listLocalUserRccFiles() }
+            RccStatusQueryResult(
+                ok = resp.ok,
+                detail = resp.detail ?: resp.error ?: if (resp.ok) "OK" else "Falha 1001/4",
+                rccFiles = files,
+                triggerEnabled = resp.naviTypeValue?.let { it == 1 },
             )
         } catch (t: Throwable) {
-            AutoContainerCallResult(false, detail = t.message ?: t.javaClass.simpleName, returnCode = -1)
+            RccStatusQueryResult(
+                ok = false,
+                detail = t.message ?: t.javaClass.simpleName,
+                rccFiles = listLocalUserRccFiles(),
+            )
         }
+    }
+
+    private fun listLocalUserRccFiles(): List<String> {
+        val dir = java.io.File(com.bydmax.app.cluster.engine.ClusterRccInstaller.USER_RCC_DIR_PATH)
+        if (!dir.exists() || !dir.isDirectory) return emptyList()
+        return dir.listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".rcc", ignoreCase = true) }
+            ?.sortedBy { it.name }
+            ?.map { it.name }
+            ?: emptyList()
+    }
+
+    fun queryRccStatusBlocking(): AutoContainerCallResult {
+        val res = queryRccStatusFullBlocking()
+        return AutoContainerCallResult(
+            success = res.ok,
+            detail = res.detail,
+            returnCode = if (res.ok) 0 else -1,
+        )
     }
 
     fun installRccBlocking(fileName: String, manualConfirmed: Boolean): AutoContainerCallResult {

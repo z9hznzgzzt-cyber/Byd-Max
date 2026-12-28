@@ -49,6 +49,7 @@ data class ClusterIpcResponse(
     val displayInfo: SecondaryDisplayInfo = SecondaryDisplayInfo.unavailable(),
     val watchdogRemainingMs: Long = 0L,
     val naviTypeValue: Int? = null,
+    val rccFiles: List<String> = emptyList(),
 )
 
 /**
@@ -115,6 +116,9 @@ object ClusterIpcProtocol {
         resp.displayInfo.detail?.let { parts.add("\"displayDetail\":${quote(it)}") }
         parts.add("\"watchdogRemainingMs\":${resp.watchdogRemainingMs}")
         resp.naviTypeValue?.let { parts.add("\"naviTypeValue\":$it") }
+        if (resp.rccFiles.isNotEmpty()) {
+            parts.add("\"rccFiles\":${quote(resp.rccFiles.joinToString(","))}")
+        }
         return "{${parts.joinToString(",")}}"
     }
 
@@ -125,6 +129,12 @@ object ClusterIpcProtocol {
             ?.takeIf { it.isNotBlank() }
             ?.split(",")
             ?.mapNotNull { it.trim().toIntOrNull() }
+            ?: emptyList()
+        val rccFiles = fields["rccFiles"]
+            ?.takeIf { it.isNotBlank() }
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
             ?: emptyList()
         val displayAvailable = fields["displayAvailable"] == "true"
         val displayInfo = SecondaryDisplayInfo(
@@ -146,6 +156,7 @@ object ClusterIpcProtocol {
             displayInfo = displayInfo,
             watchdogRemainingMs = fields["watchdogRemainingMs"]?.toLongOrNull() ?: 0L,
             naviTypeValue = fields["naviTypeValue"]?.toIntOrNull(),
+            rccFiles = rccFiles,
         )
     }
 

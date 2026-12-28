@@ -59,30 +59,41 @@ fun ClusterControlScreen(
     onOpenCarPlayBridge: () -> Unit = {},
     onQueryRccStatus: () -> Unit = {},
     onInstallBydMaxRcc: () -> Unit = {},
+    onInstallRcc: (fileName: String) -> Unit = { onInstallBydMaxRcc() },
     onRollbackRccOem: (installOemRccIfPresent: Boolean) -> Unit = {},
 ) {
     val colors = MaterialTheme.colors
     val mutedColor = colors.onSurface.copy(alpha = 0.72f)
     var showInstallConfirm by remember { mutableStateOf(false) }
     var showRollbackConfirm by remember { mutableStateOf(false) }
+    var selectedRccFile by remember { mutableStateOf<String?>(null) }
+
+    val availableRccFiles = state.rccCandidates
+    val effectiveRccFile = when {
+        selectedRccFile != null && (availableRccFiles.isEmpty() || selectedRccFile in availableRccFiles) -> selectedRccFile!!
+        availableRccFiles.isNotEmpty() -> availableRccFiles.firstOrNull { it.contains("BYDMax07", ignoreCase = true) }
+            ?: availableRccFiles.firstOrNull { it.contains("BYDMax", ignoreCase = true) }
+            ?: availableRccFiles.first()
+        else -> ClusterRccInstaller.DEFAULT_BYDMAX_RCC_NAME
+    }
+    val effectiveRccShortLabel = effectiveRccFile.substringAfterLast("_Translate_", effectiveRccFile)
 
     if (showInstallConfirm) {
         AlertDialog(
             onDismissRequest = { showInstallConfirm = false },
-            title = { Text("Instalar BYDMax05.rcc?") },
+            title = { Text("Instalar $effectiveRccShortLabel?") },
             text = {
                 Text(
                     "Mantenha o veículo em Marcha P. O daemon fará backup SHA-256 de /sdcard/.cluster/translate, " +
-                        "enviará Di3F_DynastyOceanTranslate_V0001_Translate_BYDMax05.rcc via cmdId=5 e manterá " +
-                        "as luzes de alerta (z=100) sempre acima do app.\n\n" +
-                        "Após instalar, execute fission_reboot (ou ciclo OFF → ON) para ativar no boot frio.",
+                        "copiará $effectiveRccFile de /sdcard/BYDMax/cluster_rcc/ (sem apagar a origem) e enviará cmdId=5.\n\n" +
+                        "Após instalar, execute ciclo OFF → ON (ou fission_reboot) para ativar no boot frio.",
                 )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         showInstallConfirm = false
-                        onInstallBydMaxRcc()
+                        onInstallRcc(effectiveRccFile)
                     },
                 ) {
                     Text("Confirmar (Marcha P)", fontWeight = FontWeight.Bold)
@@ -354,6 +365,46 @@ fun ClusterControlScreen(
                     color = mutedColor,
                     fontSize = 12.sp,
                 )
+                if (availableRccFiles.isNotEmpty()) {
+                    Text(
+                        text = "Pacotes em /sdcard/BYDMax/cluster_rcc/ (selecione para instalar):",
+                        color = mutedColor,
+                        fontSize = 12.sp,
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        availableRccFiles.forEach { fileName ->
+                            val isSelected = fileName == effectiveRccFile
+                            val shortLabel = fileName.substringAfterLast("_Translate_", fileName)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        if (isSelected) colors.primary.copy(alpha = 0.18f)
+                                        else colors.background.copy(alpha = 0.6f),
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isSelected) colors.primary else colors.onSurface.copy(alpha = 0.18f),
+                                        shape = RoundedCornerShape(10.dp),
+                                    )
+                                    .clickable(enabled = !state.rccBusy && !state.transitioning) {
+                                        selectedRccFile = fileName
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                            ) {
+                                Text(
+                                    text = if (isSelected) "● $shortLabel ($fileName)" else "○ $shortLabel",
+                                    color = if (isSelected) colors.primary else colors.onSurface,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -365,7 +416,7 @@ fun ClusterControlScreen(
                         shape = DashboardShapes.ButtonShape,
                         border = BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.25f)),
                     ) {
-                        Text("Consultar 1001/4", color = colors.onSurface, fontSize = 12.sp)
+                        Text("Consultar / Listar", color = colors.onSurface, fontSize = 12.sp)
                     }
                     Button(
                         onClick = { showInstallConfirm = true },
@@ -377,7 +428,13 @@ fun ClusterControlScreen(
                             contentColor = colors.onPrimary,
                         ),
                     ) {
-                        Text("Instalar BYDMax05", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Instalar $effectiveRccShortLabel",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
                 OutlinedButton(
