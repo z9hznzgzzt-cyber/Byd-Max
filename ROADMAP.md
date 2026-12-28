@@ -16,19 +16,13 @@ Este documento organiza a evolução do **BYD Max** até a versão final **`1.0.
 - **0.7.4 (código 43)** — ✅ Concluída: estabilização do cluster no Song Pro DM-i (whitelist `{0, 16, 17, 18, 29, 35}`, bloqueio `{1, 30, 31, 41, 86, 90, 91, 92}`, diagnóstico `IntercomSdk` e recuperação limpa do `.rcc` OEM). Ver `CHANGELOG.md`.
 - **0.7.5 (código 44)** — ✅ Concluída: Suíte ADB consolidada (recuperação `Byd100fRecovery`, `BydDevToolsLauncher`, checklist de permissões e estabilidade do loopback). Ver `CHANGELOG.md`.
 - **0.7.6 (código 45)** — ✅ Concluída e validada no Song Pro: base unificada `0.7.4 + 0.7.5`, ponte opcional para CarPlay (`DiPlay`), proteção de `carplayserv` e restauração segura do CarPlay original com ciclo Bluetooth de 3 s. Ver `CHANGELOG.md`.
-- **0.7.8 (código 47)** — ✅ Concluída (validação física pendente do novo mostrador no Song Pro): `.rcc` próprio (`BYDMax07.rcc` + `OEMRestore01.rcc` + rollback), `SecondaryDisplayScreen` redesenhada (`UI_SPEC.md`), **Mostrador Minimalista** definitivo como tema único e `DashboardTheme` preview-safe. Ver `CHANGELOG.md`.
+- **0.7.7 (código 46)** — ✅ Concluída e validada no Song Pro (IPC/multi-provedor): contrato AIDL `ICarPlayBridgeV1` (`signature`, `granted=true` em `com.bydmax.app` e `com.bydmax.carplay`), UI multi-provedor (`Nativo`, `Atualizado`, `Outros`), pop-ups de ocultar/restaurar, sync `getConfig`/`applyConfig` e gancho `setClusterTarget`. Ver `CHANGELOG.md`.
+- **0.7.8 (código 47)** — ✅ Concluída: `.rcc` próprio (`BYDMax07.rcc` + `OEMRestore01.rcc` + rollback), `SecondaryDisplayScreen` redesenhada (`UI_SPEC.md`), **Mostrador Minimalista** definitivo como tema único e `DashboardTheme` preview-safe. Ver `CHANGELOG.md`.
 
 ## Fase 1 — Projeção, CarPlay & Cluster Tela Cheia (`0.7.x`)
 
-### 0.7.7 — Ecossistema CarPlay Integrado (`Byd-Max` + `CarPlay4BydMax`) · 🚧 Em andamento
-- **Objetivo:** substituir o fluxo fragmentado da `0.7.6` por uma tela direta e simples de CarPlay dentro do BYD Max, conectada ao app companheiro `CarPlay4BydMax` (GPL-3.0 isolado).
-- **Conexão:** evolui a ponte validada da `0.7.6` e entrega o contrato IPC (`ICarPlayBridgeV1`) + hook `setClusterTarget` que a `0.7.8` e a `0.7.9` vão usar.
-- **Escopo fechado:** cliente AIDL `ICarPlayBridgeV1` (`signature`), seletor multi-provedor (`CarPlay4BydMax`, `DiPlay`, nativo ou pacote customizado), tela de acesso direto com configurações essenciais e restauração segura de `carplayserv`/BT.
-- **Fora de escopo:** remoção das barras nativas Qt do cluster (`0.7.8`) e novas skins do cluster (`0.7.9`).
-- **Critério de pronto no Song Pro:** abrir/conectar o `CarPlay4BydMax` direto pelo BYD Max, alternar provedor e restaurar o CarPlay nativo + Bluetooth sem reboot.
-
-### 0.7.9 — Experiência Completa do Cluster em Tela Cheia · ⏳ Planejada
-- **Objetivo:** aproveitar 100% da área livre do cluster combinando CarPlay, mostradores e computador de bordo em modos personalizados.
+### 0.7.9 — Experiência Completa do Cluster em Tela Cheia · 🚧 Em andamento
+- **Objetivo:** unir as frentes `0.7.7` (CarPlay multi-provedor / `ICarPlayBridgeV1`) e `0.7.8` (`.rcc` próprio + tela cheia real), aproveitando 100% da área livre do cluster combinando CarPlay, mostradores e computador de bordo em modos personalizados.
 - **Conexão:** junta o `CarPlay4BydMax` (`0.7.7`) com a tela cheia real (`0.7.8`), fechando a linha `0.7.x`.
 - **Escopo fechado:** projeção de vídeo/mapa do CarPlay no `backgroundLayer` do cluster, modos híbridos (mostradores + CarPlay juntos), retorno do Computador de Bordo no painel e novas skins/modos em tela cheia.
 - **Fora de escopo:** mapa nativo sem GMS (`0.8.0`) e redesign da tela central (`0.9.0`).

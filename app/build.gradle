@@ -11,13 +11,14 @@ android {
         applicationId 'com.bydmax.app'
         minSdk 26
         targetSdk 33
-        versionCode 47
-        versionName '0.7.8'
+        versionCode 48
+        versionName '0.7.9'
     }
 
     buildFeatures {
         compose true
         buildConfig true
+        aidl true
     }
 
     testOptions {

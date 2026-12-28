@@ -8,6 +8,14 @@
 - **Compose Preview & Design System:** adição de `UI_SPEC.md` (`28d8858`), `DashboardTheme` preview-safe (`LocalInspectionMode` + `BydUiSpecColors`) e anotações `@BydCentralPreviews` (`1024×576`, `1280×720` Dark/Light, `1536×864`, `720×1280`) e `@BydClusterPreviews` (`640×240`, `960×360`).
 - **Validação:** cobertura unitária adicionada em `MinimalClusterAndScreenTest` e `DashboardThemePreviewTest`, suite completa `:app:testDebugUnitTest`, `:app:lintDebug` e APK debug assinado verificados. Validação física pendente no Song Pro DM-i para o novo Mostrador Minimalista.
 
+## 0.7.7 · código 46
+
+- **Contrato IPC `ICarPlayBridgeV1` (`signature`):** espelho AIDL (`ICarPlayBridgeV1.aidl` e `ICarPlayBridgeCallbackV1.aidl`) em `app/src/main/aidl/com/bydmax/carplay/ipc/`, permissão `com.bydmax.permission.CARPLAY_BRIDGE` e `<queries>` para `com.bydmax.carplay`, `com.shihab.diplay`, `com.byd.carplay.ui` e action `com.bydmax.carplay.action.BIND_BRIDGE_V1` no `AndroidManifest.xml`, com `aidl = true` em `app/build.gradle`.
+- **Arquitetura multi-provedor (`com.bydmax.app.carplay`):** novos `CarPlayProvider.kt` (`NATIVE`, `UPDATED`, `OTHER`), `CarPlayCompanionClient.kt` (bind com `DeathRecipient`, `StateFlow` de sessão/`Now Playing`/`TURN`/`HealthWarning`, `getConfig`/`applyConfig`, `setClusterTarget`/`releaseClusterTarget` pronto para a `0.7.8`/`0.7.9`) e `CarPlayProviderManager.kt`, além de gancho opcional `prepareHandoverToStock()` em `StockCarPlayManager.kt` (mantendo `CarPlayBluetoothInhibitor.kt` intacto e zero código GPL-3.0 no `Byd-Max`).
+- **UI Compose (`CarPlayBridgeScreen.kt`):** reuso de `DashboardTheme` (alvos `>= 56 dp`, sem seção `Avançado` recolhida) com os 3 blocos (`Provedor do CarPlay`, `Status & Ação Principal` e `Configurações Avançadas do CarPlay`), os 3 pop-ups obrigatórios (`Ocultar Nativo`, explicativo com ciência e `Restaurar CarPlay Original`) e botão `Restaurar CarPlay Original` sempre visível (desabilitado no nativo intacto).
+- **Testes unitários:** `Version076CarPlayBridgeTest` mantido verde e adicionado `Version077CarPlayProviderTest`.
+- **Validação no Song Pro (`DiLink3.0`, `172.20.10.8:5555`):** APKs `com.bydmax.app` (`0.7.7`, code `46`) e `com.bydmax.carplay` (`0.1.0-dev`) instalados; permissão `com.bydmax.permission.CARPLAY_BRIDGE` (`prot=signature`) confirmada `granted=true` em ambos e fluxo multi-provedor/pop-ups/restauração validado pelo usuário. *Observação:* teste de sessão CarPlay ao vivo com iPhone (`connect`, `Now Playing`, `TURN`) depende de credenciais/hardware MFi configurados no app separado `CarPlay4BydMax`.
+
 ## 0.7.6 · código 45
 
 - **Base unificada (`0.7.4` + `0.7.5`):** merge de `483d893` (`v0.7.4`) e `78c6833` (`0.7.5`) em `256db0c`.
