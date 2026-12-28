@@ -123,8 +123,8 @@ fun ClusterSkinHost(
             )
 
         Column(modifier = hudModifier) {
-            // Faixa discreta de alerta condicional (apenas no Modo 16)
-            if (!isHalf && telemetry.activeAlert != null) {
+            // Faixa discreta de alerta condicional (apenas no Modo 16 e skins clássicas; Minimalista integra na barra superior)
+            if (!isHalf && config.skinId != ClusterSkinId.MINIMAL && telemetry.activeAlert != null) {
                 ClusterAlertBanner(alert = telemetry.activeAlert, palette = palette)
                 Spacer(modifier = Modifier.height(3.dp))
             }
@@ -137,43 +137,6 @@ fun ClusterSkinHost(
                         animatedPowerKw = animatedPower,
                         centerPage = config.centerPage,
                         displayMode = activeDisplayMode,
-                        palette = palette,
-                        clockText = clockText,
-                        hideNativeDuplicateBars = config.hideNativeDuplicateBars,
-                        compactHeight = viewport.compactHeight,
-                    )
-
-                    ClusterSkinId.SPORT -> SportDualDialSkin(
-                        telemetry = telemetry,
-                        animatedSpeed = animatedSpeed,
-                        animatedPowerKw = animatedPower,
-                        centerPage = config.centerPage,
-                        displayMode = activeDisplayMode,
-                        palette = palette,
-                        clockText = clockText,
-                        hideNativeDuplicateBars = config.hideNativeDuplicateBars,
-                        compactHeight = viewport.compactHeight,
-                    )
-
-                    ClusterSkinId.TELEMETRY -> TelemetryCleanSkin(
-                        telemetry = telemetry,
-                        animatedSpeed = animatedSpeed,
-                        animatedPowerKw = animatedPower,
-                        centerPage = config.centerPage,
-                        displayMode = activeDisplayMode,
-                        palette = palette,
-                        clockText = clockText,
-                        hideNativeDuplicateBars = config.hideNativeDuplicateBars,
-                        compactHeight = viewport.compactHeight,
-                    )
-
-                    ClusterSkinId.KART -> KartModeSkin(
-                        telemetry = telemetry,
-                        kartState = kartState,
-                        animatedSpeed = animatedSpeed,
-                        animatedPowerKw = animatedPower,
-                        displayMode = activeDisplayMode,
-                        colorStyle = config.colorStyle,
                         palette = palette,
                         clockText = clockText,
                         hideNativeDuplicateBars = config.hideNativeDuplicateBars,

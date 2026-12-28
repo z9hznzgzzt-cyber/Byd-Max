@@ -99,7 +99,7 @@ class Version073ClusterTest {
         assertFalse(def.wheelPageControlEnabled)
 
         // Atualiza e verifica clamping de Safe Area e valores inválidos de auto-ciclo
-        repo1.setSkin(ClusterSkinId.TELEMETRY)
+        repo1.setSkin(ClusterSkinId.MINIMAL)
         repo1.setThemeMode(ClusterThemeMode.LIGHT)
         repo1.setColorStyle(ClusterColorStyle.MONOCHROME)
         repo1.setCenterPage(ClusterCenterPage.TRIP_AB)
@@ -131,7 +131,7 @@ class Version073ClusterTest {
         // Resumo de calibração contém campos esperados
         val summary = repo2.current().formatCalibrationSummary(ClusterDisplayMode.HALF_17)
         assertTrue(summary.contains("Modo 17"))
-        assertTrue(summary.contains("Telemetria Clean"))
+        assertTrue(summary.contains("Minimalista"))
         assertTrue(summary.contains("0/0/0/0 dp"))
     }
 

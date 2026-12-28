@@ -7,12 +7,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.roundToInt
 
-/** Skins disponíveis para o cluster secundário (`640×240 dp` / `640×360 dp`). */
+/** Skins disponíveis para o cluster secundário (`640×240 dp` / `960×360 dp`). */
 enum class ClusterSkinId(val id: String, val label: String, val shortLabel: String) {
-    MINIMAL("MINIMAL", "Minimalista", "Minimal"),
-    SPORT("SPORT", "Sport Dual-Dial", "Sport"),
-    TELEMETRY("TELEMETRY", "Telemetria Clean", "Telemetria"),
-    KART("KART", "Modo Kart", "Kart");
+    MINIMAL("MINIMAL", "Minimalista", "Minimal");
 
     companion object {
         fun fromId(raw: String?): ClusterSkinId =
@@ -218,6 +215,16 @@ class ClusterPreferencesRepository(private val prefs: SharedPreferences) {
     val config: StateFlow<ClusterAppearanceConfig> = _config.asStateFlow()
 
     fun current(): ClusterAppearanceConfig = _config.value
+
+    /** Verdadeiro se o usuário salvou explicitamente um tema próprio para o cluster. */
+    fun hasExplicitThemeMode(): Boolean = prefs.contains(KEY_THEME_MODE)
+
+    /**
+     * Resolve o modo de tema efetivo para renderização no cluster:
+     * segue o tema do app (`AUTO`) enquanto não houver sobrescrita manual do cluster.
+     */
+    fun resolveEffectiveThemeMode(cfg: ClusterAppearanceConfig = _config.value): ClusterThemeMode =
+        if (prefs.contains(KEY_THEME_MODE)) cfg.themeMode else ClusterThemeMode.AUTO
 
     fun update(transform: (ClusterAppearanceConfig) -> ClusterAppearanceConfig) {
         val next = transform(_config.value).normalized()

@@ -19,6 +19,9 @@ import android.view.WindowManager
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -104,10 +107,25 @@ private class ClusterPresentation(
             setContent {
                 DashboardTheme {
                     val config by preferences.config.collectAsState()
-                    val telemetry by telemetryBridge.telemetry.collectAsState()
+                    val rawTelemetry by telemetryBridge.telemetry.collectAsState()
                     val mode by displayModeFlow.collectAsState()
                     val info by displayInfoFlow.collectAsState()
                     val kart by kartEngine.state.collectAsState()
+                    var signalTick by remember { mutableIntStateOf(0) }
+
+                    LaunchedEffect(Unit) {
+                        while (true) {
+                            delay(250L)
+                            signalTick++
+                        }
+                    }
+
+                    val telemetry = remember(rawTelemetry, signalTick) {
+                        ClusterVehicleSignalEnricher.enrich(rawTelemetry)
+                    }
+                    val effectiveConfig = config.copy(
+                        themeMode = preferences.resolveEffectiveThemeMode(config),
+                    )
 
                     LaunchedEffect(kart.lapRunning) {
                         while (kart.lapRunning) {
@@ -118,7 +136,7 @@ private class ClusterPresentation(
 
                     ClusterSkinHost(
                         telemetry = telemetry,
-                        config = config,
+                        config = effectiveConfig,
                         activeDisplayMode = mode,
                         kartState = kart,
                         displayInfo = info,
@@ -396,11 +414,7 @@ class ClusterPresentationManager private constructor(context: Context) {
                     appContext,
                     cfg.steeringProbeEnabled || cfg.wheelPageControlEnabled,
                 )
-                if (cfg.skinId == ClusterSkinId.KART) {
-                    gForceProvider.start()
-                } else {
-                    gForceProvider.stop()
-                }
+                gForceProvider.stop()
             }
         }
     }

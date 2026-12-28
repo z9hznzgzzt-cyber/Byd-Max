@@ -11,29 +11,33 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.bydmax.app.carplay.CarPlayBridgeActivity
-import com.bydmax.app.cluster.engine.ClusterControlScreen
 import com.bydmax.app.cluster.engine.ClusterEngineRuntime
 import com.bydmax.app.cluster.engine.ClusterMode as EngineClusterMode
 import com.bydmax.app.ui.theme.DashboardTheme
 
 /**
- * Activity mínima de controle do Cluster (`ClusterControlScreen`).
+ * Activity de controle do Cluster (`SecondaryDisplayScreen`).
+ * Mantém o ponto de entrada atual (Configurações → Display Secundário, máx. 2 toques).
  */
 class SecondaryDisplayActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val runtime = ClusterEngineRuntime.shared(this)
         val daemonController = ClusterDaemonManager.controller(this)
+        val clusterPrefs = ClusterPreferencesRepository.shared(this)
         runtime.refreshMetadata()
         runtime.refreshRccCandidatesLocal()
 
         setContent {
             DashboardTheme {
                 val state by runtime.orchestrator.state.collectAsState()
+                val appearanceConfig by clusterPrefs.config.collectAsState()
+                val effectiveThemeMode = clusterPrefs.resolveEffectiveThemeMode(appearanceConfig)
                 var selectedMode by remember {
                     mutableStateOf(
-                        runtime.prefs.selectedMode.takeIf { it != EngineClusterMode.OFF }
-                            ?: EngineClusterMode.FULL_SCREEN,
+                        runtime.prefs.selectedMode.takeIf {
+                            it == EngineClusterMode.FULL_SCREEN || it == EngineClusterMode.SPLIT_SCREEN
+                        } ?: EngineClusterMode.FULL_SCREEN,
                     )
                 }
 
@@ -45,32 +49,52 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     onDispose { daemonController.removeListener(listener) }
                 }
 
-                ClusterControlScreen(
+                SecondaryDisplayScreen(
                     state = state,
                     selectedMode = if (state.isActive()) state.mode else selectedMode,
+                    appearanceConfig = appearanceConfig,
+                    effectiveThemeMode = effectiveThemeMode,
                     onBack = { finish() },
-                    onPrimaryAction = {
-                        if (state.isActive()) {
-                            runtime.stopManualAsync("user-stopped")
-                        } else {
-                            runtime.startAsync(selectedMode, interactive = true, reason = "user-started")
-                        }
+                    onStartCluster = {
+                        runtime.startAsync(selectedMode, interactive = true, reason = "user-started")
+                    },
+                    onStopCluster = {
+                        runtime.stopManualAsync("user-stopped")
                     },
                     onSelectMode = { mode ->
                         selectedMode = mode
                         runtime.prefs.selectedMode = mode
-                        if (mode == EngineClusterMode.APPLE_CARPLAY) {
-                            runtime.yieldForAppleCarPlayAsync("apple_carplay_handoff")
-                            startActivity(Intent(this, CarPlayBridgeActivity::class.java))
-                        } else if (state.isActive()) {
+                        if (state.isActive()) {
                             runtime.switchModeAsync(mode, reason = "user-mode-${mode.name}")
                         }
                     },
-                    onOpenCarPlayBridge = {
-                        startActivity(Intent(this, CarPlayBridgeActivity::class.java))
+                    onSelectSkin = { skinId ->
+                        clusterPrefs.setSkin(skinId)
+                    },
+                    onSelectThemeMode = { themeMode ->
+                        clusterPrefs.setThemeMode(themeMode)
+                    },
+                    onSelectColorStyle = { colorStyle ->
+                        clusterPrefs.setColorStyle(colorStyle)
+                    },
+                    onSelectCenterPage = { page ->
+                        clusterPrefs.setCenterPage(page)
+                    },
+                    onSelectAutoCycleSec = { sec ->
+                        clusterPrefs.setCenterAutoCycleSec(sec)
+                    },
+                    onSelectCalibrationGrid = { gridMode ->
+                        clusterPrefs.setCalibrationGridMode(gridMode)
+                    },
+                    onUpdateSafeArea = { insets ->
+                        clusterPrefs.setSafeAreaInsets(insets)
                     },
                     onRestoreOriginal = {
                         runtime.restoreOriginalEmergencyAsync()
+                    },
+                    onOpenCarPlayBridge = {
+                        runtime.yieldForAppleCarPlayAsync("apple_carplay_handoff")
+                        startActivity(Intent(this, CarPlayBridgeActivity::class.java))
                     },
                     onQueryRccStatus = {
                         runtime.queryRccStatusAsync()

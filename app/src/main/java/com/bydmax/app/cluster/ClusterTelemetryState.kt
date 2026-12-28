@@ -125,7 +125,15 @@ data class ClusterTelemetryState(
     val openDoorLabel: String? = null,
     val activeAlert: ClusterAlert? = null,
     val isSimulated: Boolean = false,
+    val anyDoorOpen: Boolean = false,
+    val turnSignalLeft: Boolean = false,
+    val turnSignalRight: Boolean = false,
+    val energyModeLabel: String? = null,
 ) {
+    /** Verdadeiro quando qualquer porta, capô ou porta-malas estiver aberto. */
+    val isAnyDoorOpen: Boolean
+        get() = anyDoorOpen || !openDoorLabel.isNullOrBlank()
+
     val totalRangeKm: Int?
         get() = when {
             isBevOnly -> electricRangeKm

@@ -20,8 +20,12 @@ import android.view.Display
 import android.view.Gravity
 import android.view.Window
 import android.view.WindowManager
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -33,8 +37,14 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.bydmax.app.ClusterTelemetryBridge
 import com.bydmax.app.cluster.ClusterDiagnosticLog
+import com.bydmax.app.cluster.ClusterDisplayMode
+import com.bydmax.app.cluster.ClusterKartEngine
+import com.bydmax.app.cluster.ClusterPreferencesRepository
+import com.bydmax.app.cluster.ClusterVehicleSignalEnricher
 import com.bydmax.app.cluster.SecondaryDisplayInfo
+import com.bydmax.app.cluster.ui.ClusterSkinHost
 import com.bydmax.app.ui.theme.DashboardTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -288,18 +298,43 @@ class ClusterPresentationHost(
             }
             applyFullscreenImmersive(targetDisplay, allowSetType = true)
 
+            val preferences = ClusterPreferencesRepository.shared(context)
+            val kartEngine = ClusterKartEngine.shared
             val composeView = ComposeView(context).apply {
                 setViewTreeLifecycleOwner(this@EngineClusterPresentation)
                 setViewTreeSavedStateRegistryOwner(this@EngineClusterPresentation)
                 setContent {
                     DashboardTheme {
-                        val telemetry by telemetryBridge.telemetry.collectAsState()
+                        val rawTelemetry by telemetryBridge.telemetry.collectAsState()
+                        val config by preferences.config.collectAsState()
                         val mode by modeFlow.collectAsState()
                         val info by displayInfoFlow.collectAsState()
-                        SimpleClusterProjection(
+                        val kart by kartEngine.state.collectAsState()
+                        var signalTick by remember { mutableIntStateOf(0) }
+
+                        LaunchedEffect(Unit) {
+                            while (true) {
+                                delay(250L)
+                                signalTick++
+                            }
+                        }
+
+                        val telemetry = remember(rawTelemetry, signalTick) {
+                            ClusterVehicleSignalEnricher.enrich(rawTelemetry)
+                        }
+                        val effectiveConfig = config.copy(
+                            themeMode = preferences.resolveEffectiveThemeMode(config),
+                        )
+
+                        ClusterSkinHost(
                             telemetry = telemetry,
-                            mode = mode,
+                            config = effectiveConfig,
+                            activeDisplayMode = ClusterDisplayMode.fromClusterMode(mode.toLegacyMode()),
+                            kartState = kart,
                             displayInfo = info,
+                            onAutoCycleAdvance = {
+                                preferences.stepCenterPage(+1, telemetry.availableCenterPages())
+                            },
                         )
                     }
                 }

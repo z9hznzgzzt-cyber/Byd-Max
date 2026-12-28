@@ -10,12 +10,22 @@ import android.util.Log
 import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.bydmax.app.ClusterTelemetryBridge
 import com.bydmax.app.cluster.ClusterDiagnosticLog
+import com.bydmax.app.cluster.ClusterDisplayMode
+import com.bydmax.app.cluster.ClusterKartEngine
+import com.bydmax.app.cluster.ClusterPreferencesRepository
+import com.bydmax.app.cluster.ClusterVehicleSignalEnricher
 import com.bydmax.app.cluster.SecondaryDisplayInfo
+import com.bydmax.app.cluster.ui.ClusterSkinHost
 import com.bydmax.app.ui.theme.DashboardTheme
+import kotlinx.coroutines.delay
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -54,15 +64,40 @@ class SecondaryClusterActivity : ComponentActivity() {
         }
 
         telemetryBridge = ClusterTelemetryBridge.shared(this)
+        val preferences = ClusterPreferencesRepository.shared(this)
+        val kartEngine = ClusterKartEngine.shared
         val clusterMode = ClusterMode.fromName(intent.getStringExtra(EXTRA_CLUSTER_MODE))
 
         setContent {
             DashboardTheme {
-                val telemetry by telemetryBridge.telemetry.collectAsState()
-                SimpleClusterProjection(
+                val rawTelemetry by telemetryBridge.telemetry.collectAsState()
+                val config by preferences.config.collectAsState()
+                val kart by kartEngine.state.collectAsState()
+                var signalTick by remember { mutableIntStateOf(0) }
+
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        delay(250L)
+                        signalTick++
+                    }
+                }
+
+                val telemetry = remember(rawTelemetry, signalTick) {
+                    ClusterVehicleSignalEnricher.enrich(rawTelemetry)
+                }
+                val effectiveConfig = config.copy(
+                    themeMode = preferences.resolveEffectiveThemeMode(config),
+                )
+
+                ClusterSkinHost(
                     telemetry = telemetry,
-                    mode = clusterMode,
+                    config = effectiveConfig,
+                    activeDisplayMode = ClusterDisplayMode.fromClusterMode(clusterMode.toLegacyMode()),
+                    kartState = kart,
                     displayInfo = SecondaryDisplayInfo(available = true, displayId = activeDisplayId),
+                    onAutoCycleAdvance = {
+                        preferences.stepCenterPage(+1, telemetry.availableCenterPages())
+                    },
                 )
             }
         }
