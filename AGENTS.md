@@ -62,6 +62,20 @@ Este arquivo define o **contrato vigente e as regras permanentes** do projeto **
   2. **Como testar em 30 s:** passos práticos de verificação;
   3. **Arquivos alterados:** lista enxuta + resumo dos testes executados.
 
+## Linguagem Visual & Regras Rápidas de UI (Invioláveis)
+
+Para ajustes pequenos em telas existentes, siga estas regras diretas. Para **criar telas novas ou redesenhar módulos** (Cluster, Home, Apps, Controles, Configurações), consulte o contrato completo em `UI_SPEC.md`.
+
+- **Tipografia e toque:** `Inter` com `tnum` em números; piso **`14 sp`** na central (**`12 sp`** no cluster). Grade `8 dp`, alvos de toque **`>= 56 dp`** (`64 dp` em botões primários), espaçamento `12–16 dp` e **zero gestos ocultos** (sem swipe ou long-press obrigatórios).
+- **Cores (Dia / Noite OLED):** fundo `#F2F4F7` / `#000000`; semânticas fixas — `#00A86B` (positivo/ativo), `#E53935` (negativo/alerta/destrutivo), `#F59E0B` (atenção/HEV/exige marcha P) e `#2B82F6` (info/CarPlay/frio).
+- **Quando usar cada controle:**
+  - **Switch (`On/Off`):** opção binária instantânea (nunca 2 botões "Ligar / Desligar").
+  - **Barra de seleção (Segmented Control):** escolha exclusiva entre 2 a 4 modos (nunca radio buttons pequenos).
+  - **Botão Primário:** máx. **1 por bloco** (ação principal); **Destrutivo** em vermelho com confirmação se houver risco.
+- **Português de motorista (zero texto de engenharia na UI):** proibido expor `.rcc`, `/storage/...`, comandos ADB, nomes de pacote (`com.byd...`), `daemon`, `IPC`, `bridge`, `socket` ou logs crus fora de **Configurações → Avançado**. Botões com **1–3 palavras** e subtítulos em **1 linha**.
+- **Anatomia e camadas:** agrupar em **2 a 4 cards** (`raio 24 dp`, padding `20 dp`, gap `16 dp`), máx. 3 controles por linha. Barra superior limpa (**sem pílulas**), barra inferior em **3 blocos flutuantes** (suportando Single/Dual Zone) e papel de parede com blur pré-cacheado em todas as telas (**60 fps**).
+- **Animações:** `100–250 ms`, sempre interrompíveis (proibido `> 300 ms`). Validar layout em proporção **16:9** (`10,1"`, `12,8"`, `15,6"`) e no cluster (`8,8"` `640×240 dp` / `1920×720`).
+
 ## 7. Validação em 2 Marchas e Governança de Documentação
 
 - **Marcha rápida (iterações de desenvolvimento e `-fix.x`):** compilar e rodar **apenas os testes unitários do módulo alterado** (ex.: `.\gradlew.bat :app:compileDebugKotlin :app:testDebugUnitTest --tests "com.bydmax.app.<modulo>.*"`), evitando rodar a suite inteira e o Lint global a cada ajuste pequeno.
