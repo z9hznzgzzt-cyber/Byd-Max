@@ -16,6 +16,7 @@ Este documento organiza a evolução do **BYD Max** até a versão final **`1.0.
 - **0.7.4 (código 43)** — ✅ Concluída: estabilização do cluster no Song Pro DM-i (whitelist `{0, 16, 17, 18, 29, 35}`, bloqueio `{1, 30, 31, 41, 86, 90, 91, 92}`, diagnóstico `IntercomSdk` e recuperação limpa do `.rcc` OEM). Ver `CHANGELOG.md`.
 - **0.7.5 (código 44)** — ✅ Concluída: Suíte ADB consolidada (recuperação `Byd100fRecovery`, `BydDevToolsLauncher`, checklist de permissões e estabilidade do loopback). Ver `CHANGELOG.md`.
 - **0.7.6 (código 45)** — ✅ Concluída e validada no Song Pro: base unificada `0.7.4 + 0.7.5`, ponte opcional para CarPlay (`DiPlay`), proteção de `carplayserv` e restauração segura do CarPlay original com ciclo Bluetooth de 3 s. Ver `CHANGELOG.md`.
+- **0.7.8 (código 47)** — ✅ Concluída (validação física pendente do novo mostrador no Song Pro): `.rcc` próprio (`BYDMax07.rcc` + `OEMRestore01.rcc` + rollback), `SecondaryDisplayScreen` redesenhada (`UI_SPEC.md`), **Mostrador Minimalista** definitivo como tema único e `DashboardTheme` preview-safe. Ver `CHANGELOG.md`.
 
 ## Fase 1 — Projeção, CarPlay & Cluster Tela Cheia (`0.7.x`)
 
@@ -25,13 +26,6 @@ Este documento organiza a evolução do **BYD Max** até a versão final **`1.0.
 - **Escopo fechado:** cliente AIDL `ICarPlayBridgeV1` (`signature`), seletor multi-provedor (`CarPlay4BydMax`, `DiPlay`, nativo ou pacote customizado), tela de acesso direto com configurações essenciais e restauração segura de `carplayserv`/BT.
 - **Fora de escopo:** remoção das barras nativas Qt do cluster (`0.7.8`) e novas skins do cluster (`0.7.9`).
 - **Critério de pronto no Song Pro:** abrir/conectar o `CarPlay4BydMax` direto pelo BYD Max, alternar provedor e restaurar o CarPlay nativo + Bluetooth sem reboot.
-
-### 0.7.8 — Cluster Tela Cheia Real (`.rcc` próprio + Rollback) · ⏳ Planejada
-- **Objetivo:** eliminar as barras superior e inferior nativas do Qt no painel `1280×480` do Song Pro de forma segura e reversível.
-- **Conexão:** destrava o canvas `1280×480` 100% livre para a `0.7.9` e para o mapa nativo da `0.8.0`.
-- **Escopo fechado:** laboratório isolado em `*.lab.*` → build/aplicação do `.rcc` próprio → backup + rollback determinístico para o `.rcc` OEM → limpeza total do `lab/`.
-- **Fora de escopo:** novas skins, computador de bordo ou vídeo do CarPlay no cluster (`0.7.9`).
-- **Critério de pronto no Song Pro:** projeção em `1280×480` sem barras nativas Qt e retorno garantido ao estado de fábrica após fechar ou reiniciar.
 
 ### 0.7.9 — Experiência Completa do Cluster em Tela Cheia · ⏳ Planejada
 - **Objetivo:** aproveitar 100% da área livre do cluster combinando CarPlay, mostradores e computador de bordo em modos personalizados.

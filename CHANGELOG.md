@@ -1,5 +1,13 @@
 # Histórico do BYD Max
 
+## 0.7.8 · código 47
+
+- **Cluster Tela Cheia Real (`.rcc` próprio + Rollback — `217d6a3`):** pacotes `BYDMax07.rcc` e `OEMRestore01.rcc` embutidos em `assets/cluster_rcc/`, provisionamento automático sem sobrescrever arquivos do usuário, seletor dinâmico de `.rcc`, trava de marcha `P`, backup SHA-256, política anti-remoção em timeout e rollback OEM determinístico.
+- **Redesenho da `SecondaryDisplayScreen` (`UI_SPEC.md`):** tela simplificada com 3 blocos principais (**Iniciar/Parar Cluster**, controle segmentado **Tela Cheia / Meia Tela** e **Temas** com cartão quadrado do tema ativo em 1º lugar com borda e check verde `#00A86B`), zero jargão técnico na área principal e todos os controles técnicos (`.rcc`, Restaurar Painel Original, Grade de Calibração, Safe Area e diagnóstico) recolhidos em **Avançado**.
+- **Mostrador Minimalista definitivo (tema único):** substituição do layout diagnóstico simples e remoção dos temas legados (`Sport Dual-Dial`, `Telemetria Clean` e `Modo Kart`). Fundo `#000000` (OLED) / `#FFFFFF` (Claro) seguindo `DARK`/`LIGHT`/`AUTO`, barra superior compacta (porta aberta em vermelho, hora `HH:mm`, marcha `P/R/N/D`, balão **Eco** verde com folha / **Sport** vermelho com bandeira, modo de energia `EV` verde / `EV` azul = Só EV / `HEV` amarelo, temp. externa e setas), velocidade tabular com `km/h` ao lado, barra horizontal de consumo/regeneração com marcador de zero e card vítreo inferior adaptativo (híbrido com autonomia a gasolina e galão amarelo/`< 20%` vermelho vs. 100% elétrico ocultando o bloco de combustível).
+- **Compose Preview & Design System:** adição de `UI_SPEC.md` (`28d8858`), `DashboardTheme` preview-safe (`LocalInspectionMode` + `BydUiSpecColors`) e anotações `@BydCentralPreviews` (`1024×576`, `1280×720` Dark/Light, `1536×864`, `720×1280`) e `@BydClusterPreviews` (`640×240`, `960×360`).
+- **Validação:** cobertura unitária adicionada em `MinimalClusterAndScreenTest` e `DashboardThemePreviewTest`, suite completa `:app:testDebugUnitTest`, `:app:lintDebug` e APK debug assinado verificados. Validação física pendente no Song Pro DM-i para o novo Mostrador Minimalista.
+
 ## 0.7.6 · código 45
 
 - **Base unificada (`0.7.4` + `0.7.5`):** merge de `483d893` (`v0.7.4`) e `78c6833` (`0.7.5`) em `256db0c`.
