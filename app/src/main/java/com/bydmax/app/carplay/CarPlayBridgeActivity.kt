@@ -8,25 +8,35 @@ import androidx.compose.runtime.getValue
 import com.bydmax.app.ui.theme.DashboardTheme
 
 /**
- * Tela isolada em Kotlin + Jetpack Compose para a ponte opcional Apple CarPlay via DiPlay.
+ * Tela isolada em Kotlin + Jetpack Compose para gerenciamento multi-provedor do Apple CarPlay (v0.7.7).
  */
 class CarPlayBridgeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val manager = DiPlayBridgeManager.shared(this)
+        val manager = CarPlayProviderManager.shared(this)
         manager.refresh()
 
         setContent {
             DashboardTheme {
-                val state by manager.state.collectAsState()
+                val state by manager.uiState.collectAsState()
                 CarPlayBridgeScreen(
                     state = state,
                     onBack = { finish() },
                     onRefresh = { manager.refresh() },
-                    onPauseStockCarPlay = { manager.pauseStockCarPlayAsync() },
-                    onRestoreStockCarPlay = { manager.restoreStockCarPlayAsync() },
+                    onSelectProvider = { manager.onSelectProvider(it) },
+                    onSelectOtherApp = { manager.onSelectOtherApp(it) },
+                    onRequestHideNative = { manager.onRequestHideNativeOriginal() },
+                    onConfirmHideNativeFromSwitch = { manager.onConfirmHideNativeFromDialog() },
+                    onCancelHideNativeFromSwitch = { manager.onCancelHideNativeFromDialog() },
+                    onConfirmHideNativeExplain = { manager.onConfirmHideNativeExplain() },
+                    onConfirmRestoreNativeOnSwitch = { manager.onConfirmRestoreNativeOnSwitch() },
+                    onDismissDialog = { manager.onDismissDialog() },
+                    onOpenCarPlay = { manager.openSelectedCarPlay() },
+                    onToggleConnection = { manager.toggleCompanionConnection() },
+                    onOpenCompanionSettings = { manager.openCompanionSettings() },
+                    onApplyConfig = { manager.applyCompanionConfig(it) },
                     onGrantWriteSettings = { manager.grantDiPlayWriteSettingsAsync() },
-                    onOpenDiPlay = { manager.openDiPlay() },
+                    onRestoreOriginalCarPlay = { manager.restoreOriginalCarPlayAsync() },
                 )
             }
         }
@@ -34,6 +44,6 @@ class CarPlayBridgeActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        DiPlayBridgeManager.shared(this).refresh()
+        CarPlayProviderManager.shared(this).refresh()
     }
 }

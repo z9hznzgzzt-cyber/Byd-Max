@@ -104,6 +104,7 @@ class StockCarPlayManager(
     private val snapshotStore: CarPlayBridgeSnapshotStore? = null,
     private val sleepMs: (Long) -> Unit = { Thread.sleep(it) },
     private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val prepareHandoverToStock: (() -> Boolean)? = null,
 ) {
     /**
      * Pausa `com.byd.carplay.ui` para o usuário 0 de forma reversível (ação avançada).
@@ -147,6 +148,9 @@ class StockCarPlayManager(
     fun restoreStockCarPlay(): CarPlayActionResult {
         safetyBlockMessage(safetyProvider())?.let { return CarPlayActionResult(false, message = it) }
         val executed = mutableListOf<String>()
+
+        // 0. Avisa o CarPlay Atualizado (IPC) antes da restauração, se o gancho estiver registrado.
+        runCatching { prepareHandoverToStock?.invoke() }
 
         // 1. Encerra DiPlay para liberar qualquer socket RFCOMM/iAP2 concorrente (best-effort).
         val stopDiPlayCmd = buildForceStopCommand(DIPLAY_PACKAGE)

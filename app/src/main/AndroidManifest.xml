@@ -41,6 +41,7 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.BYDAUTO_STATISTIC_COMMON" />
     <uses-permission android:name="android.permission.BYDAUTO_STATISTIC_GET" />
+    <uses-permission android:name="com.bydmax.permission.CARPLAY_BRIDGE" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <queries>
         <package android:name="com.byd.mediacenter" />
@@ -50,7 +51,11 @@
         <package android:name="com.byd.byddevelopmenttools" />
         <package android:name="com.byd.appstartmanagement" />
         <package android:name="com.byd.carplay.ui" />
+        <package android:name="com.bydmax.carplay" />
         <package android:name="com.shihab.diplay" />
+        <intent>
+            <action android:name="com.bydmax.carplay.action.BIND_BRIDGE_V1" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
