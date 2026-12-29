@@ -19,6 +19,7 @@ Este documento organiza a evolução do **BYD Max** até a versão final **`1.0.
 - **0.7.7 (código 46)** — ✅ Concluída e consolidada na `main`: ecossistema CarPlay com contrato AIDL `ICarPlayBridgeV1` (`signature`), `CarPlay4BydMax` independente e seletor multi-provedor (`Nativo`, `Atualizado`, `Outros`), pop-ups de ocultar/restaurar, sync `getConfig`/`applyConfig` e gancho `setClusterTarget`. Ver `CHANGELOG.md`.
 - **0.7.8 (código 47)** — ✅ Concluída e consolidada na `main`: Cluster Tela Cheia Real com `BYDMax07.rcc`, `OEMRestore01.rcc`, contrato Clean-Room e rollback seguro; `SecondaryDisplayScreen` redesenhada (`UI_SPEC.md`), **Mostrador Minimalista** definitivo como tema único e `DashboardTheme` preview-safe. Ver `CHANGELOG.md`.
 - **0.7.9 (código 48)** — ✅ Concluída e consolidada na `main`: experiência completa do cluster em tela cheia com redesign `UI_SPEC.md`, 1º mostrador minimalista, modo híbrido com CarPlay (stream `111` + Turn-by-Turn ao vivo em escala nativa `100%`), retorno do Computador de Bordo pelo volante, alerta próprio de porta aberta e **Configurações do CarPlay em 2 telas** com reconexão segura sob confirmação. Ver `CHANGELOG.md`.
+- **0.8.0 (código 49)** — ✅ Concluída e consolidada na `main`: Design System base (`BydWindowSizeClass`, `GlassCard`, `InnerSurfaceTile`, `GlassCapsule`, `coloredAmbientGlow`, `tactilePressScale`), novo shell responsivo (`10,1"`–`15,6"` + fila única no retrato), barra superior limpa (EV `%` vs. Híbrido autonomia combinada, bateria verde só carregando, nome do dispositivo CarPlay/BT, ícones modernos `Canvas`), barra inferior em 3 cápsulas, Início limpa para `0.8.3` e tela cheia **Bem-vindo ao BYD Max** (`ReleaseNotesCatalog.kt`). Ver `CHANGELOG.md`.
 
 ## Fase 1 — Projeção, CarPlay & Cluster Tela Cheia (`0.7.x`) · ✅ Concluída e consolidada na `main`
 
@@ -35,14 +36,11 @@ Todas as entregas da Fase 1 estão concluídas e consolidadas na `main` (`v0.7.9
 - **Multi-Tela desde o dia 1:** toda tela nasce responsiva em Kotlin + Jetpack Compose (`UI_SPEC.md`) para as classes `10,1"` Compacta, `12,8"` Regular e `15,6"` Ampla, respeitando `EXIST_ROTATION` e alvos `>= 56 dp` (sem versão separada de adaptação posterior).
 - **Separação de domínio:** **Controles** unifica travas, ajustes do veículo (em interface visual do carro) e climatização; **Configurações** fica exclusiva da launcher e do app (Motorista vs. `Avançado`).
 
-### 0.8.0 — Tela de Início + Barra de Tarefas · 🚧 Em andamento
+### 0.8.0 — Tela de Início + Barra de Tarefas · ✅ Concluída
 - **Objetivo:** estrear a linguagem visual definitiva (`UI_SPEC.md`) na tela **Início** e na navegação global do app, conectando diretamente o Cluster e o CarPlay concluídos na `0.7.9`.
-- **Conexão:** entrega o shell Compose responsivo (`10,1"`–`15,6"`) sobre o qual todas as telas da `0.8.x` serão construídas sem retrabalho.
-- **Escopo fechado:** barra superior limpa (sem pílulas), barra inferior flutuante em 3 blocos (`Início / CarPlay / Apps` | `A/C Single/Dual Zone + 3 atalhos` | `Música + Controles`) e nova tela **Início** responsiva (`10,1"`–`15,6"`), integrada ao Cluster e ao CarPlay da `0.7.9`.
-- **Fora de escopo:** papel de parede global/temas avançados (`0.8.1`), redesenho de Controles/Climatização (`0.8.2`) e widgets de terceiros (`0.8.3`).
-- **Critério de pronto no Song Pro:** navegar entre Início, CarPlay, Apps e Controles pela nova barra flutuante sem cortes nas classes `10,1"`–`15,6"` (`@Preview` + validação no carro) e alvos `>= 56 dp`.
+- **Resumo:** entregue em `feature/v0.8.0-home-dock` (código `49`). Ver detalhes em `CHANGELOG.md`.
 
-### 0.8.1 — Temas, Cores & Papel de Parede Global · ⏳ Planejada
+### 0.8.1 — Temas, Cores & Papel de Parede Global · 🚧 Em andamento
 - **Objetivo:** unificar a personalização visual do app com paletas Dia/Noite OLED, cores de destaque e papel de parede global fluido em todas as telas.
 - **Conexão:** veste toda a casca Compose criada na `0.8.0` e prepara o sistema visual usado em `0.8.2–0.8.5`.
 - **Escopo fechado:** paletas Dia/Noite OLED, cores de destaque, papel de parede global com blur pré-cacheado (**60 fps**) em todas as telas (`wallpaper_home_blur` / `wallpaper_deep_blur`) e tela/opções de personalização visual.

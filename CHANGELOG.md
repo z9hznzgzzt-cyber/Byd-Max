@@ -1,5 +1,15 @@
 # Histórico do BYD Max
 
+## 0.8.0 · código 49
+
+- **Design System Base (`ui/theme/` — `UI_SPEC.md`):** `BydWindowSizeClass` (`Compact` `1024×576 dp`, `Regular` `1280×720 dp`, `Wide` `1536×864 dp`) com suporte a `EXIST_ROTATION`; `GlassCard`, `InnerSurfaceTile` e `GlassCapsule` com profundidade tonal Dia (`#F2F4F7`) / Noite OLED (`#000000`) e borda especular `1 dp`; `Modifier.coloredAmbientGlow(color)` (`drawBehind` + `Brush.radialGradient`, 60 fps); `Modifier.tactilePressScale()` (`1.0f → 0.96f` em `110 ms`, retorno interrompível `160 ms`); e `@BydCentralPreviews` em Dia e Noite OLED para `10,1"`, `12,8"`, `15,6"` e retrato.
+- **Novo Shell Visual (`ui/shell/` + `HomeShellBridge.kt`):**
+  - **Barra superior limpa (`40 dp`, zero pílulas):** esquerda (motorista): relógio tabular (`tnum`), marcha (`P/R/N/D`), modo (`EV`/`HEV`) e velocidade exibida apenas em `D`; direita: nome do dispositivo conectado via CarPlay/Bluetooth em pílula translúcida azul-claro (oculto quando desconectado), temperatura externa, ícones modernos em `Canvas` (`GPS`, `Wi-Fi` concêntrico 3 níveis em tempo real, `Bluetooth` neutro, `Celular` 4 barras, `Modo avião`) e energia adaptativa (**EV:** ícone de bateria + `%`; **Híbrido:** autonomia combinada `km`/`mi`, bateria verde com raio apenas quando carregando).
+  - **Barra inferior em 3 cápsulas `CircleShape` flutuantes e espaçadas (`>= 56 dp`):** *Esquerda:* **Início**, **CarPlay** (aberto no shell novo) e **Apps**; *Centro:* Dual/Single Zone com `−` azul (`#2B82F6`) / `+` vermelho (`#E53935`) + 3 botões circulares (`A/C`, Desembaçador, Recirculação); *Direita:* música atual (toque abre o player ativo) + `Play/Pause` verde vivo no modo escuro + divisor + **Controles**. No **retrato (`720×1280 dp`)**, tudo em **fila única** com botão compacto de **termômetro** abrindo o A/C.
+- **Tela de Início (Palco Limpo):** área central responsiva (`10,1"`–`15,6"`) pronta para receber widgets reais (`AppWidgetHost`) na `0.8.3`, sem cards fixos descartáveis.
+- **Tela cheia "Bem-vindo ao BYD Max" (`ui/welcome/`):** substitui o antigo pop-up (`ReleaseNotice`), exibida 1× após atualizar `versionCode` e reabrível em **Configurações → Sobre → Novidades e o que testar**. Fonte única `ReleaseNotesCatalog.kt` em português de motorista, 2 cards limpos (*Novidades* e *O que testar*) sem caixas internas e botão primário **Continuar** (`64 dp`, `CircleShape`, glow verde único + sombra externa difusa em 3 camadas).
+- **Validação:** testes unitários `com.bydmax.app.ui.*` (`BydDesignSystemTest`, `HomeShellTest`, `WelcomeScreenTest`) e prévias visuais verificadas no Android Compose Preview (`10,1"`, `12,8"`, `15,6"` e retrato).
+
 ## 0.7.9 · código 48
 
 - **Unificação `0.7.7 + 0.7.8`:** consolidação da ponte `ICarPlayBridgeV1` (`0.7.7`) com o cluster Tela Cheia Real `.rcc` Clean-Room (`0.7.8`) preservando integralmente todas as travas fail-closed (Canal 8 restrito, `cmdId=2/3/4` bloqueados, Marcha `P`, SHA-256, anti-remoção em timeout `cmdId=1005`, `bydmax_mode.png` sem tocar em `dasharc-*.png`, whitelist `{0, 16, 17, 18, 29, 35}` e rate-limit `1100 ms`).

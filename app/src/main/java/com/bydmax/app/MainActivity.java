@@ -115,6 +115,21 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     private final ReleaseNotice notice=new ReleaseNotice();
     void releaseNotes(){notice.show(this,theme,true);}
     private ThemeManager theme;
+    private HomeShellBridge homeShell;
+    private android.widget.FrameLayout welcomeOverlayHost;
+    private final OnBackPressedCallback carPlayBack = new OnBackPressedCallback(false) {
+        @Override public void handleOnBackPressed() {
+            if (homeShell != null) homeShell.setRoute(com.bydmax.app.ui.shell.ShellRoute.HOME);
+        }
+    };
+    android.widget.FrameLayout welcomeHost() { return welcomeOverlayHost; }
+    void onWelcomeVisibilityChanged(boolean visible) { /* reservado para foco/acessibilidade */ }
+    private void syncHomeShellVisibility() {
+        if (homeShell == null || dashboard == null) return;
+        boolean show = dashboard.selectedTab() == 0 && !ValetManager.shared(this).isActive();
+        homeShell.setVisible(show);
+        carPlayBack.setEnabled(show && homeShell.getRoute() == com.bydmax.app.ui.shell.ShellRoute.CARPLAY);
+    }
     ValetUi.ActiveScreen valetActiveScreen;
     private Personalization customization;
     private WallpaperModel photos;
@@ -298,6 +313,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         boolean valetActive = ValetManager.shared(this).isActive();
         int barColor = valetActive ? ValetUi.resolveActiveTheme(p).background : p.base;
         if (valetActiveScreen != null) valetActiveScreen.applyTheme(p);
+        if (homeShell != null) homeShell.updateBackdrop(p, wallpaper);
         getWindow().setStatusBarColor(barColor);
         getWindow().setNavigationBarColor(barColor);
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
@@ -374,6 +390,24 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         host.addView(content, new android.widget.FrameLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+        homeShell = new HomeShellBridge(
+                this,
+                theme,
+                () -> dashboard.selectTab(2),
+                () -> dashboard.openVehicle(0),
+                () -> dashboard.openVehicle(1),
+                route -> carPlayBack.setEnabled(
+                        homeShell.getView().getVisibility() == View.VISIBLE &&
+                                route == com.bydmax.app.ui.shell.ShellRoute.CARPLAY));
+        dashboard.onTabChanged = tab -> syncHomeShellVisibility();
+        host.addView(homeShell.getView(), new android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+        welcomeOverlayHost = new android.widget.FrameLayout(this);
+        welcomeOverlayHost.setVisibility(View.GONE);
+        host.addView(welcomeOverlayHost, new android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT));
         host.addView(valetActiveScreen.root, new android.widget.FrameLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT));
@@ -384,6 +418,8 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             content.setPadding(margin + stable.left, margin + stable.top,
                     margin + stable.right, margin + stable.bottom);
+            homeShell.getView().setPadding(stable.left, stable.top, stable.right, stable.bottom);
+            welcomeOverlayHost.setPadding(stable.left, stable.top, stable.right, stable.bottom);
             valetActiveScreen.root.setPadding(valetPad + stable.left, valetPad + stable.top,
                     valetPad + stable.right, valetPad + stable.bottom);
             return insets;
@@ -405,6 +441,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         findViewById(R.id.enter_immersive).setOnClickListener(view -> setDashboardImmersive(!immersive));
         getOnBackPressedDispatcher().addCallback(this, homeBack);
         homeBack.setEnabled(HomeMode.launched(getIntent()));
+        getOnBackPressedDispatcher().addCallback(this, carPlayBack);
         getOnBackPressedDispatcher().addCallback(this, exitImmersive);
         getOnBackPressedDispatcher().addCallback(this, backDetail);
         getOnBackPressedDispatcher().addCallback(this, valetBack);
@@ -423,6 +460,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         }
         VehicleCommandController.shared.simulation(demo,demoSpeed.getProgress());
         if(state==null) openClimateIntent(getIntent());
+        syncHomeShellVisibility();
         setDashboardImmersive(theme.fullscreen());
         updateTrips();
     }
@@ -520,7 +558,11 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         com.bydmax.app.adb.AdbBootstrapManager.updateVehicleMotion(
                 latestVehicle == null ? null : latestVehicle.speed, isMoving);
         if (isMoving) dashboard.launcher.finishEditing();
-        dashboard.updateLiveSpeed(shownSpeed, demo ? mockRepository.read() : latestVehicle, demo);
+        VehicleSnapshot currentSnap = demo ? mockRepository.read() : latestVehicle;
+        dashboard.updateLiveSpeed(shownSpeed, currentSnap, demo);
+        if (homeShell != null) {
+            homeShell.updateTelemetry(currentSnap, shownSpeed >= 0 ? shownSpeed : null, demo);
+        }
         if (valetActiveScreen != null) {
             ValetManager valet = ValetManager.shared(this);
             if (valet.isActive()) {
@@ -559,6 +601,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                 dashboard.root.setVisibility(View.VISIBLE);
             }
         }
+        syncHomeShellVisibility();
         paintTheme();
     }
 
@@ -607,6 +650,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         startTaskbar();
         dashboard.rail.start();
         dashboard.launcher.start();
+        if (homeShell != null) homeShell.start();
         handler.post(telemetryTick);
         updateTrips();
         if (demo) showDemo();
@@ -621,6 +665,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         VehicleFeed.from(this).unsubscribe(reading);
         dashboard.launcher.stop();
         dashboard.rail.stop();
+        if (homeShell != null) homeShell.stop();
         engineSound.stop();
         handler.removeCallbacks(telemetryTick);
         stopGps();
