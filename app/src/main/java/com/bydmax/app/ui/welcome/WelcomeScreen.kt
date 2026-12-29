@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +68,7 @@ fun WelcomeScreen(
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
     wallpaperBitmap: ImageBitmap? = null,
+    wallpaperPainter: Painter? = null,
     gradientColors: List<Color>? = null,
     darkTheme: Boolean = !MaterialTheme.colors.isLight,
 ) {
@@ -93,6 +95,7 @@ fun WelcomeScreen(
         darkTheme = darkTheme,
         deepBlurVeil = true,
         wallpaperBitmap = wallpaperBitmap,
+        wallpaperPainter = wallpaperPainter,
         gradientColors = gradientColors,
     ) {
         Column(

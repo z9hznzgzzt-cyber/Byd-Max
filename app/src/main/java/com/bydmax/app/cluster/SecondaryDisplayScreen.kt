@@ -77,13 +77,21 @@ import com.bydmax.app.cluster.ui.ClusterSemanticColors
 import com.bydmax.app.ui.theme.BydCentralPreviews
 import com.bydmax.app.ui.theme.DashboardTheme
 
+/** Mostradores exibidos na UI (`Clássico Digital` removido do seletor). */
+val VISIBLE_CLUSTER_SKINS: List<ClusterSkinId> = listOf(
+    ClusterSkinId.MINIMAL,
+    ClusterSkinId.DUAL,
+    ClusterSkinId.CARPLAY_FULL,
+    ClusterSkinId.CARPLAY_HYBRID,
+)
+
 /**
  * Ordena os temas do Cluster garantindo que o tema ativo apareça sempre em primeiro lugar,
  * preservando a ordem relativa dos demais temas.
  */
 fun orderClusterSkinsWithActiveFirst(
     activeSkin: ClusterSkinId,
-    allSkins: List<ClusterSkinId> = ClusterSkinId.entries,
+    allSkins: List<ClusterSkinId> = VISIBLE_CLUSTER_SKINS,
 ): List<ClusterSkinId> {
     if (activeSkin !in allSkins) return allSkins
     return listOf(activeSkin) + allSkins.filter { it != activeSkin }
@@ -1270,7 +1278,7 @@ private fun ClusterThemeSquareCard(
 }
 
 @Composable
-private fun ThemeMiniaturePreview(
+fun ThemeMiniaturePreview(
     skin: ClusterSkinId,
     isDark: Boolean,
 ) {

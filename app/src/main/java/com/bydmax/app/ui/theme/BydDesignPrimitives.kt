@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
@@ -127,17 +128,31 @@ fun GlassCard(
     darkTheme: Boolean = !MaterialTheme.colors.isLight,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val glassLevel = LocalBydGlassLevel.current
+    val cardAlpha = if (darkTheme) glassLevel.cardAlphaNight else glassLevel.cardAlphaDay
     val surfaceColor = if (darkTheme) {
-        BydUiSpecColors.DarkElevated.copy(alpha = 0.88f)
+        BydUiSpecColors.DarkElevated.copy(alpha = cardAlpha)
     } else {
-        BydUiSpecColors.LightElevated.copy(alpha = 0.86f)
+        BydUiSpecColors.LightElevated.copy(alpha = cardAlpha)
     }
-    val topSpecColor = if (darkTheme) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.96f)
-    val midSpecColor = if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.42f)
-    val bottomSpecColor = if (darkTheme) Color.White.copy(alpha = 0.03f) else Color(0xFFCBD5E1).copy(alpha = 0.36f)
+    val topSpecColor = if (darkTheme) {
+        Color.White.copy(alpha = (0.16f + glassLevel.specBorderBoost).coerceAtMost(0.45f))
+    } else {
+        Color.White.copy(alpha = (0.96f + glassLevel.specBorderBoost).coerceAtMost(1f))
+    }
+    val midSpecColor = if (darkTheme) {
+        Color.White.copy(alpha = (0.06f + glassLevel.specBorderBoost * 0.45f).coerceAtMost(0.24f))
+    } else {
+        Color.White.copy(alpha = (0.42f + glassLevel.specBorderBoost * 0.9f).coerceAtMost(0.85f))
+    }
+    val bottomSpecColor = if (darkTheme) {
+        Color.White.copy(alpha = (0.03f + glassLevel.specBorderBoost * 0.35f).coerceAtMost(0.16f))
+    } else {
+        Color(0xFFCBD5E1).copy(alpha = 0.36f)
+    }
     val elevation = if (darkTheme) 8.dp else 10.dp
     val shadowSpot = if (darkTheme) Color.Black.copy(alpha = 0.70f) else Color(0xFF0F172A).copy(alpha = 0.14f)
-    val borderBrush = remember(darkTheme) {
+    val borderBrush = remember(darkTheme, glassLevel) {
         Brush.verticalGradient(
             0f to topSpecColor,
             0.35f to midSpecColor,
@@ -184,16 +199,19 @@ fun InnerSurfaceTile(
     contentAlignment: Alignment = Alignment.CenterStart,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val glassLevel = LocalBydGlassLevel.current
     val fill = if (darkTheme) {
-        BydUiSpecColors.DarkSubtle.copy(alpha = 0.80f)
+        BydUiSpecColors.DarkSubtle.copy(alpha = glassLevel.tileAlphaNight)
     } else {
-        BydUiSpecColors.LightCanvas.copy(alpha = 0.86f)
+        BydUiSpecColors.LightCanvas.copy(alpha = glassLevel.tileAlphaDay)
     }
-    val borderBrush = remember(darkTheme) {
+    val borderBrush = remember(darkTheme, glassLevel) {
         Brush.verticalGradient(
             listOf(
-                if (darkTheme) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.90f),
-                if (darkTheme) Color.White.copy(alpha = 0.02f) else BydUiSpecColors.LightDivider.copy(alpha = 0.70f),
+                if (darkTheme) Color.White.copy(alpha = (0.10f + glassLevel.specBorderBoost * 0.6f).coerceAtMost(0.28f))
+                else Color.White.copy(alpha = 0.92f),
+                if (darkTheme) Color.White.copy(alpha = (0.02f + glassLevel.specBorderBoost * 0.3f).coerceAtMost(0.12f))
+                else BydUiSpecColors.LightDivider.copy(alpha = 0.70f),
             ),
         )
     }
@@ -254,12 +272,19 @@ fun GlassCapsule(
     contentPadding: PaddingValues = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val bg = if (darkTheme) BydUiSpecColors.DarkGlassControlBg else BydUiSpecColors.LightGlassControlBg
-    val borderBrush = remember(darkTheme) {
+    val glassLevel = LocalBydGlassLevel.current
+    val bg = if (darkTheme) {
+        Color(0xFF1A1F28).copy(alpha = glassLevel.capsuleAlphaNight)
+    } else {
+        Color.White.copy(alpha = glassLevel.capsuleAlphaDay)
+    }
+    val borderBrush = remember(darkTheme, glassLevel) {
         Brush.verticalGradient(
             listOf(
-                if (darkTheme) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.96f),
-                if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFF94A3B8).copy(alpha = 0.32f),
+                if (darkTheme) Color.White.copy(alpha = (0.22f + glassLevel.specBorderBoost * 0.8f).coerceAtMost(0.45f))
+                else Color.White.copy(alpha = 0.98f),
+                if (darkTheme) Color.White.copy(alpha = (0.08f + glassLevel.specBorderBoost * 0.4f).coerceAtMost(0.22f))
+                else Color(0xFF94A3B8).copy(alpha = 0.32f),
             ),
         )
     }
@@ -293,16 +318,19 @@ fun BydWallpaperBackdrop(
     darkTheme: Boolean = !MaterialTheme.colors.isLight,
     deepBlurVeil: Boolean = false,
     wallpaperBitmap: ImageBitmap? = null,
+    wallpaperPainter: Painter? = null,
     gradientColors: List<Color>? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val glassLevel = LocalBydGlassLevel.current
     val baseColor = if (darkTheme) BydUiSpecColors.DarkCanvas else BydUiSpecColors.LightCanvas
-    val veilColor = when {
-        darkTheme && deepBlurVeil -> BydUiSpecColors.DarkVeilDeep
-        darkTheme -> BydUiSpecColors.DarkVeilHome
-        deepBlurVeil -> BydUiSpecColors.LightVeilDeep
-        else -> BydUiSpecColors.LightVeilHome
+    val veilAlpha = when {
+        darkTheme && deepBlurVeil -> glassLevel.deepVeilAlphaNight
+        darkTheme -> glassLevel.homeVeilAlphaNight
+        deepBlurVeil -> glassLevel.deepVeilAlphaDay
+        else -> glassLevel.homeVeilAlphaDay
     }
+    val veilColor = (if (darkTheme) Color.Black else BydUiSpecColors.LightCanvas).copy(alpha = veilAlpha)
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -312,6 +340,15 @@ fun BydWallpaperBackdrop(
             wallpaperBitmap != null -> {
                 Image(
                     bitmap = wallpaperBitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(modifier = Modifier.fillMaxSize().background(veilColor))
+            }
+            wallpaperPainter != null -> {
+                Image(
+                    painter = wallpaperPainter,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -329,37 +366,7 @@ fun BydWallpaperBackdrop(
                 }
             }
             else -> {
-                // Estúdio Limpo com iluminação tonal suave sem borda circular visível (60 fps).
-                val ambientTop = if (darkTheme) {
-                    Color(0xFF0B1220).copy(alpha = 0.55f)
-                } else {
-                    Color(0xFFE3E9F2).copy(alpha = 0.65f)
-                }
-                val ambientCorner = if (darkTheme) {
-                    BydUiSpecColors.Info.copy(alpha = 0.12f)
-                } else {
-                    BydUiSpecColors.Info.copy(alpha = 0.10f)
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .drawBehind {
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    0f to ambientTop,
-                                    0.55f to Color.Transparent,
-                                    1f to Color.Transparent,
-                                ),
-                            )
-                            drawRect(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(ambientCorner, Color.Transparent),
-                                    center = Offset(size.width * 0.18f, size.height * 0.20f),
-                                    radius = size.maxDimension * 0.65f,
-                                ),
-                            )
-                        },
-                )
+                // Estúdio / Puro sólido sem textura pesada (60 fps).
             }
         }
         content()

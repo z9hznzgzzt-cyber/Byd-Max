@@ -18,7 +18,7 @@ import com.bydmax.app.ui.theme.DashboardShapes
 internal object AutomationUi {
     @JvmStatic fun render(owner: MainActivity, parent: LinearLayout) {
         val view = ComposeView(owner)
-        val scroll = owner.findViewById<android.view.View>(R.id.detail_scroll)
+        val scroll = parent
         val inset = ThemeViews.dp(parent, 26)
         parent.addView(view, -1, (scroll.height - inset).coerceAtLeast(1))
         val listener = android.view.View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->

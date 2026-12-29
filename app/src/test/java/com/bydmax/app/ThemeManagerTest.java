@@ -150,54 +150,6 @@ public class ThemeManagerTest {
         }
     }
 
-    @Test @Config(qualifiers="w960dp-h540dp-land")
-    public void splitAndContrast() {
-        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            scenario.onActivity(a -> a.findViewById(R.id.tab_settings).performClick());
-            scenario.onActivity(a -> {
-                View left = a.findViewById(R.id.settings_home);
-                View right = a.findViewById(R.id.settings_detail);
-                assertTrue(left.isShown() && right.isShown());
-                assertTrue(left.getRight() < right.getLeft());
-                assertTrue(left.getWidth() < right.getWidth());
-                assertFalse(a.findViewById(R.id.settings_back).isShown());
-                View title = a.findViewById(R.id.detail_title);
-                assertSame(right,title.getParent());
-                for (Mode mode : new Mode[]{Mode.DARK,Mode.OLED}) {
-                    right.findViewWithTag(mode).performClick();
-                    Palette p = theme.resolve(0);
-                    View menu = a.findViewById(R.id.personalize);
-                    assertEquals(p.ink,((android.widget.TextView)menu.findViewById(R.id.category_title)).getCurrentTextColor());
-                    assertEquals(p.accent,java.util.Objects.requireNonNull(((android.graphics.drawable.GradientDrawable)
-                            menu.getBackground()).getColor()).getDefaultColor());
-                    assertEquals(8,Accent.values().length);
-                    for (Accent color : Accent.values()) {
-                        android.widget.Button choice = right.findViewWithTag(color);
-                        assertNull(choice.getCompoundDrawables()[0]);
-                        assertEquals(4,((ViewGroup)choice.getParent()).getChildCount());
-                    }
-                    for (Enum<?> tag : new Enum<?>[]{mode,theme.accent(),theme.background(),Mode.LIGHT,
-                            theme.gauge(),theme.clock(),theme.railOpacity(),theme.transparency()}) {
-                        if (tag instanceof Gauge) a.findViewById(R.id.gauge_settings).performClick();
-                        if (tag instanceof Clock) a.findViewById(R.id.rail_settings).performClick();
-                        if (tag instanceof Transparency) a.findViewById(R.id.global_dock).performClick();
-                        android.widget.Button b = right.findViewWithTag(tag);
-                        boolean chosen = tag != Mode.LIGHT;
-                        assertEquals(chosen,b.isSelected());
-                        assertEquals(chosen ? p.ink : p.text,b.getCurrentTextColor());
-                        android.graphics.drawable.GradientDrawable bg =
-                                (android.graphics.drawable.GradientDrawable)b.getBackground();
-                        assertEquals(chosen ? p.accent : p.button,java.util.Objects.requireNonNull(bg.getColor()).getDefaultColor());
-                    }
-                    a.findViewById(R.id.personalize).performClick();
-                }
-                a.findViewById(R.id.hidden_apps).performClick();
-                assertTrue(left.isShown() && right.isShown());
-                assertTrue(a.findViewById(R.id.hidden_apps).isSelected());
-            });
-        }
-    }
-
     @Test public void railIndependentFromGlobal() {
         theme.reset();
         assertEquals(214, theme.railAlpha());
@@ -210,45 +162,5 @@ public class ThemeManagerTest {
         theme.reset();
         theme.set(Mode.OLED);
         assertEquals(255, theme.railAlpha());
-    }
-
-    @Test @Config(qualifiers="w360dp-h800dp-port")
-    public void narrowLayoutOpensPersonalization() {
-        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            scenario.onActivity(a -> {
-                View info = a.findViewById(R.id.open_diagnostics);
-                assertTrue(info.getRight() <= ((View)info.getParent()).getWidth());
-                a.findViewById(R.id.tab_settings).performClick();
-                a.findViewById(R.id.personalize).performClick();
-                View decor = a.findViewById(R.id.settings_detail);
-                a.findViewById(R.id.gauge_settings).performClick();
-                decor.findViewWithTag(Gauge.MINIMAL).performClick();
-                assertEquals(Gauge.MINIMAL, theme.gauge());
-            });
-        }
-    }
-
-    @Test @Config(qualifiers="w960dp-h540dp-land")
-    public void previewSurvivesRecreation() {
-        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            scenario.onActivity(a -> {
-                a.findViewById(R.id.tab_settings).performClick();
-                a.findViewById(R.id.personalize).performClick();
-                ViewGroup decor = a.findViewById(R.id.settings_detail);
-                decor.findViewWithTag(Mode.OLED).performClick();
-                a.findViewById(R.id.gauge_settings).performClick();
-                decor.findViewWithTag(Gauge.ANALOG).performClick();
-                assertEquals(Color.BLACK, a.getWindow().getStatusBarColor());
-            });
-            scenario.recreate();
-            scenario.onActivity(a -> {
-                assertTrue(a.findViewById(R.id.settings_detail).isShown());
-                View decor = a.findViewById(R.id.settings_detail);
-                assertTrue(decor.findViewWithTag(Gauge.ANALOG).isSelected());
-                assertTrue(decor.findViewWithTag("gauge_preview").getHeight() >= ThemeViews.dp(decor,90));
-                a.findViewById(R.id.personalize).performClick();
-                assertTrue(decor.findViewWithTag(Mode.OLED).isSelected());
-            });
-        }
     }
 }

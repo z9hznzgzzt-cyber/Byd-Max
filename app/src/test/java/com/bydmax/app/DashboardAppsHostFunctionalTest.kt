@@ -52,21 +52,6 @@ class DashboardAppsHostFunctionalTest {
         assertEquals(2,catalog.ordered(rows).size)
     }
 
-    @Test fun hiddenPageAndBack() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { a ->
-                a.findViewById<View>(R.id.tab_settings).performClick()
-                a.findViewById<View>(R.id.hidden_apps).performClick()
-            }
-            scenario.recreate()
-            scenario.onActivity { a ->
-                assertTrue(a.findViewById<View>(R.id.settings_detail).isShown)
-                a.onBackPressedDispatcher.onBackPressed()
-                assertTrue(a.findViewById<View>(R.id.settings_home).isShown)
-            }
-        }
-    }
-
     @Test fun onlyRecentPositiveReadingsBlockEditing() {
         fun speed(value: Double?, age: Long = 0) = MainActivity.confirmedMotion(
             VehicleSnapshot(10000 - age, value, null, null, null, null, null, null, null, null, null, null),
@@ -78,34 +63,6 @@ class DashboardAppsHostFunctionalTest {
         assertFalse(speed(20.0,5000))
         assertFalse(speed(20.0,-1))
         assertTrue(speed(0.01))
-    }
-
-    @Test fun hideUsingMenuAndRestoreInSettings() {
-        val key = LauncherFixtures.id(1)
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            lateinit var root: View
-            scenario.onActivity {
-                root = it.window.decorView
-                it.findViewById<View>(R.id.tab_apps).performClick()
-            }
-            LauncherFixtures.await { root.findViewWithTag<View>(key) != null }
-            scenario.onActivity { a ->
-                root.findViewWithTag<View>(key).performLongClick()
-                root.findViewWithTag<View>(key).performClick()
-                val list = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().listView
-                assertEquals("Ocultar",list.adapter.getItem(1))
-                list.performItemClick(list.adapter.getView(1,null,list),1,1)
-                assertNull(root.findViewWithTag(key))
-                a.findViewById<View>(R.id.tab_settings).performClick()
-                a.findViewById<View>(R.id.hidden_apps).performClick()
-                val body = a.findViewById<android.widget.LinearLayout>(R.id.settings_body)
-                val hidden = body.getChildAt(1) as android.widget.LinearLayout
-                val restore = hidden.getChildAt(2) as TextView
-                assertTrue(restore.text.contains("Câmera"))
-                restore.performClick()
-                assertNotNull(root.findViewWithTag<View>(key))
-            }
-        }
     }
 
     @Test fun customOrderPersistsAndRespectsGroups() {

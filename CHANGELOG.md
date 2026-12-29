@@ -1,5 +1,20 @@
 # Histórico do BYD Max
 
+## 0.8.1 · código 50
+
+- **Temas globais e acabamento translúcido (`ui/theme/`):** `BydThemePreferences` (`BydThemeMode`: `Automático`, `Dia` `#F2F4F7`, `Noite` `#000000`; `BydGlassLevel`: `Padrão` e `Vidro`) aplicados ao vivo em todas as telas Compose (`Início`, `Barra`, `Configurações`, `Cluster`, `CarPlay`, `Bem-vindo`).
+- **Papel de parede global com blur pré-cacheado (`ui/wallpaper/` — 60 fps):** 4 imagens WebP reais em `drawable-nodpi/` (`wp_aurora.webp`, `wp_costa.webp`, `wp_estudio.webp`, `wp_praia.webp`) + `Puro` sólido + importação da galeria (`Escolher foto`), com pré-cache atômico em memória/disco de dois bitmaps borrados (`wallpaper_home_blur.jpg` e `wallpaper_deep_blur.jpg`), *Switch* `Desfoque nas telas internas` e fallback seguro sem tela preta.
+- **Nova tela de Configurações em Compose (Master-Detail em 2 colunas — `ui/settings/`):**
+  - Barra lateral com *squircles* coloridos (`36 dp`, raio `10 dp`) e categorias exclusivas do app (`Aparência`, `Tela e Interface`, `Cluster` oculto em painéis `5"`/`7"`, `CarPlay`, `Sobre` e `Avançado` separado por *hairline* no rodapé); opção de rotação oculta quando `EXIST_ROTATION = 0`.
+  - Aposentado o XML legado de Configurações (`Personalization.java`, `dashboard_settings.xml`, `settings_row.xml`) e removidas as configurações antigas da barra de tarefas; `SettingsPlatformBridge.kt` expõe funções internas com segurança.
+  - **4 famílias diferenciadas de botões (`BydControlFamilies.kt` + `UI_SPEC.md` + `AGENTS.md`):** F1 pílula cheia (`44–56 dp`), F2 linha de navegação com ícone `36 dp` e `›`, F3 botão auxiliar local (`13 dp`, `44–48 dp`), F4 destrutivo vermelho suave (sólido só no modal final), além de `Switch` `#00A86B` direto no card, Seletor Segmentado compacto elevado e Cartões Selecionáveis (`2 dp` azul `#2B82F6` + glow + check circular).
+- **Redesenho de `CarPlay` e `Cluster` em Configurações:**
+  - **`CarPlay`:** card `Conexão` (status + F1 `Abrir CarPlay` + 3 cartões selecionáveis `Nativo` / `Alternativo` / `Outro` + F2 `Mais ajustes do CarPlay`) e card `Tela e posição` (selo tabular, 4 miniaturas proporcionais `10,1"` / `12,8"` / `15,6"` / `Personalizada` com borda tracejada e barra lateral dinâmica, slider `200–400 mm` e seletor `Esquerda | Direita` com prévia ao vivo).
+  - **`Cluster`:** card `Painel secundário` (selo `Pronto para iniciar` / `Painel ativo` + F1 verde `Iniciar painel` / F4 vermelho suave `Parar painel`, `Tela Cheia | Meia Tela` e `Iniciar ao ligar`) e card `Mostrador e tema` (selo `Minimal · Automático`, **4 mini-prévias visuais** reutilizando `ThemeMiniaturePreview` — `Minimal`, `Dual`, `CarPlay`, `Híbrido`, com `Clássico` removido dos seletores via `VISIBLE_CLUSTER_SKINS` — tema ao vivo `Automático | Claro | Escuro` e F2 `Ajustes completos do painel`).
+- **Preservação permanente da barra de tarefas nativa do DiLink (`UI_SPEC.md` §7.2/§8 + `AGENTS.md`):** corrigido `MainActivity.updateSystemBars()` para nunca ocultar `WindowInsets.Type.navigationBars()` (apenas `statusBars()` quando `Tela cheia` estiver ativa), além de `navigationBarsPadding()` em `HomeShellScreen.kt` e `SettingsScreen.kt` sem padding inferior duplicado.
+- **Tela "Bem-vindo ao BYD Max" (`ReleaseNotesCatalog.kt`):** atualizada para `0.8.1` (código `50`) em português claro de motorista.
+- **Validação:** `.\android-dev.ps1 -Release` (testes unitários completos, Lint e checagens de branch/diff/`BydPermissionContext`) e prévias Compose verificadas em `10,1"`, `12,8"` e `15,6"` (Dia/Noite e Padrão/Vidro).
+
 ## 0.8.0 · código 49
 
 - **Design System Base (`ui/theme/` — `UI_SPEC.md`):** `BydWindowSizeClass` (`Compact` `1024×576 dp`, `Regular` `1280×720 dp`, `Wide` `1536×864 dp`) com suporte a `EXIST_ROTATION`; `GlassCard`, `InnerSurfaceTile` e `GlassCapsule` com profundidade tonal Dia (`#F2F4F7`) / Noite OLED (`#000000`) e borda especular `1 dp`; `Modifier.coloredAmbientGlow(color)` (`drawBehind` + `Brush.radialGradient`, 60 fps); `Modifier.tactilePressScale()` (`1.0f → 0.96f` em `110 ms`, retorno interrompível `160 ms`); e `@BydCentralPreviews` em Dia e Noite OLED para `10,1"`, `12,8"`, `15,6"` e retrato.

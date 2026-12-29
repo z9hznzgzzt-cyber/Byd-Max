@@ -1,9 +1,11 @@
-# BYD Max (`v0.8.0` · code `49`)
+# BYD Max (`v0.8.1` · code `50`)
 
 Painel automotivo, telemetria em tempo real, automações locais, suíte ADB e projeção no cluster secundário 100% offline para centrais BYD DiLink 3.0.
 Validado fisicamente no BYD Song Pro DM-i 2025 (Android 10 / API 29, ARM64), sem GMS e sem dependências em nuvem.
 
-## O que já funciona na 0.8.0
+## O que já funciona na 0.8.1
+
+- **Temas Globais, Papel de Parede & Configurações em Compose (`0.8.1`):** temas `Automático`, `Dia` e `Noite` com acabamento `Padrão` / `Vidro`, 4 papéis de parede WebP reais (`Aurora`, `Costa`, `Estúdio`, `Praia`) + `Puro` e galeria com blur pré-cacheado em 60 fps, nova tela **Configurações** Master-Detail em 2 colunas (aposentando o XML legado), **4 famílias diferenciadas de botões**, telas `CarPlay` e `Cluster` redesenhadas com miniaturas visuais (`Minimal`, `Dual`, `CarPlay`, `Híbrido`) e preservação permanente da barra nativa do DiLink (`WindowInsets.navigationBars`).
 
 - **Design System Compose (`UI_SPEC.md`) e Novo Shell:** `BydWindowSizeClass` (`10,1"`–`15,6"` + `EXIST_ROTATION`), `GlassCard`/`InnerSurfaceTile`/`GlassCapsule`, `coloredAmbientGlow`, `tactilePressScale`, barra superior limpa (EV `%` vs. Híbrido autonomia combinada, ícone de bateria verde só carregando, nome do dispositivo CarPlay/BT, ícones modernos em `Canvas`), barra inferior flutuante em 3 cápsulas (fila única no retrato com termômetro), Início limpa pronta para widgets (`0.8.3`) e tela cheia **Bem-vindo ao BYD Max**.
 

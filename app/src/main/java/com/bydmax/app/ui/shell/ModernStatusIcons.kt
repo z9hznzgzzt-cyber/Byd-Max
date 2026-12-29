@@ -338,3 +338,53 @@ fun ModernThermometerIcon(
         )
     }
 }
+
+/**
+ * Ícone moderno de engrenagem (Configurações) para acesso em 1 toque na barra inferior.
+ */
+@Composable
+fun ModernSettingsIcon(
+    tint: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 21.dp,
+    description: String = "Configurações",
+) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .semantics { contentDescription = description },
+    ) {
+        val w = this.size.width
+        val h = this.size.height
+        val cx = w / 2f
+        val cy = h / 2f
+        val outerR = minOf(w, h) * 0.39f
+        val teethLen = minOf(w, h) * 0.11f
+        val stroke = minOf(w, h) * 0.095f
+
+        for (i in 0 until 8) {
+            val angleRad = Math.toRadians(i * 45.0)
+            val cos = kotlin.math.cos(angleRad).toFloat()
+            val sin = kotlin.math.sin(angleRad).toFloat()
+            drawLine(
+                color = tint,
+                start = Offset(cx + cos * (outerR - teethLen * 0.45f), cy + sin * (outerR - teethLen * 0.45f)),
+                end = Offset(cx + cos * (outerR + teethLen * 0.72f), cy + sin * (outerR + teethLen * 0.72f)),
+                strokeWidth = stroke * 1.15f,
+                cap = StrokeCap.Round,
+            )
+        }
+        drawCircle(
+            color = tint,
+            radius = outerR * 0.80f,
+            center = Offset(cx, cy),
+            style = Stroke(width = stroke),
+        )
+        drawCircle(
+            color = tint,
+            radius = outerR * 0.32f,
+            center = Offset(cx, cy),
+            style = Stroke(width = stroke * 0.9f),
+        )
+    }
+}

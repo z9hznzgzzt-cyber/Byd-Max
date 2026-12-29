@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="page_apps_compose" type="id" />
+    <item name="page_settings_compose" type="id" />
 </resources>

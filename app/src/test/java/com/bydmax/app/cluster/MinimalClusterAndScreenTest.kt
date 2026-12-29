@@ -37,11 +37,21 @@ class MinimalClusterAndScreenTest {
         assertEquals(ClusterSkinId.MINIMAL, ClusterSkinId.fromId("TELEMETRY"))
         assertEquals(ClusterSkinId.MINIMAL, ClusterSkinId.fromId("KART"))
         assertEquals(
+            listOf(
+                ClusterSkinId.MINIMAL,
+                ClusterSkinId.DUAL,
+                ClusterSkinId.CARPLAY_FULL,
+                ClusterSkinId.CARPLAY_HYBRID,
+            ),
+            VISIBLE_CLUSTER_SKINS,
+        )
+        assertFalse(ClusterSkinId.CLASSIC_ARC in VISIBLE_CLUSTER_SKINS)
+        assertEquals(
             ClusterSkinId.CARPLAY_HYBRID,
             orderClusterSkinsWithActiveFirst(ClusterSkinId.CARPLAY_HYBRID).first(),
         )
         assertEquals(
-            ClusterSkinId.CLASSIC_ARC,
+            ClusterSkinId.MINIMAL,
             orderClusterSkinsWithActiveFirst(ClusterSkinId.CLASSIC_ARC).first(),
         )
     }

@@ -81,7 +81,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             Double odo = snapshot.odometer;
             BydMaxDatabase.IO.execute(() -> ValetManager.shared(this).recordTelemetry(spd, odo));
         }
-        if(this.detail==8 && this.customization!=null) this.customization.signalLabels();
         refreshGauge();
     };
     private final Runnable telemetryTick = new Runnable() {
@@ -89,7 +88,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             refreshGauge();
             dashboard.vehicle.checkDock();
             VehicleCommandController.shared.expire(SystemClock.elapsedRealtime());
-            if (detail == 5 && customization != null) customization.refreshDock();
             boolean recording = TelemetryService.active;
             long currentRevision = TelemetryService.revision.get();
             if(tripRevision != currentRevision) {
@@ -129,16 +127,34 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         boolean show = dashboard.selectedTab() == 0 && !ValetManager.shared(this).isActive();
         homeShell.setVisible(show);
         carPlayBack.setEnabled(show && homeShell.getRoute() == com.bydmax.app.ui.shell.ShellRoute.CARPLAY);
+        settingsBack.setEnabled(dashboard.selectedTab() == 3 && !ValetManager.shared(this).isActive());
     }
     ValetUi.ActiveScreen valetActiveScreen;
-    private Personalization customization;
     private WallpaperModel photos;
+    private final OnBackPressedCallback settingsBack = new OnBackPressedCallback(false) {
+        @Override public void handleOnBackPressed() {
+            if (dashboard != null && dashboard.selectedTab() == 3) {
+                dashboard.selectTab(0);
+            }
+        }
+    };
     private final androidx.activity.result.ActivityResultLauncher<Intent> document =
             registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
                     result -> {
                         Intent data = result.getData();
                         if (result.getResultCode() != RESULT_OK || data == null || data.getData() == null) return;
-                        photos.request(theme, data.getData());
+                        com.bydmax.app.ui.wallpaper.BydWallpaperRepository.shared(this)
+                                .importPhoto(this, data.getData(), ok -> {
+                                    runOnUiThread(() -> {
+                                        if (!ok) {
+                                            Toast.makeText(this,
+                                                    "Não foi possível abrir a imagem. Papel padrão restaurado.",
+                                                    Toast.LENGTH_LONG).show();
+                                        }
+                                        paintTheme();
+                                    });
+                                    return kotlin.Unit.INSTANCE;
+                                });
                     });
 
     void pickWallpaper() {
@@ -171,50 +187,10 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         return latestVehicle.signals;
     }
 
-    private int detail;
     Journal journal;
     private long tripRevision;
     private boolean clusterAutoStartFired;
-    void refreshSection() { if(detail!=0) showDetail(detail); updateTrips(); refreshGauge(); }
-
-    private static final int[] SECTIONS = {0, R.id.personalize, R.id.hidden_apps, R.id.gauge_settings,
-            R.id.rail_settings, R.id.global_dock, R.id.about, R.id.open_diagnostics,
-            R.id.signals,R.id.trip_options,R.id.units,R.id.connections,R.id.privacy,
-            R.id.automation,R.id.valet_mode,R.id.adb_bootstrap,R.id.secondary_display,R.id.apple_carplay};
-    private static final String[] TITLES = {"", "Tela e Tema", "Aplicativos", "Painel e Velocímetro",
-            "Barra de Status", "Barra de Tarefas", "Sobre", "Diagnóstico",
-            "Telemetria","Viagens e Consumo","Unidades","Conectividade","Privacidade",
-            "Automação","Modo Valet","ADB Local","Tela Secundária","Apple CarPlay"};
-    private static final String[] HINTS = {"", "Aparência, cor e fundo", "Apps ocultos", "Prévia e estilo",
-            "Relógio e transparência", "Navegação, clima e mídia", "BYD Max", "Teste DiLink",
-            "Sinais e cards","Gravação, tarifas e marcos","Medidas e consumo","Redes, GPS e Bluetooth","Trajetos e mapas",
-            "Regras offline e safe_zones","PIN local e bloqueio","Bootstrap 127.0.0.1:5555","Cluster, modos e temas","Conexão, tela e ajustes"};
-    private static final int[] ICONS = {0,R.drawable.dock_theme,R.drawable.rail_apps,R.drawable.rail_panel,
-            R.drawable.dock_rail,R.drawable.dock_bar,R.drawable.dock_info,R.drawable.rail_settings,
-            R.drawable.rail_panel,R.drawable.rail_trips,R.drawable.dock_rail,R.drawable.rail_wifi,R.drawable.dock_info,
-            R.drawable.rail_controls,R.drawable.rail_settings,R.drawable.rail_settings,R.drawable.rail_panel,R.drawable.rail_wifi};
-
-    private void paintCategories(ThemeManager.Palette p) {
-        for (int i=1; i<SECTIONS.length; i++) {
-            View row = findViewById(SECTIONS[i]);
-            boolean selected = i == detail;
-            row.setSelected(selected);
-            row.setBackground(ThemeViews.shape(row,selected ? p.accent : 0,0,12));
-            android.widget.ImageView icon = row.findViewById(R.id.category_icon);
-            icon.setImageResource(ICONS[i]);
-            icon.setColorFilter(selected ? p.ink : p.accent);
-            TextView title = row.findViewById(R.id.category_title);
-            title.setText(TITLES[i]);
-            title.setTextColor(selected ? p.ink : p.text);
-            TextView hint = row.findViewById(R.id.category_hint);
-            hint.setText(HINTS[i]);
-            hint.setTextColor(selected ? p.ink : p.muted);
-            TextView arrow = row.findViewById(R.id.category_arrow);
-            arrow.setTextColor(selected ? p.ink : p.muted);
-            if (i == 6) { arrow.setText(installedVersion()); arrow.setTextSize(12); }
-            row.findViewById(R.id.category_line).setBackgroundColor((p.text & 0xffffff) | 0x20000000);
-        }
-    }
+    void refreshSection() { updateTrips(); refreshGauge(); }
 
     private long gpsMovingUntil;
     private final OnBackPressedCallback valetBack = new OnBackPressedCallback(false) {
@@ -222,64 +198,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             // Bloqueia saída acidental enquanto a tela ativa do Modo Valet estiver visível.
         }
     };
-    private final OnBackPressedCallback backDetail = new OnBackPressedCallback(false) {
-        @Override public void handleOnBackPressed() { settingsHome(); }
-    };
-
-    void settingsHome() { showDetail(0); }
-
-    private boolean splitSettings() {
-        android.content.res.Configuration config = getResources().getConfiguration();
-        return config.screenWidthDp >= 720 ||
-                config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
-    }
-
-    void enterSettings() {
-        if (splitSettings() && detail == 0) {
-            showDetail(ValetManager.shared(this).isActive() ? 14 : 1);
-        }
-    }
-
-    private void showDetail(int page) {
-        if (page != 0 && page != 14 && ValetManager.shared(this).isActive()) {
-            ValetUi.requireUnlock(this, ValetManager.shared(this), () -> showDetailUnlocked(page));
-            return;
-        }
-        showDetailUnlocked(page);
-    }
-
-    private void showDetailUnlocked(int page) {
-        boolean split = splitSettings();
-        detail = page;
-        backDetail.setEnabled(!split && page != 0);
-        findViewById(R.id.settings_home).setVisibility(split || page == 0 ? View.VISIBLE : View.GONE);
-        findViewById(R.id.settings_detail).setVisibility(page == 0 ? View.GONE : View.VISIBLE);
-        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams)findViewById(R.id.settings_detail).getLayoutParams();
-        params.setMarginStart(split ? ThemeViews.dp(dashboard.root,12) : 0);
-        findViewById(R.id.settings_detail).setLayoutParams(params);
-        findViewById(R.id.settings_back).setVisibility(split ? View.GONE : View.VISIBLE);
-        ((TextView)findViewById(R.id.detail_title)).setText(TITLES[page]);
-        findViewById(R.id.detail_scroll).scrollTo(0,0);
-        LinearLayout body = findViewById(R.id.settings_body);
-        dashboard.launcher.hiddenPage(null);
-        body.removeAllViews();
-        customization = null;
-        if (page == 1 || page >= 3) {
-            customization = new Personalization(this, theme, page);
-            body.addView(customization.sheet);
-        }
-        if (page == 2) {
-            customization=new Personalization(this,theme,page);
-            body.addView(customization.sheet);
-            LinearLayout hidden=new LinearLayout(this);
-            hidden.setOrientation(LinearLayout.VERTICAL);
-            body.addView(hidden);
-            dashboard.launcher.hiddenPage(hidden);
-        }
-        paintTheme();
-    }
-
-    void leavingSettings() { if (detail != 0) settingsHome(); }
 
     public boolean moving() {
         long now = SystemClock.elapsedRealtime();
@@ -308,7 +226,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         }
         dashboard.root.setBackground(theme.backdrop(p, wallpaper));
         dashboard.applyTheme(p, theme.gauge());
-        paintCategories(p);
         if (resumed) dashboard.rail.refreshStatus();
         boolean valetActive = ValetManager.shared(this).isActive();
         int barColor = valetActive ? ValetUi.resolveActiveTheme(p).background : p.base;
@@ -319,7 +236,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         bars.setAppearanceLightStatusBars(p.light);
         bars.setAppearanceLightNavigationBars(p.light);
-        if (customization != null) customization.render(p, wallpaper);
     }
 
     @Override
@@ -361,8 +277,17 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         photos = new androidx.lifecycle.ViewModelProvider(this).get(WallpaperModel.class);
         photos.changed = this::paintTheme;
         locationManager = getSystemService(LocationManager.class);
+        View settingsComposeView = com.bydmax.app.ui.settings.SettingsComposeHost.createComposeView(
+                this,
+                theme,
+                () -> dashboard.selectTab(0),
+                this::setDashboardImmersive,
+                this::pickWallpaper,
+                this::refreshTheme,
+                this::showDisplays,
+                this::openEngineering);
         dashboard = new DashboardView(this, theme, this::showDisplays, this::toggleDemo,
-                this::enableGps, this::toggleRecording, this::previewEngine);
+                this::enableGps, this::toggleRecording, this::previewEngine, settingsComposeView);
         status = dashboard.status;
         gpsButton = dashboard.gpsButton;
         recordingButton = dashboard.recordingButton;
@@ -396,6 +321,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                 () -> dashboard.selectTab(2),
                 () -> dashboard.openVehicle(0),
                 () -> dashboard.openVehicle(1),
+                () -> dashboard.selectTab(3),
                 route -> carPlayBack.setEnabled(
                         homeShell.getView().getVisibility() == View.VISIBLE &&
                                 route == com.bydmax.app.ui.shell.ShellRoute.CARPLAY));
@@ -418,32 +344,28 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             content.setPadding(margin + stable.left, margin + stable.top,
                     margin + stable.right, margin + stable.bottom);
-            homeShell.getView().setPadding(stable.left, stable.top, stable.right, stable.bottom);
+            // HomeShellScreen aplica navigationBarsPadding() diretamente para o papel de parede sangrar atrás da barra nativa.
+            homeShell.getView().setPadding(stable.left, stable.top, stable.right, 0);
             welcomeOverlayHost.setPadding(stable.left, stable.top, stable.right, stable.bottom);
             valetActiveScreen.root.setPadding(valetPad + stable.left, valetPad + stable.top,
                     valetPad + stable.right, valetPad + stable.bottom);
             return insets;
         });
+        // Evita padding inferior duplicado no SettingsScreen (que também usa navigationBarsPadding() para hosts standalone).
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(content, (view, insets) ->
+                new WindowInsetsCompat.Builder(insets)
+                        .setInsets(WindowInsetsCompat.Type.navigationBars(), androidx.core.graphics.Insets.NONE)
+                        .build());
         setContentView(host);
         journal = new Journal(this);
-        for (int i=1; i<SECTIONS.length; i++) {
-            if(i==7 || i==15 || i==16 || i==17) continue;
-            int section = i;
-            findViewById(SECTIONS[i]).setOnClickListener(v -> showDetail(section));
-        }
-        findViewById(R.id.adb_bootstrap).setOnClickListener(v -> openAdbBootstrap());
-        findViewById(R.id.secondary_display).setOnClickListener(v -> openSecondaryDisplay());
-        findViewById(R.id.apple_carplay).setOnClickListener(v -> openAppleCarPlay());
-        findViewById(R.id.settings_back).setOnClickListener(v -> settingsHome());
         QuickSettings quick = new QuickSettings(this, theme);
         findViewById(R.id.status_wifi).setOnClickListener(v -> quick.wifi());
         findViewById(R.id.status_bluetooth).setOnClickListener(v -> quick.bluetooth());
-        findViewById(R.id.enter_immersive).setOnClickListener(view -> setDashboardImmersive(!immersive));
         getOnBackPressedDispatcher().addCallback(this, homeBack);
         homeBack.setEnabled(HomeMode.launched(getIntent()));
         getOnBackPressedDispatcher().addCallback(this, carPlayBack);
+        getOnBackPressedDispatcher().addCallback(this, settingsBack);
         getOnBackPressedDispatcher().addCallback(this, exitImmersive);
-        getOnBackPressedDispatcher().addCallback(this, backDetail);
         getOnBackPressedDispatcher().addCallback(this, valetBack);
 
         if (state != null) {
@@ -451,9 +373,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             demoSpeed.setProgress(state.getInt("demoSpeed", 50));
             dashboard.vehicle.section=state.getInt("vehicleSection");
             dashboard.selectTab(state.getInt("tab"));
-            if (state.getInt("detail") != 0) {
-                showDetail(state.getInt("detail"));
-            }
             ScrollView scroll = findViewById(R.id.page_scroll);
             scroll.post(() -> scroll.scrollTo(0,state.getInt("scroll")));
 
@@ -482,7 +401,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     @Override
     protected void onSaveInstanceState(Bundle state) {
         state.putInt("vehicleSection",dashboard.vehicle.section);
-        state.putInt("detail", detail);
 
         state.putInt("scroll", findViewById(R.id.page_scroll).getScrollY());
         state.putBoolean("demo", demo);
@@ -499,7 +417,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         if (hasFocus && immersive) updateSystemBars();
     }
 
-    private void setDashboardImmersive(boolean enabled) {
+    void setDashboardImmersive(boolean enabled) {
         immersive = enabled;
         if(theme.fullscreen()!=enabled) theme.fullscreen(enabled);
         exitImmersive.setEnabled(enabled);
@@ -510,11 +428,13 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     private void updateSystemBars() {
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(
                 getWindow(), getWindow().getDecorView());
+        // Regra permanente: nunca ocultar a barra de tarefas nativa do DiLink (navigationBars).
+        bars.show(WindowInsetsCompat.Type.navigationBars());
         if (immersive) {
             bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-            bars.hide(WindowInsetsCompat.Type.systemBars());
+            bars.hide(WindowInsetsCompat.Type.statusBars());
         } else {
-            bars.show(WindowInsetsCompat.Type.systemBars());
+            bars.show(WindowInsetsCompat.Type.statusBars());
             bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_DEFAULT);
         }
     }
@@ -647,7 +567,6 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         resumed = true;
         VehicleFeed.from(this).subscribe(reading);
         AutomationMonitorService.visibility(this, true);
-        startTaskbar();
         dashboard.rail.start();
         dashboard.launcher.start();
         if (homeShell != null) homeShell.start();
@@ -913,46 +832,13 @@ public final class MainActivity extends ComponentActivity implements LocationLis
                 new String[]{u.format(18.4)+" · 36 min",u.format(62.8)+" · 58 min",u.format(27.1)+" · 42 min"});
     }
 
-    private void startTaskbar() {
-        if(!theme.taskbar() || DockOverlayService.active) return;
-        try {
-            if(DockAccessibilityService.current()!=null || Settings.canDrawOverlays(this))
-                startForegroundService(new Intent(this,DockOverlayService.class));
-        } catch(RuntimeException blocked) {
-            Toast.makeText(this,"Barra de Tarefas indisponível",Toast.LENGTH_SHORT).show();
+    void openEngineering() {
+        if (ValetManager.shared(this).isActive()) {
+            ValetUi.requireUnlock(this, ValetManager.shared(this),
+                    () -> startActivity(new Intent(this, EngineeringActivity.class)));
+            return;
         }
-    }
-
-    void configureDock() {
-        boolean active = theme.taskbar();
-        String message = "Após atualizar o APK, abra o BYD Max antes de reativar BYD Max • Navegação em Acessibilidade. "
-                + "Com o serviço conectado, use Voltar, Início e Recentes sem ADB. Sem ele, autorize a sobreposição. "
-                + "A barra pode cobrir controles. Desative nas Configurações ou na notificação para desligar. "
-                + "A ocultação automática depende da identificação da tela pela central.";
-        new AlertDialog.Builder(this)
-                .setTitle("Barra de Tarefas")
-                .setMessage(message)
-                .setPositiveButton(active ? "Desligar" : "Ativar", (dialog, which) -> {
-                    theme.taskbar(!active);
-                    Intent service = new Intent(this, DockOverlayService.class);
-                    if (active) {
-                        stopService(service);
-                    } else if (DockAccessibilityService.current() != null || Settings.canDrawOverlays(this)) {
-                        if (Build.VERSION.SDK_INT >= 33 &&
-                                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 47);
-                        }
-                        startTaskbar();
-                    } else {
-                        Intent settings = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:" + getPackageName()));
-                        boolean opened = open(settings) || open(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION));
-                        Toast.makeText(this, opened ? "Autorize e volte para ativar a barra"
-                                : "Ajustes de sobreposição indisponíveis", Toast.LENGTH_LONG).show();
-                    }
-                })
-                .setNeutralButton(DockAccessibilityService.current()==null?"Alternativa Android · Acessibilidade":null, (dialog, which) -> SystemSettingsNavigator.access(this))
-                .setNegativeButton("Cancelar", null).show();
+        startActivity(new Intent(this, EngineeringActivity.class));
     }
 
     private boolean open(Intent intent) {
@@ -988,7 +874,7 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         return summary.toString();
     }
 
-    private void showDisplays() {
+    void showDisplays() {
         if (ValetManager.shared(this).isActive()) {
             ValetUi.requireUnlock(this, ValetManager.shared(this), this::showDisplaysUnlocked);
             return;
