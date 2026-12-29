@@ -48,6 +48,18 @@ Quando um papel de parede está ativo, ele é mantido em **todas as telas do app
 
 > **Regra:** evitar neon saturado fora desses 4 indicadores semânticos. Em alertas críticos, combinar **cor + ícone + texto curto** (nunca depender só da cor).
 
+### 2.4 Textura, Volume e Camadas Tonais
+
+Criar profundidade física por diferença de tons entre fundo, cards vítreos e mini-tiles internos — sem depender de bordas pesadas:
+
+* **Dia (Claro):** tons de branco e cinza-gelo em camadas, com sombra suave projetada e **borda especular superior de `1 dp`** simulando vidro iluminado por cima.
+* **Noite OLED (Escuro):** fundo `#000000`, cards em grafite translúcido (`surfaceElevated`) e mini-tiles internos com elevação tonal leve + sombreamento sutil.
+
+### 2.5 Reflexo Colorido Difuso (*Colored Ambient Glow*)
+
+* Botões primários e estados ativos (ex.: azul `#2B82F6`, verde `#00A86B`, âmbar `#F59E0B`) devem projetar um **halo/brilho colorido suave ao redor**, como se iluminassem a superfície do card.
+* **Implementação leve para 60 fps em Compose:** usar `drawBehind` com `Brush.radialGradient` de baixa opacidade somado a uma sombra colorida sutil (sem `RenderEffect`/blur dinâmico por botão).
+
 ## 3. Tipografia Automotiva (`Inter` — Maior, Não Gigante)
 
 Usar `Inter` com `fontFeatureSettings = "tnum"` (números tabulares) em todo dado numérico para evitar que velocímetro, kW, temperatura ou autonomia "pulem" lateralmente.
@@ -86,12 +98,14 @@ O layout decide colunas e disposição pelo **espaço útil em `dp`** em propor�
 | **Cluster Wide HD** | Shark / Seal / Song Plus / Han / Tan `10,25"`–`12,3"` | `1920×720` (`>= 960 dp`) | Mesmo núcleo central + módulos laterais expandidos |
 
 > **Regra de rotação:** quando `EXIST_ROTATION = 0` (novas `15,6"` fixas com Google OS), ocultar qualquer botão de rotação de tela.
+>
+> **Multi-Tela desde o Dia 1:** toda tela nova já nasce responsiva em Compose para `10,1"` Compacta, `12,8"` Regular e `15,6"` Ampla (`EXIST_ROTATION`), sem depender de uma versão separada de adaptação posterior.
 
 ## 6. Movimento e Animações (Fluido, Curto e Nunca Bloqueante)
 
 | Tipo de Interação | Duração | Curva | Regra |
 | ----- | ----- | ----- | ----- |
-| **Feedback de toque (botão/card)** | `100–120 ms` | Escala sutil (`0.97f`) + realce de superfície | Resposta imediata ao dedo |
+| **Feedback de toque (`tactilePressScale`)** | `100–120 ms` (ida) / `150–180 ms` (volta) | Escala `1.0f → 0.96f` + recolhimento sutil de sombra/brilho | Botão, tile ou cápsula "afunda" na perspectiva; retorno **sempre interrompível** |
 | **Troca de estado (toggle, chip, cor semântica)** | `180 ms` | `FastOutSlowIn` | Transição de cor e posição limpa |
 | **Troca de tela / abertura de painel** | `200–220 ms` | *Crossfade* + leve deslize (`12–16 dp`) | **Sempre interrompível** se o motorista tocar em outro botão |
 | **Transição de valores (barras, medidores)** | `250 ms` | *Spring* sem quique (`dampingRatio = 1.0f`) | Suave sem oscilar |
@@ -106,15 +120,14 @@ O layout decide colunas e disposição pelo **espaço útil em `dp`** em propor�
 * **Lado direito:** status discreto do CarPlay, temperatura externa e nível de bateria.
 * Quando há papel de parede na Home, aplica-se apenas um **degradê sutil no topo** (sem borda) para garantir leitura limpa em qualquer foto.
 
-### 7.2 Barra de Tarefas Inferior Modular (3 Blocos Flutuantes de Vidro)
+### 7.2 Barra de Tarefas Inferior Modular (3 Cápsulas Arredondadas e Espaçadas)
 
-Em vez de uma barra fixa contínua, a base usa **3 cápsulas flutuantes de vidro** espaçadas:
+Em vez de uma barra fixa contínua, a base usa **3 cápsulas totalmente arredondadas (`CircleShape`)** com espaçamento visível entre elas sobre o fundo borrado:
 
-1. **Bloco Esquerdo (Navegação):** 3 botões fixos — **Início**, **CarPlay** (ou **Android Auto**) e **Apps**.
-2. **Bloco Central (Climatização + 3 Atalhos Personalizáveis):**
-   * **Dual Zone:** temperatura do motorista (`- 22° +`), **3 botões personalizáveis no meio** (ex.: A/C, Desembaçador, Recirculação) e temperatura do passageiro (`- 23° +`).
-   * **Single Zone:** temperatura única (`- 22° +`) + os **3 botões personalizáveis**.
-3. **Bloco Direito (Mídia & Controles):** **nome da música atual** (com ícone de play/pause no lugar do rótulo genérico "Mídia") e o botão **Controles** (acesso direto aos controles do veículo).
+1. **Bloco 1 — Esquerdo (Navegação):** **Início**, **CarPlay** (ou **Android Auto**) e **Apps**.
+2. **Bloco 2 — Central (Climatização + 3 Atalhos Circulares):**
+   * **Single Zone e Dual Zone:** controle `− temp +` com **`−` em azul (`#2B82F6`)** e **`+` em vermelho (`#E53935`)** + **3 atalhos circulares** personalizáveis (ex.: A/C, Desembaçador, Recirculação). Em **Dual Zone**, exibe temperatura do motorista à esquerda, os 3 atalhos ao centro e temperatura do passageiro à direita.
+3. **Bloco 3 — Direito (Mídia & Controles):** **nome da música** atual (com ícone de play/pause) e botão **Controles** (acesso direto aos controles do veículo).
 
 ### 7.3 Tela Início + Gaveta de Aplicativos em Tela Cheia
 
@@ -152,14 +165,29 @@ Em vez de uma barra fixa contínua, a base usa **3 cápsulas flutuantes de vidro
 * **Cabeçalho de subtela:** altura `72 dp`, botão **Voltar** explícito à esquerda (`64×56 dp`, ícone + texto), título curto (`26 sp`) e no máximo **1 ação** à direita.
 * **Textos curtos e escaneáveis:** rótulos de botão com **1 a 3 palavras** e subtítulos em **no máximo 1 linha**; máximo de **3 controles por linha**.
 
+### 7.8 Tela Cheia "Bem-vindo ao BYD Max" (Obrigatória em Toda Atualização)
+
+* Exibida **uma única vez** após atualizar o app (e sempre reabrível em **Configurações → Sobre**).
+* Segue o mesmo acabamento vítreo em camadas tonais do `UI_SPEC.md`, dividida em **2 cards**: **Novidades** e **O que testar**.
+* Escrita em **português de motorista** (zero texto de engenharia) e **atualizada obrigatoriamente** no fechamento de cada versão.
+
+### 7.9 Separação de Domínio (Controles vs. Configurações)
+
+* **Controles:** concentra **tudo do veículo** (travas, ajustes do carro e climatização).
+* **Configurações:** fica exclusiva da **launcher e do app** (opções de Motorista separadas de `Avançado`).
+
 ## 8. Checklist de Aceite Visual (para toda tela nova e `0.9.0+`)
 
 * [ ] Nenhum texto menor que `14 sp` na central (`12 sp` no cluster).
 * [ ] Nenhum botão ou item clicável fora do padrão de toque seguro e nenhum gesto escondido obrigatório.
-* [ ] Barra superior limpa (sem pílulas) e barra inferior modular nos 3 blocos aprovados (com suporte a Single Zone e Dual Zone).
+* [ ] Profundidade por camadas tonais (Dia com borda especular superior `1 dp` + sombra leve; Noite OLED com `#000000`, grafite translúcido e elevação tonal sutil).
+* [ ] Reflexo colorido difuso (`drawBehind` + `Brush.radialGradient`) aplicado em botões primários e estados ativos (60 fps).
+* [ ] Micro-animação tátil `tactilePressScale` (`1.0f → 0.96f` em `100–120 ms`, retorno interrompível em `150–180 ms`) em botões, tiles e cápsulas.
+* [ ] Barra superior limpa (sem pílulas) e barra inferior em **3 cápsulas `CircleShape` espaçadas** (`−` azul `#2B82F6` / `+` vermelho `#E53935` no A/C, Single e Dual Zone).
 * [ ] Papel de parede borrado com véu claro/escuro aplicado de forma coesa em **Início**, **Apps**, **Controles**, **Configurações** e **CarPlay** (com bitmaps pré-borrados em cache no Android).
 * [ ] Cores semânticas consistentes (`#00A86B` positivo, `#E53935` negativo, `#F59E0B` atenção, `#2B82F6` info).
 * [ ] Animações `<= 250 ms` e 100% interrompíveis.
 * [ ] Controles corretos por função (Switch para On/Off, Segmented Control para 2–4 modos, máx. 1 botão primário por bloco).
+* [ ] Separação de domínio respeitada (**Controles** = veículo; **Configurações** = launcher/app) e tela **Bem-vindo ao BYD Max** atualizada na versão.
 * [ ] Zero texto de engenharia na UI principal (sem `.rcc`, ADB, nomes de pacote, `daemon`, `IPC` ou logs crus).
 * [ ] `@Preview` validado em **10,1" Compacta (`1024×576`)**, **12,8" Regular (`1280×720`)** e **15,6" Ampla (`1536×864`)** (além de `640×240 dp` / `1920×720` no cluster).
