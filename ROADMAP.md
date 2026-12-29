@@ -16,102 +16,115 @@ Este documento organiza a evolução do **BYD Max** até a versão final **`1.0.
 - **0.7.4 (código 43)** — ✅ Concluída: estabilização do cluster no Song Pro DM-i (whitelist `{0, 16, 17, 18, 29, 35}`, bloqueio `{1, 30, 31, 41, 86, 90, 91, 92}`, diagnóstico `IntercomSdk` e recuperação limpa do `.rcc` OEM). Ver `CHANGELOG.md`.
 - **0.7.5 (código 44)** — ✅ Concluída: Suíte ADB consolidada (recuperação `Byd100fRecovery`, `BydDevToolsLauncher`, checklist de permissões e estabilidade do loopback). Ver `CHANGELOG.md`.
 - **0.7.6 (código 45)** — ✅ Concluída e validada no Song Pro: base unificada `0.7.4 + 0.7.5`, ponte opcional para CarPlay (`DiPlay`), proteção de `carplayserv` e restauração segura do CarPlay original com ciclo Bluetooth de 3 s. Ver `CHANGELOG.md`.
-- **0.7.7 (código 46)** — ✅ Concluída e validada no Song Pro (IPC/multi-provedor): contrato AIDL `ICarPlayBridgeV1` (`signature`, `granted=true` em `com.bydmax.app` e `com.bydmax.carplay`), UI multi-provedor (`Nativo`, `Atualizado`, `Outros`), pop-ups de ocultar/restaurar, sync `getConfig`/`applyConfig` e gancho `setClusterTarget`. Ver `CHANGELOG.md`.
-- **0.7.8 (código 47)** — ✅ Concluída: `.rcc` próprio (`BYDMax07.rcc` + `OEMRestore01.rcc` + rollback), `SecondaryDisplayScreen` redesenhada (`UI_SPEC.md`), **Mostrador Minimalista** definitivo como tema único e `DashboardTheme` preview-safe. Ver `CHANGELOG.md`.
-- **0.7.9 (código 48)** — ✅ Concluída e validada no Song Pro: unificação `0.7.7 + 0.7.8`, 5 temas em tela cheia (`Minimalista`, `Clássico Digital`, `Dual`, `Híbrido`, `CarPlay`) com Computador de Bordo pelo volante, stream `111` + Turn-by-Turn ao vivo do `CarPlay4BydMax` em escala nativa `100%`, seção Apple CarPlay em 2 telas (`UI_SPEC.md`) e reconexão segura sob confirmação. Ver `CHANGELOG.md`.
+- **0.7.7 (código 46)** — ✅ Concluída e consolidada na `main`: ecossistema CarPlay com contrato AIDL `ICarPlayBridgeV1` (`signature`), `CarPlay4BydMax` independente e seletor multi-provedor (`Nativo`, `Atualizado`, `Outros`), pop-ups de ocultar/restaurar, sync `getConfig`/`applyConfig` e gancho `setClusterTarget`. Ver `CHANGELOG.md`.
+- **0.7.8 (código 47)** — ✅ Concluída e consolidada na `main`: Cluster Tela Cheia Real com `BYDMax07.rcc`, `OEMRestore01.rcc`, contrato Clean-Room e rollback seguro; `SecondaryDisplayScreen` redesenhada (`UI_SPEC.md`), **Mostrador Minimalista** definitivo como tema único e `DashboardTheme` preview-safe. Ver `CHANGELOG.md`.
+- **0.7.9 (código 48)** — ✅ Concluída e consolidada na `main`: experiência completa do cluster em tela cheia com redesign `UI_SPEC.md`, 1º mostrador minimalista, modo híbrido com CarPlay (stream `111` + Turn-by-Turn ao vivo em escala nativa `100%`), retorno do Computador de Bordo pelo volante, alerta próprio de porta aberta e **Configurações do CarPlay em 2 telas** com reconexão segura sob confirmação. Ver `CHANGELOG.md`.
 
-## Fase 1 — Projeção, CarPlay & Cluster Tela Cheia (`0.7.x`)
+## Fase 1 — Projeção, CarPlay & Cluster Tela Cheia (`0.7.x`) · ✅ Concluída e consolidada na `main`
 
-### 0.7.10 — Polimento em Campo do Cluster CarPlay & Suíte ADB no `CarPlay4BydMax` · 🚧 Em andamento
-- **Objetivo:** consolidar os aprendizados da validação real no Song Pro com telemetria completa na build de carro (`car/0.7.10`), nitidez/enquadramento fino do vídeo CarPlay no cluster e integração ADB no app companheiro `CarPlay4BydMax`.
-- **Conexão:** fecha os ajustes finais de uso diário sobre a arquitetura unificada da `0.7.9` antes de iniciar o mapa nativo sem GMS (`0.8.0`).
-- **Escopo fechado:** refinamento de resolução/nitidez e proporção do mapa CarPlay no cluster, polimento visual dos temas `Dual`/`Híbrido`/`CarPlay` com sensores reais na branch `car/0.7.10` (preservando `main` 100% limpa sem `BydPermissionContext`) e fluxo ADB no `CarPlay4BydMax`.
-- **Fora de escopo:** mapa nativo sem GMS (`0.8.0`) e redesign estrutural da tela central (`0.9.0`).
-- **Critério de pronto no Song Pro:** cluster com telemetria real (bateria, combustível, autonomia, velocidade, potência kW), mapa CarPlay nítido em tela cheia/Dual e fluxo ADB funcionando de forma estável no `CarPlay4BydMax`.
+Todas as entregas da Fase 1 estão concluídas e consolidadas na `main` (`v0.7.9`):
 
-## Fase 2 — Mapa Nativo, Viagens, Launcher, Segurança & Cloud Opt-in (`0.8.x`)
+- **`0.7.7`:** Ecossistema CarPlay (`ICarPlayBridgeV1`, `CarPlay4BydMax` independente e seletor multi-provedor).
+- **`0.7.8`:** Cluster Tela Cheia Real (`BYDMax07.rcc`, `OEMRestore01.rcc`, contrato Clean-Room e rollback seguro).
+- **`0.7.9`:** Experiência Completa do Cluster (redesign `UI_SPEC.md`, 1º mostrador minimalista, modo híbrido com CarPlay, retorno do Computador de Bordo, alerta próprio de porta aberta e Configurações do CarPlay em 2 telas).
 
-### 0.8.0 — Mapa Nativo sem GMS & Navegação Integrada · ⏳ Planejada
-- **Objetivo:** oferecer mapa e navegação 100% offline/sem GMS na central e no cluster, servindo também de base de localização para o resto do app.
-- **Conexão:** aproveita o cluster tela cheia da `0.7.8–0.7.9` e cria a infraestrutura de mapa/traçado que `0.8.1` (Viagens) e `safe_zones` (Automações) consomem.
-- **Escopo fechado:** mapa nativo sem GMS na central, projeção no cluster (Canais `20`/`21` + `backgroundLayer`), busca/seleção visual de locais para `safe_zones` das Automações e gravação do traçado real das viagens.
-- **Fora de escopo:** reescrita da tela de histórico/métricas de Viagens (`0.8.1`).
-- **Critério de pronto no Song Pro:** traçar rota e exibir mapa sem GMS na central/cluster, criar uma `safe_zone` pelo mapa e gravar um trajeto real sem perda de pontos.
+## Fase 2 — Redesign Completo em Compose, Controles do Veículo & Launcher (`0.8.x`)
 
-### 0.8.1 — Nova Engenharia de Viagens · ⏳ Planejada
-- **Objetivo:** refazer toda a engenharia da tela e do motor de Viagens com métricas confiáveis, desempenho estável e visualização sobre o mapa nativo.
-- **Conexão:** consome diretamente o traçado gravado pelo motor da `0.8.0`.
-- **Escopo fechado:** novo pipeline de gravação/resumo de viagens (EV vs. HEV, consumo, autonomia, custos), visualização do traçado no mapa nativo e histórico paginado rápido preservando SQLite aditivo.
-- **Fora de escopo:** editor de apps, widgets ou redesign visual definitivo (`0.9.0`).
-- **Critério de pronto no Song Pro:** gravar, encerrar e revisar viagens reais (curtas e longas) com traçado no mapa e totais coerentes com o odômetro/consumo do carro.
+### Regras Transversais da Fase 2 (desde a `0.8.0`)
 
-### 0.8.2 — Launcher: Novo Editor de Apps & Widgets de Terceiros · ⏳ Planejada
-- **Objetivo:** transformar a tela inicial em um launcher completo com organização flexível de apps e suporte real a widgets Android de terceiros.
-- **Conexão:** prepara a estrutura funcional da Home antes da reorganização visual da `0.9.0`.
-- **Escopo fechado:** novo Editor de Apps (fixar, ordenar, ocultar, atalhos) e host de widgets de terceiros (`AppWidgetHost`) na tela inicial com redimensionamento básico e persistência.
-- **Fora de escopo:** temas avançados, novos ícones e nova barra de tarefas (`0.9.0`).
-- **Critério de pronto no Song Pro:** adicionar, atualizar e remover widgets de terceiros na Home e reorganizar apps mantendo tudo após reiniciar a central.
+- **Multi-Tela desde o dia 1:** toda tela nasce responsiva em Kotlin + Jetpack Compose (`UI_SPEC.md`) para as classes `10,1"` Compacta, `12,8"` Regular e `15,6"` Ampla, respeitando `EXIST_ROTATION` e alvos `>= 56 dp` (sem versão separada de adaptação posterior).
+- **Separação de domínio:** **Controles** unifica travas, ajustes do veículo (em interface visual do carro) e climatização; **Configurações** fica exclusiva da launcher e do app (Motorista vs. `Avançado`).
 
-### 0.8.3 — Arquitetura Final de Configurações · ⏳ Planejada
-- **Objetivo:** finalizar a organização funcional da tela de Configurações, eliminando opções soltas e separando claramente motorista de engenharia.
-- **Conexão:** consolida todas as configurações acumuladas até a `0.8.2` em um mapa limpo antes das features de câmera/nuvem e do redesign.
-- **Escopo fechado:** estrutura definitiva por categorias claras, controles técnicos/ADB/debug isolados em `Avançado`, busca/atalhos diretos e validação de estados reais.
-- **Fora de escopo:** linguagem visual final e carro 3D (`0.9.0–0.9.1`).
-- **Critério de pronto no Song Pro:** encontrar e alterar qualquer ajuste do app em até 2 toques, sem configurações duplicadas ou mortas.
+### 0.8.0 — Tela de Início + Barra de Tarefas · 🚧 Em andamento
+- **Objetivo:** estrear a linguagem visual definitiva (`UI_SPEC.md`) na tela **Início** e na navegação global do app, conectando diretamente o Cluster e o CarPlay concluídos na `0.7.9`.
+- **Conexão:** entrega o shell Compose responsivo (`10,1"`–`15,6"`) sobre o qual todas as telas da `0.8.x` serão construídas sem retrabalho.
+- **Escopo fechado:** barra superior limpa (sem pílulas), barra inferior flutuante em 3 blocos (`Início / CarPlay / Apps` | `A/C Single/Dual Zone + 3 atalhos` | `Música + Controles`) e nova tela **Início** responsiva (`10,1"`–`15,6"`), integrada ao Cluster e ao CarPlay da `0.7.9`.
+- **Fora de escopo:** papel de parede global/temas avançados (`0.8.1`), redesenho de Controles/Climatização (`0.8.2`) e widgets de terceiros (`0.8.3`).
+- **Critério de pronto no Song Pro:** navegar entre Início, CarPlay, Apps e Controles pela nova barra flutuante sem cortes nas classes `10,1"`–`15,6"` (`@Preview` + validação no carro) e alvos `>= 56 dp`.
 
-### 0.8.4 — Câmeras 360° & Motor de Gravação Local (AVM / DVR) · ⏳ Planejada
-- **Objetivo:** acessar as câmeras reais do veículo e construir o motor local de gravação contínua (DVR) com gerenciamento seguro de armazenamento.
-- **Conexão:** cria o pipeline de vídeo/gravação que o Modo Sentinela (`0.8.5`) vai reutilizar.
-- **Escopo fechado:** pesquisa isolada em `*.lab.*` → integração real com `IBYDAutoPanoService` / `bydcameramanager` / `IBYDCDRService` → visualização rápida no app + gravação em loop com limite de disco → remoção do `lab/`.
-- **Fora de escopo:** detecção de eventos estacionado e alertas de intrusão (`0.8.5`).
-- **Critério de pronto no Song Pro:** visualizar câmeras ao vivo e gravar/reproduzir clipes locais com rotação automática sem travar a central.
+### 0.8.1 — Temas, Cores & Papel de Parede Global · ⏳ Planejada
+- **Objetivo:** unificar a personalização visual do app com paletas Dia/Noite OLED, cores de destaque e papel de parede global fluido em todas as telas.
+- **Conexão:** veste toda a casca Compose criada na `0.8.0` e prepara o sistema visual usado em `0.8.2–0.8.5`.
+- **Escopo fechado:** paletas Dia/Noite OLED, cores de destaque, papel de parede global com blur pré-cacheado (**60 fps**) em todas as telas (`wallpaper_home_blur` / `wallpaper_deep_blur`) e tela/opções de personalização visual.
+- **Fora de escopo:** controles físicos do carro (`0.8.2`) e modelo 3D (`0.8.5`).
+- **Critério de pronto no Song Pro:** alternar tema Dia/Noite OLED, cor de destaque e papel de parede mantendo 60 fps constantes e contraste legível em todas as telas.
 
-### 0.8.5 — Modo Sentinela (Segurança Estacionado) · ⏳ Planejada
-- **Objetivo:** monitorar o veículo estacionado 100% offline, gravando clipes automáticos em eventos suspeitos sem drenar a bateria.
-- **Conexão:** une o motor de gravação da `0.8.4` ao `LocalAutomationEngine`, `ValetManager` e sensores de porta/carroceria já validados.
-- **Escopo fechado:** ativação manual/automática em `P`, gravação por gatilho (porta/impacto/movimento), corte automático por nível mínimo de bateria (HV/12V) e galeria local de eventos.
-- **Fora de escopo:** envio de alertas remotos pela internet (`0.8.6`).
-- **Critério de pronto no Song Pro:** disparar evento simulado em `P`, salvar clipe identificado com timestamp e encerrar automaticamente ao atingir o limite de proteção de bateria.
+### 0.8.2 — Controles do Veículo + Climatização · ⏳ Planejada
+- **Objetivo:** dedicar uma versão inteira aos comandos sensíveis do carro, unificando travas, ajustes do veículo e climatização sob a nova UI visual e o `SafetyGate`.
+- **Conexão:** separa definitivamente o domínio do veículo (Controles) das opções da launcher/app (Configurações, `0.8.4`).
+- **Escopo fechado:** travas e ajustes do veículo unificados em interface visual interativa do carro (hotspots subordinados ao `SafetyGate`) + redesenho completo da tela de **Climatização** (Single/Dual Zone).
+- **Fora de escopo:** widgets e gaveta de apps (`0.8.3`), modelo 3D interativo (`0.8.5`).
+- **Critério de pronto no Song Pro:** acionar travas, ajustes e funções de A/C com feedback real de estado e bloqueio correto fora de `P` quando exigido pelo `SafetyGate`.
 
-### 0.8.6 — Backend BYD Cloud Opt-in & Ponte para App Companheiro (iOS/Android) · ⏳ Planejada
-- **Objetivo:** habilitar recursos remotos que dependem de nuvem (como travar/destravar o carro) e abrir a ponte de comunicação para um app companheiro iOS/Android, mantendo o núcleo 100% offline.
-- **Conexão:** fecha a última frente funcional antes da Fase 3 de redesign e estabilização.
-- **Escopo fechado:** integração **100% opt-in** com BYD Cloud (travar/destravar e comandos remotos), sincronização opcional de status/alertas do Sentinela (`0.8.5`) e contrato de API para o app companheiro iOS/Android.
-- **Fora de escopo:** obrigar login ou internet para qualquer função local do BYD Max.
-- **Critério de pronto no Song Pro:** executar travamento/destravamento remoto opt-in com feedback de estado e manter 100% do app funcional com Wi-Fi/dados desligados.
+### 0.8.3 — Widgets (`AppWidgetHost`) + Gaveta de Apps · ⏳ Planejada
+- **Objetivo:** transformar a Início em uma launcher completa com widgets Android de terceiros e gaveta de aplicativos em tela cheia.
+- **Conexão:** expande a tela **Início** da `0.8.0` sem depender do antigo editor XML.
+- **Escopo fechado:** suporte a widgets de terceiros (`AppWidgetHost`) na Início (prevendo permissão `BIND_APPWIDGET` no DiLink) com persistência, e tela cheia de **Apps** com categorias e modo *Gerenciar* em Marcha `P` (fixar, ocultar/restaurar).
+- **Fora de escopo:** Configurações finais (`0.8.4`) e mapa nativo (`0.9.0`).
+- **Critério de pronto no Song Pro:** adicionar, atualizar e remover widgets de terceiros na Início, gerenciar apps em `P` e preservar a organização após reiniciar a central.
 
-## Fase 3 — Linguagem de Design, 3D, Multi-Tela & Produto Final (`0.9.x` → `1.0.0`)
+### 0.8.4 — Configurações Finais (Launcher/App) + Fim do XML Legado · ⏳ Planejada
+- **Objetivo:** concluir a migração total para Jetpack Compose com uma tela de **Configurações** limpa e exclusiva do app/launcher, eliminando definitivamente o legado XML.
+- **Conexão:** fecha a reestruturação visual iniciada na `0.8.0`, garantindo uma base 100% Compose antes do carro 3D (`0.8.5`) e da Fase 3 (`0.9.x`).
+- **Escopo fechado:** tela de **Configurações** 100% exclusiva do app/launcher (separação clara entre Motorista e `Avançado` com ADB/diagnóstico) e remoção definitiva das telas XML legadas.
+- **Fora de escopo:** carro 3D interativo (`0.8.5`) e novas integrações de hardware (`0.9.x`).
+- **Critério de pronto no Song Pro:** encontrar qualquer ajuste do app em até 2 toques, com 0 telas XML legadas visíveis e opções técnicas isoladas em `Avançado`.
 
-### 0.9.0 — Redesign Total em Jetpack Compose & Linguagem de Design · ⏳ Planejada
-- **Objetivo:** unificar todo o aplicativo na linguagem de design automotiva definitiva, eliminando o legado XML/Java e toda a desorganização acumulada.
-- **Conexão:** parte de 100% das funcionalidades prontas (`0.7.x` e `0.8.x`) para redesenhar uma única vez sem retrabalho.
-- **Escopo fechado:** congelamento do `UI_SPEC.md` + mockups aprovados com ficha em `dp`, migração total para Compose, **nova barra de tarefas**, **novos ícones**, Splash Screen e onboarding ADB não-bloqueante, com validação visual prévia no `BYD_12_8.avd`.
-- **Fora de escopo:** novas integrações de hardware/HAL e modelo 3D (`0.9.1`).
-- **Critério de pronto no Song Pro:** todas as telas migradas em Compose coerentes com os mockups, 0 telas legadas XML visíveis e navegação limpa dirigindo.
-
-### 0.9.1 — Carro em 3D & Personalização Avançada · ⏳ Planejada
-- **Objetivo:** elevar a experiência visual com controles/configurações sobre o modelo 3D do carro e personalização profunda de aparência.
-- **Conexão:** constrói diretamente sobre o Design System Compose congelado na `0.9.0`.
-- **Escopo fechado:** tela interativa de configuração/controles com o **carro em 3D**, mais temas, mais cores e novos mostradores (velocímetros/painéis).
-- **Fora de escopo:** alterações estruturais de HAL ou novas automações.
+### 0.8.5 — Carro 3D Interativo · ⏳ Planejada
+- **Objetivo:** evoluir a representação visual do veículo na tela de Controles e na Início para um modelo 3D interativo com resposta real ao estado do carro.
+- **Conexão:** fecha a Fase 2 sobre a base definitiva em Compose e os temas/cores da `0.8.1`.
+- **Escopo fechado:** evolução do render visual da tela de **Controles/Início** para modelo 3D interativo do veículo + refinamento de mostradores e temas.
+- **Fora de escopo:** mapa nativo sem GMS (`0.9.0`) e alterações estruturais de HAL.
 - **Critério de pronto no Song Pro:** modelo 3D fluido com resposta real ao estado de portas/vidros/luzes/clima e troca instantânea de temas, cores e mostradores.
 
-### 0.9.2 — Multi-Tela, Diagnóstico de Comunidade & Auto-Update · ⏳ Planejada
-- **Objetivo:** preparar o BYD Max para outros motoristas e outros modelos BYD, com suporte a diferentes telas, envio fácil de logs e atualização dentro do próprio app.
-- **Conexão:** entrega a infraestrutura de distribuição e suporte antes da Release Candidate.
-- **Escopo fechado:** testes e ajustes em outros tamanhos de tela e orientações (`10,1"` a `15,6"`, Horizontal/Vertical, EV e DM-i), **botão de Diagnóstico/Feedback** para motoristas enviarem logs com 1 toque e **botão de Atualização dentro do próprio app** (verificação de release + download/instalação segura).
-- **Fora de escopo:** novas features de cabine ou cluster.
-- **Critério de pronto no Song Pro:** validar rotação Horizontal/Vertical sem cortes, gerar pacote de feedback limpo (sem dados sensíveis) e detectar/baixar uma release de teste pelo updater in-app.
+## Fase 3 — Mapa Nativo, Engenharia Pesada & Backend (`0.9.x` → `1.0.0`)
+
+Construída inteiramente sobre a interface definitiva em Compose multi-tela concluída na Fase 2 (`0.8.x`).
+
+### 0.9.0 — Mapa Nativo sem GMS · ⏳ Planejada
+- **Objetivo:** oferecer mapa e navegação 100% offline/sem GMS na central e no cluster, servindo também de base de localização para o restante do app.
+- **Conexão:** aproveita o cluster tela cheia da `0.7.8–0.7.9` e cria a infraestrutura de mapa/traçado que Viagens (`0.9.1`) e `safe_zones` (Automações) consomem.
+- **Escopo fechado:** mapa nativo sem GMS na central, projeção no cluster, seleção visual de locais para `safe_zones` e base de automações por localização com gravação do traçado real das viagens.
+- **Fora de escopo:** reescrita da tela de histórico/métricas de Viagens (`0.9.1`).
+- **Critério de pronto no Song Pro:** traçar rota e exibir mapa sem GMS na central e no cluster, criar uma `safe_zone` pelo mapa e gravar um trajeto real sem perda de pontos.
+
+### 0.9.1 — Nova Engenharia de Viagens · ⏳ Planejada
+- **Objetivo:** refazer toda a engenharia da tela e do motor de Viagens com métricas confiáveis, desempenho estável e visualização sobre o mapa nativo.
+- **Conexão:** consome diretamente o traçado gravado pelo motor da `0.9.0`.
+- **Escopo fechado:** novo pipeline de gravação/resumo de viagens (EV/HEV, consumo, custos), visualização do traçado no mapa nativo e histórico paginado rápido preservando SQLite aditivo.
+- **Fora de escopo:** câmeras e gravação de vídeo (`0.9.2`).
+- **Critério de pronto no Song Pro:** gravar, encerrar e revisar viagens reais (curtas e longas) com traçado no mapa e totais coerentes com o odômetro/consumo do carro.
+
+### 0.9.2 — Câmeras 360° & Motor de Gravação Local (AVM / DVR) · ⏳ Planejada
+- **Objetivo:** acessar as câmeras reais do veículo e construir o motor local de gravação contínua (DVR) em loop com gerenciamento seguro de armazenamento.
+- **Conexão:** cria o pipeline de vídeo/gravação que o Modo Sentinela (`0.9.3`) vai reutilizar.
+- **Escopo fechado:** pesquisa isolada em `*.lab.*` → integração real com `IBYDAutoPanoService` / `bydcameramanager` / `IBYDCDRService` → visualização rápida no app + gravação em loop com limite de disco → remoção do `lab/`.
+- **Fora de escopo:** detecção de eventos estacionado e corte por bateria (`0.9.3`).
+- **Critério de pronto no Song Pro:** visualizar câmeras ao vivo e gravar/reproduzir clipes locais com rotação automática sem travar a central.
+
+### 0.9.3 — Modo Sentinela · ⏳ Planejada
+- **Objetivo:** monitorar o veículo estacionado 100% offline, gravando clipes automáticos em eventos suspeitos sem drenar a bateria.
+- **Conexão:** une o motor de gravação da `0.9.2` ao `LocalAutomationEngine`, `ValetManager` e sensores de porta/carroceria já validados.
+- **Escopo fechado:** ativação manual/automática em `P`, gravação por gatilho (porta/impacto/movimento), corte automático por nível mínimo de bateria (HV/12V) e galeria local de eventos.
+- **Fora de escopo:** envio de alertas remotos pela internet (`0.9.4`).
+- **Critério de pronto no Song Pro:** disparar evento simulado em `P`, salvar clipe identificado com timestamp e encerrar automaticamente ao atingir o limite de proteção de bateria.
+
+### 0.9.4 — BYD Cloud Opt-in, Ponte App Companheiro, Diagnóstico & Auto-Update · ⏳ Planejada
+- **Objetivo:** habilitar recursos remotos opcionais em nuvem (travar/destravar remoto), abrir a ponte para app companheiro e entregar infraestrutura de diagnóstico e atualização in-app.
+- **Conexão:** fecha a última frente funcional antes da Release Candidate (`0.9.5`), mantendo o núcleo 100% offline.
+- **Escopo fechado:** integração **100% opt-in** com BYD Cloud (travar/destravar remoto), **Ponte App Companheiro** (iOS/Android), botão de **Diagnóstico/Feedback** para envio limpo de logs e **Auto-Update** dentro do próprio app.
+- **Fora de escopo:** obrigar login ou internet para qualquer função local do BYD Max.
+- **Critério de pronto no Song Pro:** executar travamento/destravamento remoto opt-in com feedback de estado, gerar pacote de feedback sem dados sensíveis, detectar/baixar uma release de teste e manter 100% do app funcional offline.
 
 ### 0.9.5 — Release Candidate (Estabilização & Polimento de Campo) · ⏳ Planejada
 - **Objetivo:** validar o aplicativo completo no uso diário real com zero features novas, focando exclusivamente em estabilidade, performance e correção de bugs.
-- **Conexão:** garante que a `1.0.0` saia sem regressões da linha `0.9.x`.
-- **Escopo fechado:** correção de bugs de campo, otimização para 60 fps constantes, estabilidade de sleep/wake (ACC OFF/ON), Bluetooth, cluster e memória em viagens longas.
+- **Conexão:** garante que a `1.0.0` saia sem regressões das linhas `0.8.x` e `0.9.x`.
+- **Escopo fechado:** correção de bugs de campo, otimização para **60 fps** constantes, estabilidade de sleep/wake (ACC OFF/ON), Bluetooth, cluster e memória em viagens longas.
 - **Fora de escopo:** qualquer funcionalidade nova.
 - **Critério de pronto no Song Pro:** uso contínuo em viagens reais sem crashes, sem tela preta no cluster e com recuperação limpa após sleep/wake e chamadas.
 
-### 1.0.0 — BYD Max 1.0 (Versão Final Estável) · ⏳ Planejada
-- **Objetivo:** entregar a versão final estável pronta para uso diário e distribuição, com código limpo, documentação completa e Manual Técnico consolidado.
+### 1.0.0 — Versão Final Estável · ⏳ Planejada
+- **Objetivo:** entregar a versão final estável pronta para uso diário e distribuição, com código limpo, documentação completa e Manual Técnico fechado.
 - **Conexão:** fechamento oficial da jornada `0.5.0 → 1.0.0`.
 - **Escopo fechado:** revisão final de documentação (`README.md`, `CHANGELOG.md`, Manual Técnico), build release verificado e tag `v1.0.0`.
 
