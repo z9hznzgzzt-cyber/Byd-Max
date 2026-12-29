@@ -50,6 +50,7 @@ final class DashboardView {
     private boolean valetActive;
     private Runnable valetClick;
     private int selectedTab;
+    java.util.function.IntConsumer onTabChanged;
     private ThemeManager.Palette palette;
     private boolean simulated;
     private final java.util.WeakHashMap<TextView, Boolean> secondary = new java.util.WeakHashMap<>();
@@ -377,6 +378,7 @@ final class DashboardView {
             tabs[item].setSelected(selected);
 
         }
+        if (onTabChanged != null) onTabChanged.accept(selectedTab);
     }
 
     void openVehicle(int section) {

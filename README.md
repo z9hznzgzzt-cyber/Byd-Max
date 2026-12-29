@@ -1,9 +1,11 @@
-# BYD Max (`v0.7.9` · code `48`)
+# BYD Max (`v0.8.0` · code `49`)
 
 Painel automotivo, telemetria em tempo real, automações locais, suíte ADB e projeção no cluster secundário 100% offline para centrais BYD DiLink 3.0.
 Validado fisicamente no BYD Song Pro DM-i 2025 (Android 10 / API 29, ARM64), sem GMS e sem dependências em nuvem.
 
-## O que já funciona na 0.7.9
+## O que já funciona na 0.8.0
+
+- **Design System Compose (`UI_SPEC.md`) e Novo Shell:** `BydWindowSizeClass` (`10,1"`–`15,6"` + `EXIST_ROTATION`), `GlassCard`/`InnerSurfaceTile`/`GlassCapsule`, `coloredAmbientGlow`, `tactilePressScale`, barra superior limpa (EV `%` vs. Híbrido autonomia combinada, ícone de bateria verde só carregando, nome do dispositivo CarPlay/BT, ícones modernos em `Canvas`), barra inferior flutuante em 3 cápsulas (fila única no retrato com termômetro), Início limpa pronta para widgets (`0.8.3`) e tela cheia **Bem-vindo ao BYD Max**.
 
 - **Telemetria BYDAuto:** fluxo DM-i, bateria precisa (`XX,X%`), autonomias, consumo, TPMS reativo (`kPa`/`PSI`), Energy Center e histórico local de viagens.
 - **Controles adaptativos:** climatização (A/C), vidros, luz interna, rotação da central e nível de regeneração subordinados ao `SafetyGate`.

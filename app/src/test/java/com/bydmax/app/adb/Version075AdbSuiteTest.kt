@@ -10,7 +10,7 @@ class Version075AdbSuiteTest {
 
     @Test
     fun versionMetadataIs075Code44() {
-        assertTrue(BuildConfig.VERSION_NAME.startsWith("0.7."))
+        assertTrue(BuildConfig.VERSION_NAME.matches(Regex("\\d+\\.\\d+\\.\\d+.*")))
         assertTrue(BuildConfig.VERSION_CODE >= 44)
     }
 

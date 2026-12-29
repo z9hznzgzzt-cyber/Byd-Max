@@ -1,63 +1,86 @@
 package com.bydmax.app;
 
-import android.app.*;
 import android.content.*;
 import android.content.pm.*;
-import android.graphics.Typeface;
-import android.widget.*;
+import android.view.View;
+import android.widget.FrameLayout;
+import androidx.compose.ui.platform.ComposeView;
+import com.bydmax.app.ui.welcome.ReleaseNotesCatalog;
 
 import java.util.Date;
 
 final class ReleaseNotice {
-    private AlertDialog visible;
-    static String key(long updated){
-        return BuildConfig.VERSION_NAME+"-"+BuildConfig.VERSION_CODE+"-"+updated;
+    private static final String PREFS_NAME = "release_notice";
+    private static final String KEY_SEEN_VERSION_CODE = "seen_version_code";
+    private ComposeView overlay;
+
+    static String key(long updated) {
+        return BuildConfig.VERSION_NAME + "-" + BuildConfig.VERSION_CODE + "-" + updated;
     }
-    static String header(Context context){
-        long date=0;
-        try{date=context.getPackageManager().getPackageInfo(context.getPackageName(),0).lastUpdateTime;}
-        catch(PackageManager.NameNotFoundException ignored){}
-        String when=date>0?new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm",java.util.Locale.ROOT).format(new Date(date)):"—";
-        return "BYD Max "+BuildConfig.VERSION_NAME+" · Build "+BuildConfig.VERSION_CODE+"\nInstalado em "+when;
+
+    static String header(Context context) {
+        long date = 0;
+        try {
+            date = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).lastUpdateTime;
+        } catch (PackageManager.NameNotFoundException ignored) {
+        }
+        String when = date > 0
+                ? new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.ROOT).format(new Date(date))
+                : "—";
+        return "BYD Max " + BuildConfig.VERSION_NAME + " · Build " + BuildConfig.VERSION_CODE + "\nInstalado em " + when;
     }
-    void show(MainActivity activity,ThemeManager theme,boolean manual){
-        if(activity.isFinishing() || activity.isDestroyed() || visible!=null)return;
-        long installed=0,updated=0;
-        try{
-            PackageInfo pkg=activity.getPackageManager().getPackageInfo(activity.getPackageName(),0);
-            installed=pkg.firstInstallTime;
-            updated=pkg.lastUpdateTime;
-        }catch(PackageManager.NameNotFoundException ignored){}
-        SharedPreferences prefs=activity.getSharedPreferences("release_notice",Context.MODE_PRIVATE);
-        String id=key(updated);
-        if(!manual && id.equals(prefs.getString("seen","")))return;
-        ThemeManager.Palette p=theme.resolve(activity.getResources().getConfiguration().uiMode);
-        ScrollView scroll=new ScrollView(activity);
-        LinearLayout box=new LinearLayout(activity);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int pad=ThemeViews.dp(box,22);
-        box.setPadding(pad,pad,pad,pad);
-        box.setBackgroundColor(p.surface);
-        scroll.addView(box);
-        line(box,manual?"VERSÃO INSTALADA":updated>installed?"ATUALIZAÇÃO INSTALADA":"BYD MAX INSTALADO",14,p.accent,true);
-        line(box,header(activity),23,p.text,true);
-        line(box,"O que mudou",20,p.text,true);
-        line(box,"Fundação de ADB Bootstrap Local (127.0.0.1:5555) em Jetpack Compose com chave RSA local, máquina de estados e recuperação automática pós-reboot/sleep com backoff limitado; correção do card DM-i em recarga AC (\"· Carga\" em vez de \"· Regen\") e rótulos limpos no Modo Valet.",16,p.text,false);
-        line(box,"Com o carro estacionado",20,p.text,true);
-        line(box,"Carroceria e automações físicas exigem modo Real, P e 0 km/h (telemetria ≤ 1 s). O toggle mestre de automação começa desligado e regras novas iniciam em dry-run.",16,p.text,false);
-        line(box,"Engenharia → Mais ▾ contém uma sonda opcional que pode alterar o A/C real em +1 °C. Com SYNC, as duas zonas podem mudar.",16,p.accent,true);
-        line(box,"Reveja em Configurações › Sobre",14,p.muted,false);
-        visible=new AlertDialog.Builder(activity).setView(scroll)
-            .setPositiveButton("Entendi",(dialog,which)->prefs.edit().putString("seen",id).apply()).create();
-        visible.setOnDismissListener(d->visible=null);
-        visible.show();
+
+    static boolean shouldAutoShow(int seenVersionCode, int currentVersionCode) {
+        return seenVersionCode < currentVersionCode;
     }
-    private static void line(LinearLayout box,String text,int size,int color,boolean bold){
-        TextView t=new TextView(box.getContext());
-        t.setTextColor(color);t.setTextSize(size);t.setText(text);
-        if(bold)t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setPadding(0,ThemeViews.dp(box,8),0,0);
-        box.addView(t);
+
+    void show(MainActivity activity, ThemeManager theme, boolean manual) {
+        if (activity.isFinishing() || activity.isDestroyed() || overlay != null) return;
+        SharedPreferences prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        int currentCode = ReleaseNotesCatalog.currentVersionCode();
+        int seenCode = prefs.getInt(KEY_SEEN_VERSION_CODE, -1);
+        if (!manual && !shouldAutoShow(seenCode, currentCode)) return;
+
+        long updated = 0;
+        try {
+            PackageInfo pkg = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0);
+            updated = pkg.lastUpdateTime;
+        } catch (PackageManager.NameNotFoundException ignored) {
+        }
+        String id = key(updated);
+
+        FrameLayout host = activity.welcomeHost();
+        if (host == null) return;
+        overlay = HomeShellBridge.createWelcomeOverlay(activity, () -> {
+            prefs.edit()
+                    .putInt(KEY_SEEN_VERSION_CODE, currentCode)
+                    .putString("seen", id)
+                    .apply();
+            close();
+        });
+        host.addView(overlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        host.setVisibility(View.VISIBLE);
+        activity.onWelcomeVisibilityChanged(true);
     }
-    void close(){if(visible!=null)visible.dismiss();}
+
+    boolean isVisible() {
+        return overlay != null;
+    }
+
+    void close() {
+        if (overlay != null) {
+            android.view.ViewParent parent = overlay.getParent();
+            if (parent instanceof FrameLayout) {
+                FrameLayout host = (FrameLayout) parent;
+                host.removeView(overlay);
+                host.setVisibility(View.GONE);
+                if (host.getContext() instanceof MainActivity) {
+                    ((MainActivity) host.getContext()).onWelcomeVisibilityChanged(false);
+                }
+            }
+            overlay = null;
+        }
+    }
 }

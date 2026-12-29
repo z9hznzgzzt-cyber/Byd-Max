@@ -5,9 +5,9 @@ import androidx.compose.ui.tooling.preview.Preview
 
 /**
  * MultiPreview padrão para telas da Central BYD (`UI_SPEC.md` §5):
- * - 10,1" Compacta (`1024×576 dp`) Noite OLED
+ * - 10,1" Compacta (`1024×576 dp`) Noite OLED e Dia Claro
  * - 12,8" Regular (`1280×720 dp`) Noite OLED e Dia Claro
- * - 15,6" Ampla (`1536×864 dp`) Noite OLED
+ * - 15,6" Ampla (`1536×864 dp`) Noite OLED e Dia Claro
  * - 12,8" Retrato (`720×1280 dp`) Noite OLED
  */
 @Preview(
@@ -17,6 +17,14 @@ import androidx.compose.ui.tooling.preview.Preview
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF000000,
+)
+@Preview(
+    name = "BYD 10.1 Compacta (1024x576 dp) Light",
+    widthDp = 1024,
+    heightDp = 576,
+    uiMode = Configuration.UI_MODE_NIGHT_NO,
+    showBackground = true,
+    backgroundColor = 0xFFF2F4F7,
 )
 @Preview(
     name = "BYD 12.8 Regular (1280x720 dp) Dark",
@@ -41,6 +49,14 @@ import androidx.compose.ui.tooling.preview.Preview
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     showBackground = true,
     backgroundColor = 0xFF000000,
+)
+@Preview(
+    name = "BYD 15.6 Ampla (1536x864 dp) Light",
+    widthDp = 1536,
+    heightDp = 864,
+    uiMode = Configuration.UI_MODE_NIGHT_NO,
+    showBackground = true,
+    backgroundColor = 0xFFF2F4F7,
 )
 @Preview(
     name = "BYD 12.8 Retrato (720x1280 dp) Dark",

@@ -2,6 +2,7 @@ package com.bydmax.app.ui.theme
 
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Colors
 import androidx.compose.material.MaterialTheme
@@ -20,6 +21,8 @@ object DashboardShapes {
     val ButtonShape = RoundedCornerShape(13.dp)
     val UiSpecCardShape = RoundedCornerShape(24.dp)
     val UiSpecButtonShape = RoundedCornerShape(16.dp)
+    val TileShape = RoundedCornerShape(16.dp)
+    val CapsuleShape = CircleShape
 }
 
 /** Tokens oficiais de cor do `UI_SPEC.md` (Dia Claro e Noite OLED) para Previews e telas Compose. */
@@ -37,6 +40,11 @@ object BydUiSpecColors {
     val LightTextPrimary = Color(0xFF111827)
     val LightTextSecondary = Color(0xFF4B5563)
     val LightDivider = Color(0xFFE5E7EB)
+    val LightGlassControlBg = Color(0xC7FFFFFF)
+    val LightGlassBorderTop = Color(0xB3FFFFFF)
+    val LightGlassBorderBottom = Color(0x47CBD5E1)
+    val LightVeilHome = Color(0x6BF2F4F7)
+    val LightVeilDeep = Color(0x9EF2F4F7)
 
     // Modo Escuro OLED (Noite)
     val DarkCanvas = Color(0xFF000000)
@@ -45,6 +53,11 @@ object BydUiSpecColors {
     val DarkTextPrimary = Color(0xFFF3F4F6)
     val DarkTextSecondary = Color(0xFF9CA3AF)
     val DarkDivider = Color(0xFF262C36)
+    val DarkGlassControlBg = Color(0xC71A1F28)
+    val DarkGlassBorderTop = Color(0x24FFFFFF)
+    val DarkGlassBorderBottom = Color(0x12FFFFFF)
+    val DarkVeilHome = Color(0x70000000)
+    val DarkVeilDeep = Color(0xA8000000)
 
     fun materialColors(dark: Boolean): Colors = if (!dark) {
         lightColors(
@@ -85,11 +98,14 @@ fun DashboardPreviewTheme(
     dark: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colors = BydUiSpecColors.materialColors(dark = dark),
-        typography = DashboardMaterialTypography,
-        content = content,
-    )
+    val windowMetrics = rememberBydWindowMetrics()
+    CompositionLocalProvider(LocalBydWindowMetrics provides windowMetrics) {
+        MaterialTheme(
+            colors = BydUiSpecColors.materialColors(dark = dark),
+            typography = DashboardMaterialTypography,
+            content = content,
+        )
+    }
 }
 
 @Composable
@@ -102,6 +118,7 @@ fun DashboardTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val manager = remember(context) { ThemeManager(context) }
     val uiMode = LocalConfiguration.current.uiMode
+    val windowMetrics = rememberBydWindowMetrics()
     var palette by remember(manager, uiMode) { mutableStateOf(manager.resolve(uiMode)) }
     DisposableEffect(manager, uiMode) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
@@ -118,5 +135,7 @@ fun DashboardTheme(content: @Composable () -> Unit) {
         onBackground = Color(p.text),
         onSurface = Color(p.text),
     )
-    MaterialTheme(colors = colors, typography = DashboardMaterialTypography, content = content)
+    CompositionLocalProvider(LocalBydWindowMetrics provides windowMetrics) {
+        MaterialTheme(colors = colors, typography = DashboardMaterialTypography, content = content)
+    }
 }

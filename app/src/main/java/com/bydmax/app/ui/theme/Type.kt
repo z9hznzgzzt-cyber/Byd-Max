@@ -32,6 +32,52 @@ object DashboardTypography {
         color = DashboardColors.Text,
         platformStyle = PlatformTextStyle(includeFontPadding = true),
     )
+
+    // Tipografia automotiva UI_SPEC.md (piso 14.sp central; números tabulares `tnum`).
+    val DisplayMetric = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 40.sp,
+        fontFeatureSettings = "tnum",
+    )
+
+    val ScreenTitle = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 26.sp,
+    )
+
+    val SectionTitle = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 20.sp,
+    )
+
+    val AutomotiveButton = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 17.sp,
+    )
+
+    val BodyPrimary = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 17.sp,
+    )
+
+    val BodySecondary = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 15.sp,
+        fontFeatureSettings = "tnum",
+    )
+
+    val StatusItem = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        fontFeatureSettings = "tnum",
+    )
 }
 
 val DashboardMaterialTypography = Typography(
