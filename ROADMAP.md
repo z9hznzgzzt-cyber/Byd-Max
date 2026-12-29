@@ -20,6 +20,7 @@ Este documento organiza a evolução do **BYD Max** até a versão final **`1.0.
 - **0.7.8 (código 47)** — ✅ Concluída e consolidada na `main`: Cluster Tela Cheia Real com `BYDMax07.rcc`, `OEMRestore01.rcc`, contrato Clean-Room e rollback seguro; `SecondaryDisplayScreen` redesenhada (`UI_SPEC.md`), **Mostrador Minimalista** definitivo como tema único e `DashboardTheme` preview-safe. Ver `CHANGELOG.md`.
 - **0.7.9 (código 48)** — ✅ Concluída e consolidada na `main`: experiência completa do cluster em tela cheia com redesign `UI_SPEC.md`, 1º mostrador minimalista, modo híbrido com CarPlay (stream `111` + Turn-by-Turn ao vivo em escala nativa `100%`), retorno do Computador de Bordo pelo volante, alerta próprio de porta aberta e **Configurações do CarPlay em 2 telas** com reconexão segura sob confirmação. Ver `CHANGELOG.md`.
 - **0.8.0 (código 49)** — ✅ Concluída e consolidada na `main`: Design System base (`BydWindowSizeClass`, `GlassCard`, `InnerSurfaceTile`, `GlassCapsule`, `coloredAmbientGlow`, `tactilePressScale`), novo shell responsivo (`10,1"`–`15,6"` + fila única no retrato), barra superior limpa (EV `%` vs. Híbrido autonomia combinada, bateria verde só carregando, nome do dispositivo CarPlay/BT, ícones modernos `Canvas`), barra inferior em 3 cápsulas, Início limpa para `0.8.3` e tela cheia **Bem-vindo ao BYD Max** (`ReleaseNotesCatalog.kt`). Ver `CHANGELOG.md`.
+- **0.8.1 (código 50)** — ✅ Concluída: temas globais (`Automático`, `Dia`, `Noite`) + acabamento (`Padrão` / `Vidro`), 4 papéis de parede WebP reais (`Aurora`, `Costa`, `Estúdio`, `Praia`) + `Puro`/galeria com blur pré-cacheado (60 fps), nova tela **Configurações** Master-Detail em Compose aposentando o XML legado, **4 famílias diferenciadas de botões**, redesenho de `CarPlay` e `Cluster` (4 mini-prévias visuais sem `Clássico`) e preservação permanente da barra nativa do DiLink (`WindowInsets.navigationBars`). Ver `CHANGELOG.md`.
 
 ## Fase 1 — Projeção, CarPlay & Cluster Tela Cheia (`0.7.x`) · ✅ Concluída e consolidada na `main`
 
@@ -40,14 +41,11 @@ Todas as entregas da Fase 1 estão concluídas e consolidadas na `main` (`v0.7.9
 - **Objetivo:** estrear a linguagem visual definitiva (`UI_SPEC.md`) na tela **Início** e na navegação global do app, conectando diretamente o Cluster e o CarPlay concluídos na `0.7.9`.
 - **Resumo:** entregue em `feature/v0.8.0-home-dock` (código `49`). Ver detalhes em `CHANGELOG.md`.
 
-### 0.8.1 — Temas, Cores & Papel de Parede Global · 🚧 Em andamento
-- **Objetivo:** unificar a personalização visual do app com paletas Dia/Noite OLED, cores de destaque e papel de parede global fluido em todas as telas.
-- **Conexão:** veste toda a casca Compose criada na `0.8.0` e prepara o sistema visual usado em `0.8.2–0.8.5`.
-- **Escopo fechado:** paletas Dia/Noite OLED, cores de destaque, papel de parede global com blur pré-cacheado (**60 fps**) em todas as telas (`wallpaper_home_blur` / `wallpaper_deep_blur`) e tela/opções de personalização visual.
-- **Fora de escopo:** controles físicos do carro (`0.8.2`) e modelo 3D (`0.8.5`).
-- **Critério de pronto no Song Pro:** alternar tema Dia/Noite OLED, cor de destaque e papel de parede mantendo 60 fps constantes e contraste legível em todas as telas.
+### 0.8.1 — Temas, Papel de Parede Global & Configurações em Compose · ✅ Concluída
+- **Objetivo:** unificar a personalização visual do app com temas, acabamento translúcido, papel de parede global com blur em cache (60 fps) e nova tela de **Configurações** Master-Detail em Compose.
+- **Resumo:** entregue em `feature/0.8.1` (código `50`) com 4 papéis WebP reais, 4 famílias de botões (`BydControlFamilies.kt`), redesenho de `CarPlay`/`Cluster`, remoção do XML legado de Configurações e blindagem permanente da barra nativa do DiLink (`WindowInsets.navigationBars`). Ver detalhes em `CHANGELOG.md`.
 
-### 0.8.2 — Controles do Veículo + Climatização · ⏳ Planejada
+### 0.8.2 — Controles do Veículo + Climatização · 🚧 Em andamento
 - **Objetivo:** dedicar uma versão inteira aos comandos sensíveis do carro, unificando travas, ajustes do veículo e climatização sob a nova UI visual e o `SafetyGate`.
 - **Conexão:** separa definitivamente o domínio do veículo (Controles) das opções da launcher/app (Configurações, `0.8.4`).
 - **Escopo fechado:** travas e ajustes do veículo unificados em interface visual interativa do carro (hotspots subordinados ao `SafetyGate`) + redesenho completo da tela de **Climatização** (Single/Dual Zone).

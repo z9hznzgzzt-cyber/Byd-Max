@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.bydmax.app.VehicleCapabilities.Operation
 import com.bydmax.app.carplay.CarPlayBridgeScreen
@@ -43,6 +44,8 @@ import com.bydmax.app.ui.shell.resolveCombinedRange
 import com.bydmax.app.ui.shell.resolveDriveModeLabel
 import com.bydmax.app.ui.shell.resolveGearLabel
 import com.bydmax.app.ui.theme.DashboardTheme
+import com.bydmax.app.ui.theme.LocalBydDarkTheme
+import com.bydmax.app.ui.wallpaper.rememberGlobalWallpaperBackdrop
 import com.bydmax.app.ui.welcome.ReleaseNotesCatalog
 import com.bydmax.app.ui.welcome.WelcomeScreen
 import java.util.Date
@@ -58,6 +61,7 @@ internal class HomeShellBridge(
     private val onOpenApps: Runnable,
     private val onOpenClimate: Runnable,
     private val onOpenControls: Runnable,
+    private val onOpenSettings: Runnable,
     private val onRouteChanged: java.util.function.Consumer<ShellRoute>,
 ) {
     private val handler = Handler(Looper.getMainLooper())
@@ -108,6 +112,12 @@ internal class HomeShellBridge(
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent {
             DashboardTheme {
+                val darkTheme = LocalBydDarkTheme.current
+                val isCarPlayRoute = uiState.activeRoute == ShellRoute.CARPLAY
+                val globalBackdrop = rememberGlobalWallpaperBackdrop(
+                    isInnerScreen = isCarPlayRoute,
+                    darkTheme = darkTheme,
+                )
                 val carPlayState by carPlayManager.uiState.collectAsState()
                 val carPlayDevice = carPlayState.companionSession.phoneName.trim().takeIf {
                     it.isNotEmpty() && (carPlayState.companionSession.isConnected || carPlayState.appleCarPlayModeActive)
@@ -117,11 +127,21 @@ internal class HomeShellBridge(
                     connectedDeviceName = resolvedDevice,
                     connectedViaCarPlay = carPlayDevice != null,
                 )
+                val fallbackPainter = if (globalBackdrop.bitmap == null) {
+                    globalBackdrop.fallbackDrawableRes?.let { painterResource(it) }
+                } else {
+                    null
+                }
                 HomeShellScreen(
                     state = mergedState,
-                    wallpaperBitmap = wallpaperBitmap,
-                    gradientColors = gradientColors,
-                    darkTheme = isDarkTheme,
+                    wallpaperBitmap = globalBackdrop.bitmap,
+                    wallpaperPainter = fallbackPainter,
+                    gradientColors = if (globalBackdrop.bitmap == null && fallbackPainter == null) {
+                        globalBackdrop.gradientColors
+                    } else {
+                        null
+                    },
+                    darkTheme = darkTheme,
                     onSelectHome = { setRoute(ShellRoute.HOME) },
                     onSelectCarPlay = {
                         carPlayManager.refresh()
@@ -137,6 +157,7 @@ internal class HomeShellBridge(
                     onTogglePlayPause = ::dispatchPlayPause,
                     onOpenMediaApp = ::openMediaApp,
                     onOpenControls = { onOpenControls.run() },
+                    onOpenSettings = { onOpenSettings.run() },
                     carPlayContent = {
                         CarPlayBridgeScreen(
                             state = carPlayState,
@@ -604,8 +625,26 @@ internal class HomeShellBridge(
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 DashboardTheme {
+                    val darkTheme = LocalBydDarkTheme.current
+                    val backdrop = rememberGlobalWallpaperBackdrop(
+                        isInnerScreen = true,
+                        darkTheme = darkTheme,
+                    )
+                    val fallbackPainter = if (backdrop.bitmap == null) {
+                        backdrop.fallbackDrawableRes?.let { painterResource(it) }
+                    } else {
+                        null
+                    }
                     WelcomeScreen(
                         entry = ReleaseNotesCatalog.current,
+                        wallpaperBitmap = backdrop.bitmap,
+                        wallpaperPainter = fallbackPainter,
+                        gradientColors = if (backdrop.bitmap == null && fallbackPainter == null) {
+                            backdrop.gradientColors
+                        } else {
+                            null
+                        },
+                        darkTheme = darkTheme,
                         onContinue = { onContinue.run() },
                     )
                 }

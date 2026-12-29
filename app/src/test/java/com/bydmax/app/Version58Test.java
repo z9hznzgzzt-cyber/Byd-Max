@@ -67,17 +67,10 @@ public class Version58Test {
                 assertTrue(theme.taskbar());
                 theme.taskbar(false);
                 a.findViewById(R.id.tab_settings).performClick();
-                assertNotNull(find(a.getWindow().getDecorView(),"Barra de Tarefas"));
-                assertNotNull(find(a.getWindow().getDecorView(),"Barra de Status"));
-                a.findViewById(R.id.enter_immersive).performClick();
-                a.findViewById(R.id.units).performClick();
-                View body=a.findViewById(R.id.settings_body);
-                for(String name:new String[]{"mi · mph","L/100 km","kWh/km","bar","°F"}) {
-                    TextView unit=find(body,name);
-                    unit.performClick();
-                    assertTrue(unit.isSelected());
-                }
-                assertFalse(find(body,"°C").isSelected());
+                a.setDashboardImmersive(false);
+                android.content.SharedPreferences prefs = Travel.prefs(a);
+                prefs.edit().putInt("distance", 1).putInt("fuelUnit", 1).putInt("powerUnit", 1)
+                        .putInt("pressure", 1).putInt("temp", 1).apply();
                 assertTrue(new UnitManager(a).fahrenheit());
             });
             scenario.recreate();

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -60,6 +62,7 @@ import com.bydmax.app.ui.theme.BydWindowSizeClass
 import com.bydmax.app.ui.theme.DashboardPreviewTheme
 import com.bydmax.app.ui.theme.DashboardTypography
 import com.bydmax.app.ui.theme.GlassCapsule
+import com.bydmax.app.ui.theme.LocalBydDarkTheme
 import com.bydmax.app.ui.theme.LocalBydWindowMetrics
 import com.bydmax.app.ui.theme.coloredAmbientGlow
 import com.bydmax.app.ui.theme.resolvePreviewDarkMode
@@ -85,11 +88,13 @@ fun HomeShellScreen(
     onToggleRecirculate: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onOpenControls: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     onOpenMediaApp: () -> Unit = {},
     modifier: Modifier = Modifier,
     wallpaperBitmap: ImageBitmap? = null,
+    wallpaperPainter: Painter? = null,
     gradientColors: List<Color>? = null,
-    darkTheme: Boolean = !MaterialTheme.colors.isLight,
+    darkTheme: Boolean = LocalBydDarkTheme.current,
     carPlayContent: @Composable () -> Unit = {},
 ) {
     val metrics = LocalBydWindowMetrics.current
@@ -118,9 +123,14 @@ fun HomeShellScreen(
         darkTheme = darkTheme,
         deepBlurVeil = state.activeRoute == ShellRoute.CARPLAY,
         wallpaperBitmap = wallpaperBitmap,
+        wallpaperPainter = wallpaperPainter,
         gradientColors = gradientColors,
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
+        ) {
             BydTopStatusBar(
                 state = state,
                 darkTheme = darkTheme,
@@ -171,6 +181,7 @@ fun HomeShellScreen(
                     onOpenClimate = onOpenClimate,
                     onTogglePlayPause = onTogglePlayPause,
                     onOpenControls = onOpenControls,
+                    onOpenSettings = onOpenSettings,
                 )
             } else {
                 LandscapeFloatingDock(
@@ -192,6 +203,7 @@ fun HomeShellScreen(
                     onTogglePlayPause = onTogglePlayPause,
                     onOpenMediaApp = onOpenMediaApp,
                     onOpenControls = onOpenControls,
+                    onOpenSettings = onOpenSettings,
                 )
             }
         }
@@ -431,6 +443,7 @@ private fun LandscapeFloatingDock(
     onTogglePlayPause: () -> Unit,
     onOpenMediaApp: () -> Unit,
     onOpenControls: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val capsuleGap = when {
         compact -> 10.dp
@@ -478,16 +491,17 @@ private fun LandscapeFloatingDock(
             mediaTitle = state.displayMediaTitle,
             mediaPlaying = state.mediaPlaying,
             darkTheme = darkTheme,
-            showMediaTitle = true,
+            showMediaTitle = !(compact && state.dualZone),
             showControlsLabel = !compact,
             maxTitleWidth = when {
-                wide -> 210.dp
-                compact -> 120.dp
-                else -> 150.dp
+                wide -> 196.dp
+                compact -> 84.dp
+                else -> 136.dp
             },
             onOpenMediaApp = onOpenMediaApp,
             onTogglePlayPause = onTogglePlayPause,
             onOpenControls = onOpenControls,
+            onOpenSettings = onOpenSettings,
             modifier = Modifier.testTag("dock_capsule_media"),
         )
     }
@@ -509,6 +523,7 @@ private fun PortraitFloatingDock(
     onOpenClimate: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onOpenControls: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -546,6 +561,7 @@ private fun PortraitFloatingDock(
             onOpenMediaApp = {},
             onTogglePlayPause = onTogglePlayPause,
             onOpenControls = onOpenControls,
+            onOpenSettings = onOpenSettings,
             modifier = Modifier.testTag("dock_capsule_media"),
         )
     }
@@ -1053,6 +1069,7 @@ private fun MediaControlsCapsule(
     onOpenMediaApp: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onOpenControls: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val textPrimary = if (darkTheme) BydUiSpecColors.DarkTextPrimary else BydUiSpecColors.LightTextPrimary
@@ -1217,6 +1234,31 @@ private fun MediaControlsCapsule(
                         maxLines = 1,
                     )
                 }
+            }
+
+            CapsuleDivider(darkTheme)
+
+            val settingsInteraction = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .tactilePressScale(interactionSource = settingsInteraction)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = settingsInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onOpenSettings,
+                    )
+                    .semantics { contentDescription = "Configurações" }
+                    .testTag("dock_btn_settings"),
+                contentAlignment = Alignment.Center,
+            ) {
+                ModernSettingsIcon(
+                    tint = textPrimary,
+                    size = 21.dp,
+                    description = "Configurações",
+                )
             }
         }
     }

@@ -157,16 +157,6 @@ class VisualBaselineTest {
             ShadowLooper.idleMainLooper()
             scenario.onActivity { activity ->
                 captureRootView(activity,screenshotDir,"059-configuracoes")
-                for ([section, title] in listOf(
-                    R.id.signals to "Telemetria",
-                    R.id.trip_options to "Viagens e Consumo",
-                    R.id.units to "Unidades",
-                    R.id.connections to "Conectividade",
-                    R.id.privacy to "Privacidade",
-                )) {
-                    activity.findViewById<View>(section).performClick()
-                    assertEquals(title, activity.findViewById<TextView>(R.id.detail_title).text.toString())
-                }
                 assertTrue(!RouteView.online(activity))
                 assertTrue(!Travel.prefs(activity).getBoolean("routes",false))
                 val bar = activity.layoutInflater.inflate(R.layout.global_dock,null) as android.widget.LinearLayout

@@ -22,18 +22,16 @@ object ReleaseNotesCatalog {
         versionName = BuildConfig.VERSION_NAME,
         headline = "Bem-vindo ao BYD Max",
         newsItems = listOf(
-            "Novo visual vítreo em Dia claro e Noite OLED com profundidade suave e resposta tátil ao toque.",
-            "Barra superior limpa com relógio, marcha, modo EV/HEV, velocidade em D, dispositivo conectado e bateria (ou autonomia combinada no híbrido).",
-            "Barra inferior em 3 cápsulas arredondadas — na vertical, tudo em fila única com botão de termômetro.",
-            "Início limpa pronta para receber os widgets personalizáveis nas próximas atualizações.",
-            "Esta tela de boas-vindas substitui o antigo aviso de novidades e pode ser aberta em Configurações.",
+            "Temas Automático, Dia e Noite com acabamento Padrão ou Vidro em todo o app.",
+            "4 papéis de parede reais (Aurora, Costa, Estúdio e Praia) + Puro ou foto da galeria, com desfoque suave nas telas internas.",
+            "Nova tela de Configurações em duas colunas com botões diferenciados por função.",
+            "Telas de CarPlay (miniaturas de largura de tela) e Cluster (mini-prévias visuais dos 4 mostradores) redesenhadas preservando a barra de tarefas do carro.",
         ),
         testItems = listOf(
-            "Alterne entre Início e CarPlay na cápsula da esquerda e abra Apps para conferir o retorno fácil.",
-            "Ajuste a temperatura com − azul e + vermelho ou toque no valor/termômetro para abrir o ar-condicionado.",
-            "Toque no nome da música para abrir o player, teste o play/pause e o atalho Controles na direita.",
-            "Verifique a leitura em modo Dia e Noite OLED e confirme que os botões respondem com toque suave.",
-            "Em Configurações → Sobre, reabra esta tela a qualquer momento para rever o resumo da versão.",
+            "Em Configurações → Aparência, alterne entre Automático, Dia, Noite e acabamento Padrão ou Vidro.",
+            "Troque entre Aurora, Costa, Estúdio, Praia e Puro, e teste o desfoque nas telas internas.",
+            "Confira as novas telas de CarPlay (larguras e lado da barra) e Cluster (4 mostradores e tema ao vivo).",
+            "Verifique que a barra inferior do DiLink continua sempre visível sem cortar nenhum cartão.",
         ),
     )
 

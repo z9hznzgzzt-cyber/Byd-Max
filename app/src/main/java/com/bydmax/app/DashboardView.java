@@ -44,9 +44,9 @@ final class DashboardView {
     private final LinearLayout trips;
     private final TextView recentTitle;
     private final View pageScroll;
-    private final android.widget.Switch immersiveToggle;
     private final boolean hasEnergyPane;
     final VehiclePages vehicle;
+    final View settingsPage;
     private boolean valetActive;
     private Runnable valetClick;
     private int selectedTab;
@@ -102,7 +102,7 @@ final class DashboardView {
     }
 
     DashboardView(MainActivity activity, ThemeManager theme, Runnable diagnose, Runnable toggleDemo, Runnable gps,
-                  Runnable toggleRecording, Runnable playSound) {
+                  Runnable toggleRecording, Runnable playSound, View composeSettingsPage) {
         context = activity;
         inflater = activity.getLayoutInflater();
         root = inflater.inflate(R.layout.activity_dashboard, activity.findViewById(android.R.id.content), false);
@@ -128,7 +128,6 @@ final class DashboardView {
         trips = root.findViewById(R.id.trip_rows);
         recentTitle = root.findViewById(R.id.recent_title);
         pageScroll = root.findViewById(R.id.page_scroll);
-        immersiveToggle = root.findViewById(R.id.enter_immersive);
         hasEnergyPane = root.findViewById(R.id.energy_pane) != null;
         tabs = new View[]{root.findViewById(R.id.tab_panel), root.findViewById(R.id.tab_trips),
                 root.findViewById(R.id.tab_apps), root.findViewById(R.id.tab_settings),root.findViewById(R.id.tab_controls)};
@@ -147,13 +146,18 @@ final class DashboardView {
         } else {
             appsPage = legacyAppsPage;
         }
+        settingsPage = composeSettingsPage;
+        settingsPage.setVisibility(View.GONE);
+        LinearLayout.LayoutParams settingsLayout = new LinearLayout.LayoutParams(
+                (LinearLayout.LayoutParams) pageScroll.getLayoutParams());
+        ((ViewGroup) root).addView(settingsPage, settingsLayout);
         vehicle = new VehiclePages(activity,root);
         vehicle.setId(R.id.page_controls);
-        LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(
-                (LinearLayout.LayoutParams)root.findViewById(R.id.page_settings).getLayoutParams());
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(
+                (LinearLayout.LayoutParams) pageScroll.getLayoutParams());
         ((ViewGroup)root).addView(vehicle,layout);
         pages = new View[]{root.findViewById(R.id.page_panel), root.findViewById(R.id.page_trips),
-                appsPage, root.findViewById(R.id.page_settings), vehicle};
+                appsPage, settingsPage, vehicle};
         units=new UnitManager(activity);
         tpmsUnitToggle.setOnClickListener(v -> {
             boolean psi = !units.prefs.getBoolean("tpms_psi", false);
@@ -185,7 +189,6 @@ final class DashboardView {
             grid.addView(cell,lp);
         }
 
-        root.findViewById(R.id.open_diagnostics).setOnClickListener(view -> diagnose.run());
         demoButton.setOnClickListener(view -> toggleDemo.run());
         gpsButton.setOnClickListener(view -> gps.run());
         recordingButton.setOnClickListener(view -> toggleRecording.run());
@@ -354,20 +357,17 @@ final class DashboardView {
     }
 
     void showImmersiveControls(boolean immersive) {
-        immersiveToggle.setChecked(immersive);
-        immersiveToggle.setSelected(immersive);
+        // Mantido para compatibilidade; o ajuste agora vive em Configurações → Tela e Interface (Compose).
     }
 
     void selectTab(int index) {
         if (index < 0 || index >= tabs.length) index = 0;
         pageScroll.scrollTo(0, 0);
-        if (selectedTab == 3 && index != 3) ((MainActivity) context).leavingSettings();
         if (index != 2) launcher.finishEditing();
         selectedTab = index;
         boolean separateTrips = index == 1 && hasEnergyPane;
         vehicle.open(index==4);
         pageScroll.setVisibility(index >= 3 || separateTrips ? View.GONE : View.VISIBLE);
-        if (index == 3) ((MainActivity)context).enterSettings();
         for (int item = 0; item < tabs.length; item++) {
             boolean selected = item == index;
             pages[item].setVisibility(selected ? View.VISIBLE : View.GONE);

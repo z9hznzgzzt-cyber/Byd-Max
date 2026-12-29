@@ -79,6 +79,7 @@ public final class ThemeManager {
         forgetSource();
         prefs.edit().clear().putBoolean("fullscreen",fullscreen()).putBoolean("taskbar",taskbar())
                 .putString("Mode", Mode.AUTO.name())
+                .putString("byd_global_theme_mode", "AUTO")
                 .putString("Accent", Accent.CYAN.name()).apply();
         if (!app.deleteFile("wallpaper.jpg") && wallpaperFile().exists()) {
             android.util.Log.w("BYDMax", "Não foi possível remover a cópia do fundo");
@@ -110,7 +111,7 @@ public final class ThemeManager {
         Palette(Mode mode, Accent choice) {
             light = mode == Mode.LIGHT;
             boolean oled = mode == Mode.OLED;
-            base = oled ? Color.BLACK : light ? 0xffeef3f8 : 0xff0c141b;
+            base = oled ? Color.BLACK : light ? 0xfff2f4f7 : 0xff0c141b;
             surface = oled ? Color.BLACK : light ? 0xffffffff : 0xff16242e;
             button = oled ? 0xff161616 : light ? 0xffe4ecf4 : 0xff243641;
             border = oled ? 0xff404040 : light ? 0xffc2d1de : 0xff314754;

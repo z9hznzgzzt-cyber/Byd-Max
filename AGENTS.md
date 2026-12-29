@@ -75,13 +75,15 @@ Para ajustes pequenos em telas existentes, siga estas regras diretas. Para **cri
 - **Tipografia e toque:** `Inter` com `tnum` em números; piso **`14 sp`** na central (**`12 sp`** no cluster). Grade `8 dp`, alvos de toque **`>= 56 dp`** (`64 dp` em botões primários), espaçamento `12–16 dp` e **zero gestos ocultos** (sem swipe ou long-press obrigatórios).
 - **Cores (Dia / Noite OLED):** fundo `#F2F4F7` / `#000000`; semânticas fixas — `#00A86B` (positivo/ativo), `#E53935` (negativo/alerta/destrutivo), `#F59E0B` (atenção/HEV/exige marcha P) e `#2B82F6` (info/CarPlay/frio).
 - **Volume, brilho e toque tátil:** profundidade por camadas tonais + borda especular superior `1 dp` + sombra leve (Dia e Noite OLED); **reflexo colorido difuso** em botões primários/ativos (`drawBehind` + `Brush.radialGradient`, 60 fps); animação tátil de "afundar" (`1.0f -> 0.96f` em `100–120 ms`, retorno interrompível em `150–180 ms`).
-- **Quando usar cada controle:**
-  - **Switch (`On/Off`):** opção binária instantânea (nunca 2 botões "Ligar / Desligar").
-  - **Barra de seleção (Segmented Control):** escolha exclusiva entre 2 a 4 modos (nunca radio buttons pequenos).
-  - **Botão Primário:** máx. **1 por bloco** (ação principal); **Destrutivo** em vermelho com confirmação se houver risco.
+- **4 famílias de botões e controles (inviolável):**
+  - **F1 — Executar / Lançar agora:** pílula cheia (`RoundedCornerShape(50)`), `44–56 dp` (`44 dp` no header), `#2563EB` ou `#00A86B`, ícone à esquerda + texto branco SemiBold + *glow* suave (máx. 1 por bloco; proibido para submenu).
+  - **F2 — Submenu / Outra tela:** linha limpa (`>= 56 dp`, *hairline* `1 dp`) com ícone `36 dp` (`10 dp` raio) + título/subtítulo + seta `›` à direita (proibido botão retangular genérico).
+  - **F3 — Ação auxiliar local:** botão compacto (`RoundedCornerShape(13 dp)`, `44–48 dp`), `surfaceSubtle`, borda `1 dp` e ícone à esquerda.
+  - **F4 — Parar / Restaurar / Destrutivo:** `#E53935` @ `14–18%` + borda/ícone/texto vermelhos (sólido `#E53935` apenas na confirmação final dentro do modal).
+  - **Estado/seleção:** Switch `#00A86B` direto no card; Seletor Segmentado compacto (`~248 dp`, pílula elevada); Cartões Selecionáveis (anel azul `2 dp` + *glow* + *check*).
 - **Português de motorista (zero texto de engenharia na UI):** proibido expor `.rcc`, `/storage/...`, comandos ADB, nomes de pacote (`com.byd...`), `daemon`, `IPC`, `bridge`, `socket` ou logs crus fora de **Configurações → Avançado**. Botões com **1–3 palavras** e subtítulos em **1 linha**.
 - **Anatomia, barras e domínio:** agrupar em **2 a 4 cards** (`raio 24 dp`, padding `20 dp`, gap `16 dp`), máx. 3 controles por linha. Barra superior limpa (**sem pílulas**), barra inferior em **3 cápsulas arredondadas e espaçadas** (`CircleShape`; A/C Single/Dual Zone com **`−` azul `#2B82F6` / `+` vermelho `#E53935`**), papel de parede com blur pré-cacheado em todas as telas (**60 fps**). **Controles** = carro / **Configurações** = app/launcher.
-- **Multi-tela, animações e boas-vindas:** **multi-tela `10,1"`–`15,6"` desde o dia 1** (`EXIST_ROTATION`) e cluster (`8,8"` `640×240 dp` / `1920×720`); animações `100–250 ms` interrompíveis (proibido `> 300 ms`); atualizar obrigatoriamente a tela **Bem-vindo ao BYD Max** em todo fechamento de versão (2 cards: *Novidades* e *O que testar*).
+- **Multi-tela, barra do DiLink, animações e boas-vindas:** **multi-tela `10,1"`–`15,6"` desde o dia 1** (`EXIST_ROTATION`) e cluster (`8,8"` `640×240 dp` / `1920×720`); **nunca ocultar a barra de tarefas nativa do DiLink** (proibido `hide(navigationBars())` / `SYSTEM_UI_FLAG_HIDE_NAVIGATION` / imersivo em `Início`, `Apps`, `Controles`, `Configurações`) e sempre respeitar `WindowInsets.navigationBars` (`navigationBarsPadding()`); animações `100–250 ms` interrompíveis (proibido `> 300 ms`); atualizar obrigatoriamente a tela **Bem-vindo ao BYD Max** em todo fechamento de versão (2 cards: *Novidades* e *O que testar*).
 
 ## 7. Validação em 2 Marchas e Governança de Documentação
 

@@ -31,8 +31,8 @@ class WelcomeScreenTest {
     fun catalogMatchesVersionAndUsesDriverPortuguese() {
         val entry = ReleaseNotesCatalog.current
         assertEquals(BuildConfig.VERSION_CODE, entry.versionCode)
-        assertEquals(49, entry.versionCode)
-        assertEquals("0.8.0", entry.versionName)
+        assertEquals(50, entry.versionCode)
+        assertEquals("0.8.1", entry.versionName)
         assertEquals("Bem-vindo ao BYD Max", entry.headline)
         assertTrue(entry.newsItems.isNotEmpty())
         assertTrue(entry.testItems.isNotEmpty())
@@ -67,7 +67,7 @@ class WelcomeScreenTest {
         }
 
         composeRule.onNodeWithText("Bem-vindo ao BYD Max").assertIsDisplayed()
-        composeRule.onNodeWithText("Versão 0.8.0").assertIsDisplayed()
+        composeRule.onNodeWithText("Versão 0.8.1").assertIsDisplayed()
         composeRule.onNodeWithText("Novidades").assertIsDisplayed()
         composeRule.onNodeWithText("O que testar").assertIsDisplayed()
         composeRule.onNodeWithTag("welcome_continue_button").performClick()

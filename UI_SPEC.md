@@ -129,29 +129,36 @@ Em vez de uma barra fixa contínua, a base usa **3 cápsulas totalmente arredond
    * **Single Zone e Dual Zone:** controle `− temp +` com **`−` em azul (`#2B82F6`)** e **`+` em vermelho (`#E53935`)** + **3 atalhos circulares** personalizáveis (ex.: A/C, Desembaçador, Recirculação). Em **Dual Zone**, exibe temperatura do motorista à esquerda, os 3 atalhos ao centro e temperatura do passageiro à direita.
 3. **Bloco 3 — Direito (Mídia & Controles):** **nome da música** atual (com ícone de play/pause) e botão **Controles** (acesso direto aos controles do veículo).
 
+> **Regra permanente — Barra de Tarefas nativa do DiLink (`WindowInsets.navigationBars`):**
+> **Nunca** ocultar a barra de tarefas nativa do DiLink (`hide(WindowInsets.Type.navigationBars())`, `hide(WindowInsetsCompat.Type.systemBars())`, `SYSTEM_UI_FLAG_HIDE_NAVIGATION` ou modo imersivo) em **Início**, **Apps**, **Controles** e **Configurações**. Toda tela Compose deve aplicar `WindowInsets.navigationBars` (`navigationBarsPadding()`) na camada de conteúdo (mantendo o fundo/papel de parede *edge-to-edge*) para que nenhum cartão ou botão fique cortado atrás da barra nas telas `10,1"`, `12,8"` e `15,6"`.
+
 ### 7.3 Tela Início + Gaveta de Aplicativos em Tela Cheia
 
 * **Início (Home unificada):** reúne o carro 3D, telemetria essencial, mídia, navegação, **Apps Fixados** (sincronizados com a gaveta) e atalhos rápidos — sem precisar arrastar páginas horizontais dirigindo.
 * **Aplicativos (Gaveta em tela cheia — não pop-up):** grade ampla com ícones grandes (`60–68 dp`), filtros por categoria (`Todos`, `Fixados`, `Navegação`, `Mídia`, `Veículo`) e botão **Gerenciar**.
 * **Modo Gerenciar (protegido por *SafetyGate* em Marcha `P`):** exibe botões explícitos de 1 toque para **Fixar na Home** e **Ocultar/Restaurar** apps nativos do DiLink — eliminando *long-press* oculto.
 
-### 7.4 Hierarquia Única de Botões e Cards
+### 7.4 Hierarquia Única das 4 Famílias de Botões e Cards
 
-1. **Botão Primário (máx. 1 por bloco):** altura `56–64 dp`, preenchido com cor semântica (`#00A86B` para iniciar/ativar, `#2B82F6` para conectar/confirmar), texto branco `17–18 sp` SemiBold.
-2. **Botão Secundário:** altura `56–64 dp`, fundo `surfaceSubtle` com borda sutil `1 dp`, texto `textPrimary` `16–17 sp` SemiBold.
-3. **Botão Destrutivo / Parada:** altura `56–64 dp`, tintado em vermelho suave (`#E53935` @ 14% fundo + texto/ícone `#E53935`, ou sólido `#E53935` apenas em confirmação final).
-4. **Seletor Segmentado (modos exclusivos):** cápsula única altura `48–56 dp` com indicador deslizante de `180 ms`.
-5. **Card Padrão:** raio `24 dp`, *padding* interno `16–24 dp`, espaçamento entre cards `14–16 dp`, fundo translúcido de alto contraste sobre o papel de parede borrado.
+Proibido usar um botão retangular genérico para tudo — cada intenção usa sua própria família visual:
+
+1. **Família 1 — Executar / Lançar agora (Ação Principal):** pílula cheia (`RoundedCornerShape(50)`), altura **`44–56 dp`** (`44 dp` no cabeçalho do card; `52–60 dp` em destaque), preenchimento semântico (**`#2563EB`** lançar/conectar; **`#00A86B`** confirmar/ativar), ícone à esquerda, texto branco SemiBold e *glow* suave. **Máx. 1 por bloco**; proibido usar para submenus.
+2. **Família 2 — Ir para outra tela / Submenu (Navegação):** linha limpa em largura total dentro do card (separada por *hairline* `1 dp`), altura **`>= 56 dp`**, com ícone em container `36 dp` (`RoundedCornerShape(10 dp)`) + título + subtítulo de 1 linha à esquerda e seta **`›`** (*chevron*) à direita. **Proibido** usar botão retangular genérico para abrir subtela.
+3. **Família 3 — Ação auxiliar local (No próprio card):** botão retangular compacto (`RoundedCornerShape(13 dp)`, altura **`44–48 dp`**), fundo `surfaceSubtle`, borda `1 dp` e ícone à esquerda (ex.: *Escolher foto*, *Testar agora*).
+4. **Família 4 — Parar / Restaurar / Destrutivo:** fundo vermelho suave (`#E53935` @ `14–18%`), borda vermelha sutil e ícone/texto `#E53935` (ex.: *Desconectar*, *Restaurar painel original*). Vermelho sólido (`#E53935` + texto branco) **apenas** no botão final de confirmação dentro do modal.
+5. **Card Padrão:** raio `24 dp`, *padding* interno `16–24 dp`, espaçamento entre cards `14–16 dp`, fundo translúcido de alto contraste sobre o papel de parede borrado (zero caixas cinzas aninhadas; separar linhas com *hairline* `1 dp`).
 
 ### 7.5 Quando Usar Cada Controle (Tabela de Decisão para IA)
 
 | Situação | Componente Obrigatório | Proibido |
 | ----- | ----- | ----- |
-| Opção binária que liga/desliga na hora (ex.: *Trava automática*, *Modo Valet*) | **Switch (`On/Off`)** | Dois botões separados *"Ligar / Desligar"* |
-| Escolha exclusiva entre **2 a 4 modos** (ex.: `EV \| HEV`, `Eco \| Normal \| Sport`, estilos do cluster) | **Barra de seleção (*Segmented Control*)** | *Radio buttons* pequenos ou botões soltos |
-| Ação principal do bloco/tela (ex.: *Abrir CarPlay*, *Aplicar mostrador*) | **Botão Primário** (máx. **1 por bloco**) | Vários botões primários competindo na mesma tela |
-| Ações secundárias ou navegação de apoio | **Botão Secundário** | Links de texto pequenos ou ícones sem rótulo claro |
-| Ação irreversível, parada ou restauração (ex.: *Restaurar painel original*) | **Botão Destrutivo (vermelho)** + confirmação simples se houver risco | Executar ação destrutiva em 1 toque sem aviso |
+| Opção binária que liga/desliga na hora (ex.: *Trava automática*, *Desfoque nas telas internas*) | **Switch `#00A86B`** direto no card (separado por *hairline* `1 dp`) | Caixas cinzas aninhadas ou dois botões *"Ligar / Desligar"* |
+| Escolha exclusiva entre **2 a 4 opções simples** (ex.: `Padrão \| Vidro`, `Esquerda \| Direita`) | **Seletor Segmentado compacto (`~248 dp`)** com pílula ativa elevada | Esticar a `100%` da largura ou usar *radio buttons* pequenos |
+| Escolha exclusiva entre **2 a 4 modos ricos** (ex.: *Tema*, *Provedor/Largura CarPlay*) | **Cartões Selecionáveis** (anel azul `2 dp` + *glow* suave + *check* circular) | Lista plana de botões retangulares ou pílulas genéricas |
+| Executar / lançar agora (ex.: *Abrir CarPlay*, *Iniciar painel*) | **Família 1 — Pílula cheia** (`44–56 dp`, `#2563EB` ou `#00A86B`, ícone + *glow*, máx. 1 por bloco) | Vários botões primários competindo ou usar para submenu |
+| Ir para outra tela / submenu (ex.: *Mais ajustes do CarPlay*, *Ver novidades*) | **Família 2 — Linha com `›`** (`>= 56 dp`, ícone `36 dp` + título/subtítulo + *chevron*) | Botão retangular genérico para abrir subtela |
+| Ação auxiliar local no card (ex.: *Escolher foto*, *Consultar*) | **Família 3 — Botão `13 dp`** (`44–48 dp`, `surfaceSubtle`, borda `1 dp`, ícone à esquerda) | Pílula primária concorrente |
+| Parar, restaurar ou ação irreversível (ex.: *Restaurar painel original*) | **Família 4 — Destrutivo suave** (`#E53935` @ `14–18%` + borda/ícone/texto vermelhos; sólido só no modal final) | Executar ação destrutiva em 1 toque sem aviso |
 
 ### 7.6 Linguagem Humana na Interface (Zero Texto de Engenharia)
 
@@ -184,10 +191,11 @@ Em vez de uma barra fixa contínua, a base usa **3 cápsulas totalmente arredond
 * [ ] Reflexo colorido difuso (`drawBehind` + `Brush.radialGradient`) aplicado em botões primários e estados ativos (60 fps).
 * [ ] Micro-animação tátil `tactilePressScale` (`1.0f → 0.96f` em `100–120 ms`, retorno interrompível em `150–180 ms`) em botões, tiles e cápsulas.
 * [ ] Barra superior limpa (sem pílulas) e barra inferior em **3 cápsulas `CircleShape` espaçadas** (`−` azul `#2B82F6` / `+` vermelho `#E53935` no A/C, Single e Dual Zone).
+* [ ] Barra de tarefas nativa do DiLink **nunca ocultada** (proibido `hide(navigationBars())` / `SYSTEM_UI_FLAG_HIDE_NAVIGATION` / modo imersivo) e `WindowInsets.navigationBars` (`navigationBarsPadding()`) respeitado sem cortes em `10,1"`, `12,8"` e `15,6"`.
 * [ ] Papel de parede borrado com véu claro/escuro aplicado de forma coesa em **Início**, **Apps**, **Controles**, **Configurações** e **CarPlay** (com bitmaps pré-borrados em cache no Android).
 * [ ] Cores semânticas consistentes (`#00A86B` positivo, `#E53935` negativo, `#F59E0B` atenção, `#2B82F6` info).
 * [ ] Animações `<= 250 ms` e 100% interrompíveis.
-* [ ] Controles corretos por função (Switch para On/Off, Segmented Control para 2–4 modos, máx. 1 botão primário por bloco).
+* [ ] Controles diferenciados pelas **4 famílias** (F1 pílula cheia `44–56 dp` com ícone; F2 linha com ícone `36 dp` + `›` para subtelas; F3 botão local `13 dp` `44–48 dp`; F4 destrutivo vermelho suave, sólido só no modal final), além de Switch `#00A86B` direto no card (sem caixa cinza aninhada), Seletor Segmentado compacto (`~248 dp`) e Cartões Selecionáveis (`2 dp` azul + *glow* + *check*).
 * [ ] Separação de domínio respeitada (**Controles** = veículo; **Configurações** = launcher/app) e tela **Bem-vindo ao BYD Max** atualizada na versão.
 * [ ] Zero texto de engenharia na UI principal (sem `.rcc`, ADB, nomes de pacote, `daemon`, `IPC` ou logs crus).
 * [ ] `@Preview` validado em **10,1" Compacta (`1024×576`)**, **12,8" Regular (`1280×720`)** e **15,6" Ampla (`1536×864`)** (além de `640×240 dp` / `1920×720` no cluster).

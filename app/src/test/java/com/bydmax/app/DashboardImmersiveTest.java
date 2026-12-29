@@ -42,7 +42,7 @@ public final class DashboardImmersiveTest {
             int[][] before = new int[1][];
             scenario.onActivity(a -> {
                 int[] tabs = {R.id.tab_panel,R.id.tab_trips,R.id.tab_apps,R.id.tab_settings,R.id.tab_controls};
-                int[] pages = {R.id.page_panel,R.id.page_trips,R.id.page_apps,R.id.page_settings,R.id.page_controls};
+                int[] pages = {R.id.page_panel,R.id.page_trips,R.id.page_apps,R.id.page_settings_compose,R.id.page_controls};
                 View rail = a.findViewById(R.id.driver_rail);
                 boolean landscape = a.getResources().getConfiguration().orientation ==
                         android.content.res.Configuration.ORIENTATION_LANDSCAPE;
@@ -76,28 +76,27 @@ public final class DashboardImmersiveTest {
                     }
                 }
                 a.findViewById(R.id.tab_settings).performClick();
-                assertTrue(a.findViewById(R.id.enter_immersive).isSelected());
-                a.findViewById(R.id.enter_immersive).performClick();
+                assertTrue(new ThemeManager(a).fullscreen());
+                a.setDashboardImmersive(false);
                 assertFalse(new ThemeManager(a).fullscreen());
                 before[0] = position(a);
-                a.findViewById(R.id.enter_immersive).performClick();
+                a.setDashboardImmersive(true);
             });
             scenario.onActivity(a -> {
                 assertArrayEquals(before[0],position(a));
-                assertTrue(a.findViewById(R.id.enter_immersive).isSelected());
+                assertTrue(new ThemeManager(a).fullscreen());
             });
             scenario.recreate();
             scenario.onActivity(a -> {
                 assertTrue(a.findViewById(R.id.tab_settings).isSelected());
-                Button toggle = a.findViewById(R.id.enter_immersive);
-                assertTrue(toggle.isSelected());
-                toggle.performClick();
-                assertFalse(toggle.isSelected());
+                assertTrue(new ThemeManager(a).fullscreen());
+                a.setDashboardImmersive(false);
+                assertFalse(new ThemeManager(a).fullscreen());
                 assertArrayEquals(before[0],position(a));
-                toggle.performClick();
+                a.setDashboardImmersive(true);
                 a.findViewById(R.id.tab_apps).performClick();
                 a.getOnBackPressedDispatcher().onBackPressed();
-                assertFalse(toggle.isSelected());
+                assertFalse(new ThemeManager(a).fullscreen());
                 assertTrue(a.findViewById(R.id.tab_apps).isSelected());
                 assertArrayEquals(before[0],position(a));
             });
