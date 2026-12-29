@@ -2,6 +2,7 @@ package com.bydmax.app.carplay
 
 import android.content.Context
 import android.content.Intent
+import android.view.Surface
 import com.bydmax.app.adb.AdbBootstrapManager
 import com.bydmax.app.adb.AdbBootstrapState
 import com.bydmax.app.cluster.engine.ClusterEngineRuntime
@@ -62,6 +63,9 @@ data class CarPlayProviderUiState(
     val companionNowPlaying: CompanionNowPlaying = CompanionNowPlaying(),
     val companionWarning: CompanionHealthWarning? = null,
     val companionConfig: CompanionConfig = CompanionConfig(),
+    val pendingReconnectChanges: Boolean = false,
+    val pendingReconnectFields: List<String> = emptyList(),
+    val centralScreenInches: Double = CarPlayPhysicalWidthMapper.DEFAULT_SCREEN_INCHES,
     val activeDialog: CarPlayDialog? = null,
     val busy: Boolean = false,
     val lastMessage: String? = null,
@@ -127,10 +131,34 @@ class CarPlayProviderManager(
     private val launchPackageAction: (packageName: String) -> Boolean,
     private val yieldClusterAction: (reason: String) -> Unit,
     private val snapshotProvider: () -> CarPlayBridgeSnapshot? = { null },
+    private val centralScreenInchesProvider: () -> Double = { CarPlayPhysicalWidthMapper.DEFAULT_SCREEN_INCHES },
     private val executor: ExecutorService? = null,
 ) {
-    private val _uiState = MutableStateFlow(CarPlayProviderUiState())
+    private val _uiState = MutableStateFlow(
+        CarPlayProviderUiState(centralScreenInches = centralScreenInchesProvider()),
+    )
     val uiState: StateFlow<CarPlayProviderUiState> = _uiState.asStateFlow()
+
+    @Volatile
+    private var activeSessionBaselineConfig: CompanionConfig? = null
+
+    @Volatile
+    private var pendingClusterSurface: Surface? = null
+
+    @Volatile
+    private var pendingClusterWidthPx: Int = 0
+
+    @Volatile
+    private var pendingClusterHeightPx: Int = 0
+
+    @Volatile
+    private var pendingClusterDpi: Int = 320
+
+    @Volatile
+    private var pendingClusterTarget: CompanionClusterTarget? = null
+
+    @Volatile
+    private var lastReplayedClusterSurface: Surface? = null
 
     init {
         companionClient.setStateObserver { syncCompanionFlows() }
@@ -175,20 +203,57 @@ class CarPlayProviderManager(
             companionNowPlaying = companionClient.nowPlaying.value,
             companionWarning = companionClient.healthWarning.value,
             companionConfig = companionClient.config.value,
+            pendingReconnectChanges = resolvePendingReconnect(
+                session = companionClient.sessionState.value,
+                currentConfig = companionClient.config.value,
+            ).first,
+            pendingReconnectFields = resolvePendingReconnect(
+                session = companionClient.sessionState.value,
+                currentConfig = companionClient.config.value,
+            ).second,
+            centralScreenInches = centralScreenInchesProvider(),
         )
     }
 
     /** Re-sincroniza apenas os `StateFlow`s emitidos pelo `CarPlayCompanionClient`. */
     fun syncCompanionFlows() {
+        if (companionClient.isConnected) {
+            replayPendingClusterBindingIfNeeded()
+        } else {
+            lastReplayedClusterSurface = null
+        }
+        val session = companionClient.sessionState.value
+        val cfg = companionClient.config.value
+        if (session.isActiveOrConnecting && activeSessionBaselineConfig == null) {
+            activeSessionBaselineConfig = cfg
+        } else if (!session.isActiveOrConnecting) {
+            activeSessionBaselineConfig = null
+        }
+        val (pending, fields) = resolvePendingReconnect(session, cfg)
         _uiState.value = _uiState.value.copy(
             companionConnection = companionClient.connectionState.value,
             companionCapabilities = companionClient.capabilities.value,
-            companionSession = companionClient.sessionState.value,
+            companionSession = session,
             companionTurn = companionClient.turnMetadata.value,
             companionNowPlaying = companionClient.nowPlaying.value,
             companionWarning = companionClient.healthWarning.value,
-            companionConfig = companionClient.config.value,
+            companionConfig = cfg,
+            pendingReconnectChanges = pending,
+            pendingReconnectFields = fields,
         )
+    }
+
+    private fun resolvePendingReconnect(
+        session: CompanionSessionState,
+        currentConfig: CompanionConfig,
+    ): Pair<Boolean, List<String>> {
+        if (!session.isActiveOrConnecting) return false to emptyList()
+        if (session.pendingReconnectChanges) {
+            return true to session.pendingReconnectFields
+        }
+        val baseline = activeSessionBaselineConfig ?: return false to emptyList()
+        val localDiff = CarPlayReconnectHelper.changedVideoFields(baseline, currentConfig)
+        return localDiff.isNotEmpty() to localDiff
     }
 
     /** Solicita troca para um dos 3 provedores, abrindo os pop-ups obrigatórios quando aplicável. */
@@ -350,7 +415,8 @@ class CarPlayProviderManager(
                 opened
             }
             CarPlayProviderType.UPDATED -> {
-                yieldClusterAction("open_updated_carplay")
+                // Na 0.7.9 o CarPlay4BydMax projeta no backgroundLayer do próprio cluster BYD Max:
+                // não derrubar o cluster ativo ao abrir o CarPlay Alternativo.
                 preferencesStore.setHasConnectedAlternative(true)
                 val opened = if (companionClient.isConnected && companionClient.openMainDisplay()) {
                     true
@@ -412,7 +478,7 @@ class CarPlayProviderManager(
             return false
         }
 
-        yieldClusterAction("connect_updated_carplay")
+        // Na 0.7.9 o CarPlay4BydMax usa o backgroundLayer do cluster do BYD Max (não derrubar cluster).
         preferencesStore.setHasConnectedAlternative(true)
         val transportCode = CarPlayBridgeContract.transportCode(companionClient.config.value.transportMode)
         val ok = companionClient.connect(transportCode)
@@ -446,25 +512,112 @@ class CarPlayProviderManager(
     fun applyCompanionConfig(config: CompanionConfig): Boolean {
         if (!companionClient.isConnected) {
             _uiState.value = _uiState.value.copy(
-                lastError = "CarPlay Atualizado não está vinculado para aplicar ajustes.",
+                lastError = "CarPlay Alternativo não está vinculado para aplicar ajustes.",
                 lastMessage = null,
             )
             return false
         }
+        val sessionBefore = companionClient.sessionState.value
+        val previousConfig = companionClient.config.value
+        if (sessionBefore.isActiveOrConnecting && activeSessionBaselineConfig == null) {
+            activeSessionBaselineConfig = previousConfig
+        }
         val ok = companionClient.applyConfig(config)
         syncCompanionFlows()
+        val pending = _uiState.value.pendingReconnectChanges
         _uiState.value = _uiState.value.copy(
-            lastMessage = if (ok) "Configurações aplicadas ao CarPlay Atualizado." else null,
-            lastError = if (ok) null else "Falha ao aplicar configurações no CarPlay Atualizado.",
+            lastMessage = if (ok) {
+                if (pending) {
+                    "Ajuste salvo. A sessão ativa foi mantida; reconecte quando quiser aplicar."
+                } else {
+                    "Configurações aplicadas ao CarPlay."
+                }
+            } else {
+                null
+            },
+            lastError = if (ok) null else "Falha ao aplicar configurações no CarPlay.",
         )
         return ok
     }
 
-    /** Gancho pronto para a `0.7.8`: envia alvo RCC / safe-area ao `CarPlay Atualizado`. */
-    fun setClusterTarget(target: CompanionClusterTarget): Boolean = companionClient.setClusterTarget(target)
+    /**
+     * Ação explícita acionada somente pelo usuário ("Fechar conexão e reconectar") para aplicar
+     * alterações pendentes de vídeo/exibição com segurança.
+     */
+    fun reconnectCompanionSession(): Boolean {
+        if (!companionClient.isConnected) {
+            _uiState.value = _uiState.value.copy(
+                lastError = "CarPlay Alternativo não está vinculado para reconectar.",
+                lastMessage = null,
+            )
+            return false
+        }
+        val ok = companionClient.reconnectSession()
+        if (ok) {
+            activeSessionBaselineConfig = companionClient.config.value
+        }
+        syncCompanionFlows()
+        _uiState.value = _uiState.value.copy(
+            pendingReconnectChanges = if (ok) false else _uiState.value.pendingReconnectChanges,
+            pendingReconnectFields = if (ok) emptyList() else _uiState.value.pendingReconnectFields,
+            lastMessage = if (ok) "Reconectando CarPlay com os novos ajustes…" else null,
+            lastError = if (ok) null else "Falha ao reconectar sessão do CarPlay.",
+        )
+        return ok
+    }
 
-    /** Gancho pronto para a `0.7.8`: libera alvo de cluster no `CarPlay Atualizado`. */
-    fun releaseClusterTarget(): Boolean = companionClient.releaseClusterTarget()
+    /** Vincula a Surface do `backgroundLayer` do cluster para projeção limpa do mapa/vídeo CarPlay. */
+    fun attachClusterBackgroundSurface(surface: Surface, widthPx: Int, heightPx: Int, dpi: Int): Boolean {
+        pendingClusterSurface = surface
+        pendingClusterWidthPx = widthPx
+        pendingClusterHeightPx = heightPx
+        pendingClusterDpi = dpi
+        if (!companionClient.isConnected && _uiState.value.selection.type == CarPlayProviderType.UPDATED) {
+            companionClient.bind()
+            return false
+        }
+        val sent = companionClient.setClusterSurface(surface, widthPx, heightPx, dpi)
+        if (sent) {
+            lastReplayedClusterSurface = surface
+        }
+        return sent
+    }
+
+    /** Desvincula a Surface do `backgroundLayer` do cluster sem derrubar a sessão principal. */
+    fun detachClusterBackgroundSurface(): Boolean {
+        pendingClusterSurface = null
+        lastReplayedClusterSurface = null
+        return companionClient.clearClusterSurface()
+    }
+
+    /** Envia alvo RCC / safe-area ao `CarPlay Atualizado`, reenviando automaticamente após bind assíncrono. */
+    fun setClusterTarget(target: CompanionClusterTarget): Boolean {
+        pendingClusterTarget = target
+        if (!companionClient.isConnected && _uiState.value.selection.type == CarPlayProviderType.UPDATED) {
+            companionClient.bind()
+            return false
+        }
+        return companionClient.setClusterTarget(target)
+    }
+
+    /** Libera alvo de cluster no `CarPlay Atualizado`. */
+    fun releaseClusterTarget(): Boolean {
+        pendingClusterTarget = null
+        return companionClient.releaseClusterTarget()
+    }
+
+    private fun replayPendingClusterBindingIfNeeded() {
+        val target = pendingClusterTarget
+        val surface = pendingClusterSurface
+        if (surface != null && surface.isValid && lastReplayedClusterSurface !== surface) {
+            if (target != null) {
+                companionClient.setClusterTarget(target)
+            }
+            if (companionClient.setClusterSurface(surface, pendingClusterWidthPx, pendingClusterHeightPx, pendingClusterDpi)) {
+                lastReplayedClusterSurface = surface
+            }
+        }
+    }
 
     fun grantDiPlayWriteSettingsAsync() {
         val currentStatus = stockStatusProvider()
@@ -648,6 +801,7 @@ class CarPlayProviderManager(
                     ClusterEngineRuntime.shared(app).yieldForAppleCarPlayAsync(reason)
                 },
                 snapshotProvider = { snapshotStore.load() },
+                centralScreenInchesProvider = { CarPlayPhysicalWidthMapper.detectScreenInches(app) },
                 executor = bgExecutor,
             ).also { it.refresh() }
         }

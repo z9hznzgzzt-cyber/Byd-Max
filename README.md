@@ -10,7 +10,7 @@ Validado fisicamente no BYD Song Pro DM-i 2025 (Android 10 / API 29, ARM64), sem
 - **Suíte ADB local (`127.0.0.1:5555`):** bootstrap RSA em Kotlin + Compose, permissões automáticas, controle de brilho, recuperação `100f` e checklist de diagnóstico.
 - **Automação v2 em 2º plano + Modo Valet:** regras offline com gatilhos/condições E/OU, GPS local em SQLite v6 e Valet com PIN (SHA-256 + salt) e Safe Zone.
 - **Áudio e MediaCenter BYD:** controle de volume por stream e seleção/reprodução de fontes nativas (rádio, Bluetooth e USB).
-- **Cluster secundário (`1280×480` / `1920×720`):** Tela Cheia Real com `.rcc` próprio (`BYDMax07.rcc` + `OEMRestore01.rcc` e rollback OEM), modos puros, híbrido (mostrador + mapa CarPlay no `backgroundLayer`) e Computador de Bordo em tela cheia, Grade de Calibração com Safe Area, whitelist blindada e retorno idempotente `18 → 0`.
+- **Cluster secundário (`1280×480` / `1920×720`):** Tela Cheia Real com `.rcc` próprio (`BYDMax07.rcc` + `OEMRestore01.rcc` e rollback OEM), 5 temas unificados (`Minimalista`, `Clássico Digital`, `Dual` normal/compacto, `Híbrido` e `CarPlay`), Computador de Bordo pelos botões do volante, projeção de vídeo/mapa do CarPlay (`stream 111` em escala `100%`) + Turn-by-Turn no `backgroundLayer`, personalização por tema, whitelist blindada e retorno idempotente `18 → 0`.
 - **Ecossistema Apple CarPlay (`ICarPlayBridgeV1`):** seção própria de Apple CarPlay em 2 telas (`UI_SPEC.md`) integrada ao app companheiro `CarPlay4BydMax` (`com.bydmax.carplay`, IPC `signature`), sincronização de preferências com reconexão segura sob confirmação, proteção de `carplayserv` e restauração segura do CarPlay original + Bluetooth (zero código GPL-3.0 no `Byd-Max`).
 - **Diagnóstico de garagem:** modo Engenharia local com captura de eventos, sondas controladas e exportação em ZIP.
 
@@ -18,7 +18,7 @@ Validado fisicamente no BYD Song Pro DM-i 2025 (Android 10 / API 29, ARM64), sem
 
 O planejamento detalhado em versões curtas até a **`1.0.0`** está em `ROADMAP.md`:
 
-- **Fase 1 (`0.7.9`):** unificação `0.7.7 + 0.7.8` com cluster completo em tela cheia (Mostradores + CarPlay `backgroundLayer` + Computador de Bordo) e seção Apple CarPlay dedicada (`UI_SPEC.md`).
+- **Fase 1 (`0.7.9` concluída → `0.7.10` em andamento):** cluster completo em tela cheia (5 temas + CarPlay `backgroundLayer` + Computador de Bordo + seção Apple CarPlay dedicada) seguido pelo polimento em campo e integração ADB no `CarPlay4BydMax`.
 - **Fase 2 (`0.8.0` → `0.8.6`):** Mapa nativo sem GMS, nova engenharia de Viagens, Editor de Apps + Widgets de terceiros, Configurações finais, Câmeras 360°/DVR, Modo Sentinela e BYD Cloud opt-in.
 - **Fase 3 (`0.9.0` → `1.0.0`):** Redesign total em Compose, Carro em 3D, multi-tela, Diagnóstico/Feedback, Auto-Update, Release Candidate (`0.9.5`) e versão estável **`1.0.0`**.
 

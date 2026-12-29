@@ -21,15 +21,28 @@ import org.junit.Test
 class MinimalClusterAndScreenTest {
 
     @Test
-    fun onlyMinimalThemeRemainsAndActiveAlwaysAppearsFirst() {
-        assertEquals(listOf(ClusterSkinId.MINIMAL), ClusterSkinId.entries)
+    fun supportedSkinsPreserveMinimalDefaultAndActiveAlwaysAppearsFirst() {
+        assertEquals(
+            listOf(
+                ClusterSkinId.MINIMAL,
+                ClusterSkinId.CLASSIC_ARC,
+                ClusterSkinId.DUAL,
+                ClusterSkinId.CARPLAY_HYBRID,
+                ClusterSkinId.CARPLAY_FULL,
+            ),
+            ClusterSkinId.entries,
+        )
         assertEquals(ClusterSkinId.MINIMAL, ClusterAppearanceConfig().skinId)
         assertEquals(ClusterSkinId.MINIMAL, ClusterSkinId.fromId("SPORT"))
         assertEquals(ClusterSkinId.MINIMAL, ClusterSkinId.fromId("TELEMETRY"))
         assertEquals(ClusterSkinId.MINIMAL, ClusterSkinId.fromId("KART"))
         assertEquals(
-            listOf(ClusterSkinId.MINIMAL),
-            orderClusterSkinsWithActiveFirst(ClusterSkinId.MINIMAL),
+            ClusterSkinId.CARPLAY_HYBRID,
+            orderClusterSkinsWithActiveFirst(ClusterSkinId.CARPLAY_HYBRID).first(),
+        )
+        assertEquals(
+            ClusterSkinId.CLASSIC_ARC,
+            orderClusterSkinsWithActiveFirst(ClusterSkinId.CLASSIC_ARC).first(),
         )
     }
 

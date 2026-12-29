@@ -116,6 +116,10 @@ data class ClusterTelemetryState(
     val coolantTempC: Int? = null,
     val avgElectricKwhPer100: Double? = null,
     val avgFuelLitersPer100: Double? = null,
+    val last50KmElectricKwhPer100: Double? = null,
+    val last50KmFuelLitersPer100: Double? = null,
+    val last50KmElectricSamples: List<Double> = emptyList(),
+    val last50KmFuelSamples: List<Double> = emptyList(),
     val instantElectricKwhPer100: Double? = null,
     val instantFuelLitersPer100: Double? = null,
     val tripA: ClusterTripReading = ClusterTripReading(),
@@ -221,7 +225,15 @@ data class ClusterTelemetryState(
                 hvBatteryTempC = 32,
                 coolantTempC = if (bevOnly) null else 84,
                 avgElectricKwhPer100 = 13.4,
-                avgFuelLitersPer100 = if (bevOnly) null else 4.2,
+                avgFuelLitersPer100 = if (bevOnly) null else 4.8,
+                last50KmElectricKwhPer100 = 12.8,
+                last50KmFuelLitersPer100 = if (bevOnly) null else 4.5,
+                last50KmElectricSamples = listOf(14.2, 13.5, 12.1, 11.8, 13.0, 14.6, 12.9, 12.2, 11.9, 12.6),
+                last50KmFuelSamples = if (bevOnly) {
+                    emptyList()
+                } else {
+                    listOf(18.2, 19.5, 21.0, 22.4, 20.1, 17.8, 21.5, 23.0, 22.1, 21.8)
+                },
                 instantElectricKwhPer100 = if (speedKmh > 2.0) (abs(power) / speedKmh * 100.0).coerceIn(0.0, 60.0) else 0.0,
                 instantFuelLitersPer100 = if (bevOnly) null else if (rpm != null && rpm > 0) 5.1 else 0.0,
                 tripA = ClusterTripReading(distanceKm = 42.6, elapsedSec = 2880L, avgSpeedKmh = 53),

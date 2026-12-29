@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
+import android.view.Surface
 import com.bydmax.carplay.ipc.ICarPlayBridgeCallbackV1
 import com.bydmax.carplay.ipc.ICarPlayBridgeV1
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +39,10 @@ interface CarPlayBridgeTransport {
     fun prepareHandoverToStock(): Boolean
     fun setClusterTarget(target: CompanionClusterTarget): Boolean
     fun releaseClusterTarget(): Boolean
+    fun hasPendingReconnectChanges(): Boolean = false
+    fun reconnectSession(): Boolean = disconnect() && connect(CarPlayBridgeContract.TRANSPORT_AUTO)
+    fun setClusterSurface(surface: Surface?, widthPx: Int, heightPx: Int, dpi: Int): Boolean = false
+    fun clearClusterSurface(): Boolean = true
 }
 
 /**
@@ -184,6 +189,31 @@ class CarPlayCompanionClient(
             _lastClusterTarget.value = null
         }
         return ok
+    }
+
+    fun hasPendingReconnectChanges(): Boolean {
+        if (!isConnected) return false
+        return runCatching { transport.hasPendingReconnectChanges() }.getOrDefault(false) ||
+            _sessionState.value.pendingReconnectChanges
+    }
+
+    fun reconnectSession(): Boolean {
+        if (!isConnected) return false
+        val ok = runCatching { transport.reconnectSession() }.getOrDefault(false)
+        if (ok) {
+            runCatching { transport.getCurrentSessionState() }.getOrNull()?.let { _sessionState.value = it }
+        }
+        return ok
+    }
+
+    fun setClusterSurface(surface: Surface?, widthPx: Int, heightPx: Int, dpi: Int): Boolean {
+        if (!isConnected) return false
+        return runCatching { transport.setClusterSurface(surface, widthPx, heightPx, dpi) }.getOrDefault(false)
+    }
+
+    fun clearClusterSurface(): Boolean {
+        if (!isConnected) return false
+        return runCatching { transport.clearClusterSurface() }.getOrDefault(false)
     }
 
     fun clearHealthWarning() {
@@ -409,4 +439,16 @@ class AndroidCarPlayBridgeTransport(
 
     override fun releaseClusterTarget(): Boolean =
         service?.let { runCatching { it.releaseClusterTarget() }.getOrDefault(false) } ?: false
+
+    override fun hasPendingReconnectChanges(): Boolean =
+        service?.let { runCatching { it.hasPendingReconnectChanges() }.getOrDefault(false) } ?: false
+
+    override fun reconnectSession(): Boolean =
+        service?.let { runCatching { it.reconnectSession() }.getOrDefault(false) } ?: false
+
+    override fun setClusterSurface(surface: Surface?, widthPx: Int, heightPx: Int, dpi: Int): Boolean =
+        service?.let { runCatching { it.setClusterSurface(surface, widthPx, heightPx, dpi) }.getOrDefault(false) } ?: false
+
+    override fun clearClusterSurface(): Boolean =
+        service?.let { runCatching { it.clearClusterSurface() }.getOrDefault(false) } ?: false
 }

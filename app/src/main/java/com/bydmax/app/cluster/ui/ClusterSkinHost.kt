@@ -1,5 +1,6 @@
 package com.bydmax.app.cluster.ui
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -19,12 +20,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.bydmax.app.carplay.CompanionNowPlaying
+import com.bydmax.app.carplay.CompanionTurnMetadata
 import com.bydmax.app.cluster.ClusterAppearanceConfig
 import com.bydmax.app.cluster.ClusterDisplayMode
+import com.bydmax.app.cluster.ClusterExperienceStateMachine
 import com.bydmax.app.cluster.ClusterKartState
+import com.bydmax.app.cluster.ClusterRenderMode
 import com.bydmax.app.cluster.ClusterSkinId
 import com.bydmax.app.cluster.ClusterTelemetryState
 import com.bydmax.app.cluster.SecondaryDisplayInfo
@@ -50,14 +56,28 @@ fun ClusterSkinHost(
     modifier: Modifier = Modifier,
     kartState: ClusterKartState = ClusterKartState(),
     displayInfo: SecondaryDisplayInfo = SecondaryDisplayInfo.unavailable(),
+    carPlayConnected: Boolean = false,
+    carPlayStreamActive: Boolean = false,
+    turnMetadata: CompanionTurnMetadata = CompanionTurnMetadata(),
+    nowPlaying: CompanionNowPlaying = CompanionNowPlaying(),
     onAutoCycleAdvance: (() -> Unit)? = null,
     backgroundLayer: (@Composable BoxScope.() -> Unit)? = null,
 ) {
+    @Suppress("UNUSED_EXPRESSION")
+    kartState
     val palette = ClusterPalette.resolve(
         themeMode = config.themeMode,
         colorStyle = config.colorStyle,
         appColors = MaterialTheme.colors,
     )
+    val experienceState = remember(config.skinId, config.dualCompactMode, carPlayConnected, carPlayStreamActive) {
+        ClusterExperienceStateMachine.evaluate(
+            activeSkin = config.skinId,
+            carPlayConnected = carPlayConnected,
+            carPlayStreamActive = carPlayStreamActive,
+            dualCompactMode = config.dualCompactMode,
+        )
+    }
 
     // Animações curtas (100 ms) para velocidade e potência
     val animatedSpeed by animateFloatAsState(
@@ -94,13 +114,17 @@ fun ClusterSkinHost(
 
     val safe = config.safeAreaInsetsDp.clamped()
 
+    val hasVisibleCarPlayBg = backgroundLayer != null && experienceState.keepCarPlaySurfaceMounted
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(if (backgroundLayer == null) palette.background else Color.Transparent),
+            .background(if (!hasVisibleCarPlayBg) palette.background else Color.Black),
     ) {
-        // Camada de fundo extensível (futuro CarPlay 0.7.6 / Mapa 0.8.1)
-        backgroundLayer?.invoke(this)
+        // Camada de fundo persistente para CarPlay em modos híbrido/tela cheia (sem recriar Surface)
+        if (hasVisibleCarPlayBg) {
+            backgroundLayer.invoke(this)
+        }
 
         val viewport = com.bydmax.app.cluster.ClusterViewportMetrics.fromDp(
             totalWidthDp = maxWidth.value.toInt().coerceAtLeast(320),
@@ -123,25 +147,96 @@ fun ClusterSkinHost(
             )
 
         Column(modifier = hudModifier) {
-            // Faixa discreta de alerta condicional (apenas no Modo 16 e skins clássicas; Minimalista integra na barra superior)
-            if (!isHalf && config.skinId != ClusterSkinId.MINIMAL && telemetry.activeAlert != null) {
-                ClusterAlertBanner(alert = telemetry.activeAlert, palette = palette)
-                Spacer(modifier = Modifier.height(3.dp))
-            }
-
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                when (config.skinId) {
-                    ClusterSkinId.MINIMAL -> MinimalSkin(
-                        telemetry = telemetry,
-                        animatedSpeed = animatedSpeed,
-                        animatedPowerKw = animatedPower,
-                        centerPage = config.centerPage,
-                        displayMode = activeDisplayMode,
-                        palette = palette,
-                        clockText = clockText,
-                        hideNativeDuplicateBars = config.hideNativeDuplicateBars,
-                        compactHeight = viewport.compactHeight,
-                    )
+                Crossfade(
+                    targetState = experienceState.renderMode,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "cluster_theme_mode",
+                ) { renderMode ->
+                    when (renderMode) {
+                        ClusterRenderMode.PURE_MINIMAL -> MinimalSkin(
+                            telemetry = telemetry,
+                            animatedSpeed = animatedSpeed,
+                            animatedPowerKw = animatedPower,
+                            centerPage = config.centerPage,
+                            displayMode = activeDisplayMode,
+                            palette = palette,
+                            clockText = clockText,
+                            hideNativeDuplicateBars = config.hideNativeDuplicateBars,
+                            compactHeight = viewport.compactHeight,
+                            hideBottomBar = config.minimalHideBottomBar,
+                        )
+
+                        ClusterRenderMode.PURE_CLASSIC_ARC -> ClassicArcSkin(
+                            telemetry = telemetry,
+                            animatedSpeed = animatedSpeed,
+                            animatedPowerKw = animatedPower,
+                            palette = palette,
+                            clockText = clockText,
+                        )
+
+                        ClusterRenderMode.DUAL_DASHBOARD -> DualClusterDial(
+                            telemetry = telemetry,
+                            isDark = palette.isDark,
+                            clockText = clockText,
+                            animatedSpeed = animatedSpeed,
+                            animatedPowerKw = animatedPower,
+                            turnMetadata = turnMetadata,
+                            nowPlaying = nowPlaying,
+                            cardPage = config.dualCardPage,
+                            enabledPages = config.dualEnabledPages,
+                            graphMetric = config.hybridGraphMetric,
+                            customMetrics = config.hybridCustomMetrics,
+                            compactMode = config.dualCompactMode,
+                            carPlayLive = carPlayConnected && carPlayStreamActive,
+                        )
+
+                        ClusterRenderMode.HYBRID_LIVE_MAP -> ClusterCarPlayHybridOverlay(
+                            telemetry = telemetry,
+                            isDark = palette.isDark,
+                            clockText = clockText,
+                            animatedSpeed = animatedSpeed,
+                            animatedPowerKw = animatedPower,
+                            turnMetadata = turnMetadata,
+                            nowPlaying = nowPlaying,
+                            cardPage = config.hybridCardPage,
+                            enabledPages = config.hybridEnabledPages,
+                            graphMetric = config.hybridGraphMetric,
+                            customMetrics = config.hybridCustomMetrics,
+                        )
+
+                        ClusterRenderMode.CARPLAY_LIVE_FULL -> ClusterCarPlayFullOverlay(
+                            telemetry = telemetry,
+                            isDark = palette.isDark,
+                            clockText = clockText,
+                            animatedSpeed = animatedSpeed,
+                            turnMetadata = turnMetadata,
+                        )
+
+                        ClusterRenderMode.HYBRID_FALLBACK_GAUGE,
+                        ClusterRenderMode.CARPLAY_FALLBACK_GAUGE,
+                        -> Box(modifier = Modifier.fillMaxSize()) {
+                            MinimalSkin(
+                                telemetry = telemetry,
+                                animatedSpeed = animatedSpeed,
+                                animatedPowerKw = animatedPower,
+                                centerPage = config.centerPage,
+                                displayMode = activeDisplayMode,
+                                palette = palette,
+                                clockText = clockText,
+                                hideNativeDuplicateBars = config.hideNativeDuplicateBars,
+                                compactHeight = viewport.compactHeight,
+                            )
+                            experienceState.fallbackBannerText?.let { fallbackMsg ->
+                                ClusterCarPlayFallbackChip(
+                                    text = fallbackMsg,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(10.dp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

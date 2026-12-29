@@ -15,8 +15,120 @@ import android.os.Bundle
  */
 enum class CarPlayProviderType(val label: String) {
     NATIVE("CarPlay Nativo"),
-    UPDATED("CarPlay Atualizado"),
-    OTHER("Outros"),
+    UPDATED("CarPlay Alternativo"),
+    OTHER("Outro"),
+}
+
+/** Modo de largura física (tamanho de ícones) do Apple CarPlay na central. */
+enum class CarPlayPhysicalWidthMode(val id: String, val label: String) {
+    AUTO("AUTO", "Automático"),
+    LARGE("LARGE", "Grande"),
+    BALANCED("BALANCED", "Equilibrado"),
+    COMPACT("COMPACT", "Compacto"),
+    CUSTOM("CUSTOM", "Personalizado");
+
+    companion object {
+        fun fromId(raw: String?): CarPlayPhysicalWidthMode =
+            entries.firstOrNull { it.id.equals(raw, ignoreCase = true) } ?: AUTO
+    }
+}
+
+/** Lado do dock do CarPlay (`Esquerda` padrão BR / `Direita`). */
+enum class CarPlayDockPosition(val id: String, val label: String) {
+    LEFT("LEFT", "Esquerda"),
+    RIGHT("RIGHT", "Direita");
+
+    companion object {
+        fun fromId(raw: String?): CarPlayDockPosition =
+            entries.firstOrNull { it.id.equals(raw, ignoreCase = true) } ?: LEFT
+    }
+}
+
+/**
+ * Mapeamento determinístico de largura física (`mm`) por tamanho de tela BYD (`10,1"`, `12,8"`, `15,6"`),
+ * presets fixos (`250 / 320 / 360 mm`) e limites do slider personalizado (`200..400 mm`, passo `5 mm`).
+ */
+object CarPlayPhysicalWidthMapper {
+    const val WIDTH_10_1_MM = 250
+    const val WIDTH_12_8_MM = 320
+    const val WIDTH_15_6_MM = 360
+    const val SLIDER_MIN_MM = 200
+    const val SLIDER_MAX_MM = 400
+    const val SLIDER_STEP_MM = 5
+    const val DEFAULT_SCREEN_INCHES = 12.8
+
+    fun widthMmForScreenInches(screenInches: Double): Int = when {
+        screenInches < 11.5 -> WIDTH_10_1_MM
+        screenInches <= 14.2 -> WIDTH_12_8_MM
+        else -> WIDTH_15_6_MM
+    }
+
+    fun screenProfileLabel(screenInches: Double): String = when {
+        screenInches < 11.5 -> "10,1\""
+        screenInches <= 14.2 -> "12,8\""
+        else -> "15,6\""
+    }
+
+    fun snapCustomWidthMm(rawMm: Int): Int {
+        val clamped = rawMm.coerceIn(SLIDER_MIN_MM, SLIDER_MAX_MM)
+        val steps = ((clamped - SLIDER_MIN_MM) + SLIDER_STEP_MM / 2) / SLIDER_STEP_MM
+        return (SLIDER_MIN_MM + steps * SLIDER_STEP_MM).coerceIn(SLIDER_MIN_MM, SLIDER_MAX_MM)
+    }
+
+    fun resolveWidthMm(
+        mode: CarPlayPhysicalWidthMode,
+        customMm: Int,
+        screenInches: Double = DEFAULT_SCREEN_INCHES,
+    ): Int = when (mode) {
+        CarPlayPhysicalWidthMode.AUTO -> widthMmForScreenInches(screenInches)
+        CarPlayPhysicalWidthMode.LARGE -> WIDTH_10_1_MM
+        CarPlayPhysicalWidthMode.BALANCED -> WIDTH_12_8_MM
+        CarPlayPhysicalWidthMode.COMPACT -> WIDTH_15_6_MM
+        CarPlayPhysicalWidthMode.CUSTOM -> snapCustomWidthMm(customMm)
+    }
+
+    fun detectScreenInches(context: Context): Double {
+        val dm = context.resources.displayMetrics
+        if (dm.xdpi <= 40f || dm.ydpi <= 40f) return DEFAULT_SCREEN_INCHES
+        val wIn = dm.widthPixels / dm.xdpi.toDouble()
+        val hIn = dm.heightPixels / dm.ydpi.toDouble()
+        val diag = kotlin.math.hypot(wIn, hIn)
+        return if (diag in 7.0..18.5) diag else DEFAULT_SCREEN_INCHES
+    }
+}
+
+/** Política de alterações pendentes de vídeo/tela (sem queda automática) e resumo compacto para UI. */
+object CarPlayReconnectHelper {
+    fun changedVideoFields(active: CompanionConfig, updated: CompanionConfig): List<String> = buildList {
+        if (active.widthMode != updated.widthMode || active.displayWidthPhysicalMm != updated.displayWidthPhysicalMm) {
+            add("Largura física")
+        }
+        if (active.displayScalePercent != updated.displayScalePercent) add("Resolução")
+        if (active.displayFps != updated.displayFps) add("FPS")
+        if (active.hevcEnabled != updated.hevcEnabled) add("HEVC")
+        if (active.lowLatencyDecoderEnabled != updated.lowLatencyDecoderEnabled) add("Decodificação")
+        if (active.dockPosition != updated.dockPosition) add("Posição do Dock")
+        if (active.blackCornersDp != updated.blackCornersDp) add("Cantos pretos")
+        if (active.weakDeviceMode != updated.weakDeviceMode) add("Perfil de vídeo")
+    }
+
+    fun requiresReconnect(active: CompanionConfig, updated: CompanionConfig): Boolean =
+        changedVideoFields(active, updated).isNotEmpty()
+
+    fun formatCompactSummary(config: CompanionConfig, screenInches: Double = CarPlayPhysicalWidthMapper.DEFAULT_SCREEN_INCHES): String {
+        val widthMm = CarPlayPhysicalWidthMapper.resolveWidthMm(
+            mode = CarPlayPhysicalWidthMode.fromId(config.widthMode),
+            customMm = config.displayWidthPhysicalMm,
+            screenInches = screenInches,
+        )
+        val conn = when (config.transportMode) {
+            "USB" -> "USB"
+            "WIFI_DIRECT" -> "Wi-Fi Direct"
+            "SAME_LAN" -> "Mesma rede"
+            else -> "Sem fio"
+        }
+        return "$widthMm mm · ${config.displayFps} fps · $conn"
+    }
 }
 
 /** Modo de integração ativo para o provedor selecionado. */
@@ -260,6 +372,8 @@ object CarPlayBridgeContract {
     const val KEY_ALLOWED_ROUTES = "allowed_routes"
     const val KEY_CAPABILITIES = "capabilities"
     const val KEY_SUPPORTS_CLUSTER_TARGET = "supports_cluster_target"
+    const val KEY_SUPPORTS_CLUSTER_SURFACE = "supports_cluster_surface"
+    const val KEY_SUPPORTS_SAFE_RECONNECT = "supports_safe_reconnect"
     const val KEY_SUPPORTS_SAFE_INSETS = "supports_safe_insets"
     const val KEY_AUTOCONTAINER_MIN_DELAY_MS = "autocontainer_min_delay_ms"
 
@@ -271,6 +385,10 @@ object CarPlayBridgeContract {
     const val KEY_PHONE_NAME = "phone_name"
     const val KEY_MAIN_DISPLAY_ACTIVE = "main_display_active"
     const val KEY_CLUSTER_ACTIVE = "cluster_active"
+    const val KEY_CLUSTER_SURFACE_ATTACHED = "cluster_surface_attached"
+    const val KEY_CLUSTER_STREAM_ACTIVE = "cluster_stream_active"
+    const val KEY_PENDING_RECONNECT = "pending_reconnect_changes"
+    const val KEY_PENDING_RECONNECT_FIELDS = "pending_reconnect_fields"
     const val KEY_STATUS_DETAIL = "status_detail"
     const val KEY_ERROR_MESSAGE = "error_message"
     const val KEY_UPDATED_AT_MS = "updated_at_ms"
@@ -324,9 +442,14 @@ object CarPlayBridgeContract {
     const val KEY_CFG_ASK_WHICH_DEVICE = "ask_which_device"
     const val KEY_CFG_THEME_MODE = "theme_mode"
     const val KEY_CFG_AUTO_START = "auto_start"
+    const val KEY_CFG_AUTO_CONNECT_ON_OPEN = "auto_connect_on_open"
+    const val KEY_CFG_WIDTH_MODE = "width_mode"
     const val KEY_CFG_DISPLAY_SCALE = "display_scale_percent"
     const val KEY_CFG_DISPLAY_FPS = "display_fps"
     const val KEY_CFG_WIDTH_MM = "display_width_physical_mm"
+    const val KEY_CFG_DOCK_POSITION = "dock_position"
+    const val KEY_CFG_HIDE_SYSTEM_BARS = "hide_system_bars"
+    const val KEY_CFG_BLACK_CORNERS_DP = "black_corners_dp"
     const val KEY_CFG_WEAK_DEVICE = "weak_device_mode"
     const val KEY_CFG_AUDIO_FOCUS = "audio_focus_enabled"
     const val KEY_CFG_BUFFERED_AUDIO = "buffered_audio_enabled"
@@ -336,6 +459,10 @@ object CarPlayBridgeContract {
     const val KEY_CFG_CLUSTER_SHAPE = "cluster_projection_shape"
     const val KEY_CFG_CLUSTER_ROUTE = "selected_cluster_route"
     const val KEY_CFG_WHEEL_CALLS = "steering_wheel_calls_enabled"
+    const val KEY_CFG_WHEEL_SIRI = "steering_wheel_siri_enabled"
+    const val KEY_CFG_CAR_BUTTON_BYDMAX = "car_button_returns_to_bydmax"
+    const val KEY_CFG_HEVC_ENABLED = "hevc_enabled"
+    const val KEY_CFG_LOW_LATENCY_DECODER = "low_latency_decoder_enabled"
 
     // Transport mode wire codes
     const val TRANSPORT_AUTO = 0
@@ -432,6 +559,8 @@ data class CompanionCapabilities(
     val allowedRoutes: List<String> = emptyList(),
     val capabilities: List<String> = emptyList(),
     val supportsClusterTarget: Boolean = false,
+    val supportsClusterSurface: Boolean = false,
+    val supportsSafeReconnect: Boolean = false,
     val supportsSafeInsets: Boolean = false,
     val autoContainerMinDelayMs: Long = 1_100L,
 ) {
@@ -456,6 +585,8 @@ data class CompanionCapabilities(
                 capabilities = caps,
                 supportsClusterTarget = (map[CarPlayBridgeContract.KEY_SUPPORTS_CLUSTER_TARGET] as? Boolean)
                     ?: routes.any { it != "NONE" },
+                supportsClusterSurface = (map[CarPlayBridgeContract.KEY_SUPPORTS_CLUSTER_SURFACE] as? Boolean) ?: false,
+                supportsSafeReconnect = (map[CarPlayBridgeContract.KEY_SUPPORTS_SAFE_RECONNECT] as? Boolean) ?: false,
                 supportsSafeInsets = (map[CarPlayBridgeContract.KEY_SUPPORTS_SAFE_INSETS] as? Boolean) ?: false,
                 autoContainerMinDelayMs = (map[CarPlayBridgeContract.KEY_AUTOCONTAINER_MIN_DELAY_MS] as? Number)?.toLong()
                     ?: 1_100L,
@@ -472,12 +603,17 @@ data class CompanionSessionState(
     val phoneName: String = "",
     val mainDisplayActive: Boolean = false,
     val clusterActive: Boolean = false,
+    val clusterSurfaceAttached: Boolean = false,
+    val clusterStreamActive: Boolean = false,
+    val pendingReconnectChanges: Boolean = false,
+    val pendingReconnectFields: List<String> = emptyList(),
     val statusDetail: String = "Desconectado",
     val errorMessage: String? = null,
     val updatedAtMs: Long = 0L,
 ) {
     val isConnected: Boolean get() = state == "CONNECTED"
     val isTransitioning: Boolean get() = state == "CONNECTING" || state == "RECONNECTING" || state == "WAITING_AUTH"
+    val isActiveOrConnecting: Boolean get() = isConnected || isTransitioning
 
     companion object {
         fun fromMap(map: Map<String, Any?>): CompanionSessionState = CompanionSessionState(
@@ -488,6 +624,11 @@ data class CompanionSessionState(
             phoneName = (map[CarPlayBridgeContract.KEY_PHONE_NAME] as? String).orEmpty(),
             mainDisplayActive = (map[CarPlayBridgeContract.KEY_MAIN_DISPLAY_ACTIVE] as? Boolean) ?: false,
             clusterActive = (map[CarPlayBridgeContract.KEY_CLUSTER_ACTIVE] as? Boolean) ?: false,
+            clusterSurfaceAttached = (map[CarPlayBridgeContract.KEY_CLUSTER_SURFACE_ATTACHED] as? Boolean) ?: false,
+            clusterStreamActive = (map[CarPlayBridgeContract.KEY_CLUSTER_STREAM_ACTIVE] as? Boolean) ?: false,
+            pendingReconnectChanges = (map[CarPlayBridgeContract.KEY_PENDING_RECONNECT] as? Boolean) ?: false,
+            pendingReconnectFields = (map[CarPlayBridgeContract.KEY_PENDING_RECONNECT_FIELDS] as? List<*>)
+                ?.filterIsInstance<String>().orEmpty(),
             statusDetail = (map[CarPlayBridgeContract.KEY_STATUS_DETAIL] as? String).orEmpty().ifBlank { "Desconectado" },
             errorMessage = map[CarPlayBridgeContract.KEY_ERROR_MESSAGE] as? String,
             updatedAtMs = (map[CarPlayBridgeContract.KEY_UPDATED_AT_MS] as? Number)?.toLong() ?: 0L,
@@ -643,7 +784,7 @@ data class CompanionClusterTarget(
 /** Configurações não secretas sincronizadas via `getConfig()` / `applyConfig()`. */
 data class CompanionConfig(
     val initialSetupCompleted: Boolean = false,
-    val transportMode: String = "USB",
+    val transportMode: String = "CAR_HOTSPOT",
     val hotspotSsid: String = "",
     val hotspotPassphrase: String = "",
     val hotspotInterface: String = "",
@@ -653,23 +794,35 @@ data class CompanionConfig(
     val askWhichDevice: Boolean = false,
     val themeMode: String = "AUTO",
     val autoStart: Boolean = false,
+    val autoConnectOnOpen: Boolean = false,
+    val widthMode: String = CarPlayPhysicalWidthMode.AUTO.id,
     val displayScalePercent: Int = 100,
-    val displayFps: Int = 60,
-    val displayWidthPhysicalMm: Int = 260,
+    val displayFps: Int = 30,
+    val displayWidthPhysicalMm: Int = CarPlayPhysicalWidthMapper.WIDTH_12_8_MM,
+    val dockPosition: String = CarPlayDockPosition.LEFT.id,
+    val hideSystemBars: Boolean = true,
+    val blackCornersDp: Int = 0,
     val weakDeviceMode: Boolean = false,
     val audioFocusEnabled: Boolean = true,
-    val mainBufferedAudioEnabled: Boolean = true,
+    val mainBufferedAudioEnabled: Boolean = false,
     val microphoneEnabled: Boolean = true,
     val microphoneOpusEnabled: Boolean = true,
     val suspendCarBluetooth: Boolean = false,
     val clusterProjectionShape: String = "half",
     val selectedClusterRoute: String = "NONE",
     val steeringWheelCallsEnabled: Boolean = true,
+    val steeringWheelSiriEnabled: Boolean = true,
+    val carButtonReturnsToBydMax: Boolean = true,
+    val hevcEnabled: Boolean = false,
+    val lowLatencyDecoderEnabled: Boolean = false,
 ) {
     fun normalized(): CompanionConfig = copy(
+        widthMode = CarPlayPhysicalWidthMode.fromId(widthMode).id,
         displayScalePercent = displayScalePercent.coerceIn(50, 160),
         displayFps = if (displayFps <= 30) 30 else 60,
         displayWidthPhysicalMm = displayWidthPhysicalMm.coerceIn(100, 500),
+        dockPosition = CarPlayDockPosition.fromId(dockPosition).id,
+        blackCornersDp = blackCornersDp.coerceIn(0, 32),
         clusterProjectionShape = if (clusterProjectionShape.equals("full", ignoreCase = true)) "full" else "half",
     )
 
@@ -686,9 +839,14 @@ data class CompanionConfig(
             CarPlayBridgeContract.KEY_CFG_ASK_WHICH_DEVICE to c.askWhichDevice,
             CarPlayBridgeContract.KEY_CFG_THEME_MODE to c.themeMode,
             CarPlayBridgeContract.KEY_CFG_AUTO_START to c.autoStart,
+            CarPlayBridgeContract.KEY_CFG_AUTO_CONNECT_ON_OPEN to c.autoConnectOnOpen,
+            CarPlayBridgeContract.KEY_CFG_WIDTH_MODE to c.widthMode,
             CarPlayBridgeContract.KEY_CFG_DISPLAY_SCALE to c.displayScalePercent,
             CarPlayBridgeContract.KEY_CFG_DISPLAY_FPS to c.displayFps,
             CarPlayBridgeContract.KEY_CFG_WIDTH_MM to c.displayWidthPhysicalMm,
+            CarPlayBridgeContract.KEY_CFG_DOCK_POSITION to c.dockPosition,
+            CarPlayBridgeContract.KEY_CFG_HIDE_SYSTEM_BARS to c.hideSystemBars,
+            CarPlayBridgeContract.KEY_CFG_BLACK_CORNERS_DP to c.blackCornersDp,
             CarPlayBridgeContract.KEY_CFG_WEAK_DEVICE to c.weakDeviceMode,
             CarPlayBridgeContract.KEY_CFG_AUDIO_FOCUS to c.audioFocusEnabled,
             CarPlayBridgeContract.KEY_CFG_BUFFERED_AUDIO to c.mainBufferedAudioEnabled,
@@ -698,6 +856,10 @@ data class CompanionConfig(
             CarPlayBridgeContract.KEY_CFG_CLUSTER_SHAPE to c.clusterProjectionShape,
             CarPlayBridgeContract.KEY_CFG_CLUSTER_ROUTE to c.selectedClusterRoute,
             CarPlayBridgeContract.KEY_CFG_WHEEL_CALLS to c.steeringWheelCallsEnabled,
+            CarPlayBridgeContract.KEY_CFG_WHEEL_SIRI to c.steeringWheelSiriEnabled,
+            CarPlayBridgeContract.KEY_CFG_CAR_BUTTON_BYDMAX to c.carButtonReturnsToBydMax,
+            CarPlayBridgeContract.KEY_CFG_HEVC_ENABLED to c.hevcEnabled,
+            CarPlayBridgeContract.KEY_CFG_LOW_LATENCY_DECODER to c.lowLatencyDecoderEnabled,
         )
     }
 
@@ -721,11 +883,21 @@ data class CompanionConfig(
             themeMode = (map[CarPlayBridgeContract.KEY_CFG_THEME_MODE] as? String)
                 ?.takeIf { it.isNotBlank() } ?: base.themeMode,
             autoStart = (map[CarPlayBridgeContract.KEY_CFG_AUTO_START] as? Boolean) ?: base.autoStart,
+            autoConnectOnOpen = (map[CarPlayBridgeContract.KEY_CFG_AUTO_CONNECT_ON_OPEN] as? Boolean)
+                ?: base.autoConnectOnOpen,
+            widthMode = (map[CarPlayBridgeContract.KEY_CFG_WIDTH_MODE] as? String)
+                ?.takeIf { it.isNotBlank() } ?: base.widthMode,
             displayScalePercent = (map[CarPlayBridgeContract.KEY_CFG_DISPLAY_SCALE] as? Number)?.toInt()
                 ?: base.displayScalePercent,
             displayFps = (map[CarPlayBridgeContract.KEY_CFG_DISPLAY_FPS] as? Number)?.toInt() ?: base.displayFps,
             displayWidthPhysicalMm = (map[CarPlayBridgeContract.KEY_CFG_WIDTH_MM] as? Number)?.toInt()
                 ?: base.displayWidthPhysicalMm,
+            dockPosition = (map[CarPlayBridgeContract.KEY_CFG_DOCK_POSITION] as? String)
+                ?.takeIf { it.isNotBlank() } ?: base.dockPosition,
+            hideSystemBars = (map[CarPlayBridgeContract.KEY_CFG_HIDE_SYSTEM_BARS] as? Boolean)
+                ?: base.hideSystemBars,
+            blackCornersDp = (map[CarPlayBridgeContract.KEY_CFG_BLACK_CORNERS_DP] as? Number)?.toInt()
+                ?: base.blackCornersDp,
             weakDeviceMode = (map[CarPlayBridgeContract.KEY_CFG_WEAK_DEVICE] as? Boolean) ?: base.weakDeviceMode,
             audioFocusEnabled = (map[CarPlayBridgeContract.KEY_CFG_AUDIO_FOCUS] as? Boolean) ?: base.audioFocusEnabled,
             mainBufferedAudioEnabled = (map[CarPlayBridgeContract.KEY_CFG_BUFFERED_AUDIO] as? Boolean)
@@ -741,6 +913,13 @@ data class CompanionConfig(
                 ?.takeIf { it.isNotBlank() } ?: base.selectedClusterRoute,
             steeringWheelCallsEnabled = (map[CarPlayBridgeContract.KEY_CFG_WHEEL_CALLS] as? Boolean)
                 ?: base.steeringWheelCallsEnabled,
+            steeringWheelSiriEnabled = (map[CarPlayBridgeContract.KEY_CFG_WHEEL_SIRI] as? Boolean)
+                ?: base.steeringWheelSiriEnabled,
+            carButtonReturnsToBydMax = (map[CarPlayBridgeContract.KEY_CFG_CAR_BUTTON_BYDMAX] as? Boolean)
+                ?: base.carButtonReturnsToBydMax,
+            hevcEnabled = (map[CarPlayBridgeContract.KEY_CFG_HEVC_ENABLED] as? Boolean) ?: base.hevcEnabled,
+            lowLatencyDecoderEnabled = (map[CarPlayBridgeContract.KEY_CFG_LOW_LATENCY_DECODER] as? Boolean)
+                ?: base.lowLatencyDecoderEnabled,
         ).normalized()
 
         fun fromBundle(bundle: Bundle?, base: CompanionConfig = CompanionConfig()): CompanionConfig =

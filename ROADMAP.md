@@ -18,15 +18,16 @@ Este documento organiza a evolução do **BYD Max** até a versão final **`1.0.
 - **0.7.6 (código 45)** — ✅ Concluída e validada no Song Pro: base unificada `0.7.4 + 0.7.5`, ponte opcional para CarPlay (`DiPlay`), proteção de `carplayserv` e restauração segura do CarPlay original com ciclo Bluetooth de 3 s. Ver `CHANGELOG.md`.
 - **0.7.7 (código 46)** — ✅ Concluída e validada no Song Pro (IPC/multi-provedor): contrato AIDL `ICarPlayBridgeV1` (`signature`, `granted=true` em `com.bydmax.app` e `com.bydmax.carplay`), UI multi-provedor (`Nativo`, `Atualizado`, `Outros`), pop-ups de ocultar/restaurar, sync `getConfig`/`applyConfig` e gancho `setClusterTarget`. Ver `CHANGELOG.md`.
 - **0.7.8 (código 47)** — ✅ Concluída: `.rcc` próprio (`BYDMax07.rcc` + `OEMRestore01.rcc` + rollback), `SecondaryDisplayScreen` redesenhada (`UI_SPEC.md`), **Mostrador Minimalista** definitivo como tema único e `DashboardTheme` preview-safe. Ver `CHANGELOG.md`.
+- **0.7.9 (código 48)** — ✅ Concluída e validada no Song Pro: unificação `0.7.7 + 0.7.8`, 5 temas em tela cheia (`Minimalista`, `Clássico Digital`, `Dual`, `Híbrido`, `CarPlay`) com Computador de Bordo pelo volante, stream `111` + Turn-by-Turn ao vivo do `CarPlay4BydMax` em escala nativa `100%`, seção Apple CarPlay em 2 telas (`UI_SPEC.md`) e reconexão segura sob confirmação. Ver `CHANGELOG.md`.
 
 ## Fase 1 — Projeção, CarPlay & Cluster Tela Cheia (`0.7.x`)
 
-### 0.7.9 — Experiência Completa do Cluster em Tela Cheia · 🚧 Em andamento
-- **Objetivo:** unir as frentes `0.7.7` (CarPlay multi-provedor / `ICarPlayBridgeV1`) e `0.7.8` (`.rcc` próprio + tela cheia real), aproveitando 100% da área livre do cluster combinando CarPlay, mostradores e computador de bordo em modos personalizados.
-- **Conexão:** junta o `CarPlay4BydMax` (`0.7.7`) com a tela cheia real (`0.7.8`), fechando a linha `0.7.x`.
-- **Escopo fechado:** projeção de vídeo/mapa do CarPlay no `backgroundLayer` do cluster, modos híbridos (mostradores + CarPlay juntos), retorno do Computador de Bordo no painel e novas skins/modos em tela cheia.
-- **Fora de escopo:** mapa nativo sem GMS (`0.8.0`) e redesign da tela central (`0.9.0`).
-- **Critério de pronto no Song Pro:** alternar em tempo real entre modos puros, híbrido (mostrador + mapa CarPlay) e Computador de Bordo em tela cheia sem piscar nem travar.
+### 0.7.10 — Polimento em Campo do Cluster CarPlay & Suíte ADB no `CarPlay4BydMax` · 🚧 Em andamento
+- **Objetivo:** consolidar os aprendizados da validação real no Song Pro com telemetria completa na build de carro (`car/0.7.10`), nitidez/enquadramento fino do vídeo CarPlay no cluster e integração ADB no app companheiro `CarPlay4BydMax`.
+- **Conexão:** fecha os ajustes finais de uso diário sobre a arquitetura unificada da `0.7.9` antes de iniciar o mapa nativo sem GMS (`0.8.0`).
+- **Escopo fechado:** refinamento de resolução/nitidez e proporção do mapa CarPlay no cluster, polimento visual dos temas `Dual`/`Híbrido`/`CarPlay` com sensores reais na branch `car/0.7.10` (preservando `main` 100% limpa sem `BydPermissionContext`) e fluxo ADB no `CarPlay4BydMax`.
+- **Fora de escopo:** mapa nativo sem GMS (`0.8.0`) e redesign estrutural da tela central (`0.9.0`).
+- **Critério de pronto no Song Pro:** cluster com telemetria real (bateria, combustível, autonomia, velocidade, potência kW), mapa CarPlay nítido em tela cheia/Dual e fluxo ADB funcionando de forma estável no `CarPlay4BydMax`.
 
 ## Fase 2 — Mapa Nativo, Viagens, Launcher, Segurança & Cloud Opt-in (`0.8.x`)
 

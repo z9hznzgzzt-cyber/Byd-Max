@@ -68,6 +68,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.bydmax.app.cluster.engine.ClusterEngineState
 import com.bydmax.app.cluster.engine.ClusterMode as EngineClusterMode
 import com.bydmax.app.cluster.engine.ClusterRccInstaller
@@ -110,15 +112,22 @@ fun SecondaryDisplayScreen(
     onSelectSkin: (ClusterSkinId) -> Unit,
     onSelectThemeMode: (ClusterThemeMode) -> Unit = {},
     onSelectColorStyle: (ClusterColorStyle) -> Unit = {},
+    onSetMinimalHideBottomBar: (Boolean) -> Unit = {},
+    onToggleHybridEnabledPage: (HybridCardPage) -> Unit = {},
+    onToggleDualEnabledPage: (DualCardPage) -> Unit = {},
+    onSetDualCompactMode: (Boolean) -> Unit = {},
+    onSelectHybridGraphMetric: (HybridGraphMetric) -> Unit = {},
+    onToggleHybridCustomMetric: (HybridCustomMetric) -> Unit = {},
+    onSetWheelPageControlEnabled: (Boolean) -> Unit = {},
     onSelectCenterPage: (ClusterCenterPage) -> Unit = {},
     onSelectAutoCycleSec: (Int) -> Unit = {},
     onSelectCalibrationGrid: (CalibrationGridMode) -> Unit = {},
     onUpdateSafeArea: (SafeAreaInsetsDp) -> Unit = {},
     onRestoreOriginal: () -> Unit = {},
-    onOpenCarPlayBridge: () -> Unit = {},
     onQueryRccStatus: () -> Unit = {},
     onInstallRcc: (fileName: String) -> Unit = {},
     onRollbackRccOem: (installOemRccIfPresent: Boolean) -> Unit = {},
+    initialAdvancedExpanded: Boolean = false,
 ) {
     val isDark = !MaterialTheme.colors.isLight
     val canvasBg = if (isDark) ClusterSemanticColors.DarkBackground else Color(0xFFF2F4F7)
@@ -128,11 +137,12 @@ fun SecondaryDisplayScreen(
     val textSecondary = if (isDark) ClusterSemanticColors.DarkTextSecondary else ClusterSemanticColors.LightTextSecondary
     val dividerColor = if (isDark) ClusterSemanticColors.DarkDivider else ClusterSemanticColors.LightDivider
 
-    var advancedExpanded by remember { mutableStateOf(false) }
+    var advancedExpanded by remember { mutableStateOf(initialAdvancedExpanded) }
     var showRestoreConfirm by remember { mutableStateOf(false) }
     var showInstallConfirm by remember { mutableStateOf(false) }
     var showRollbackConfirm by remember { mutableStateOf(false) }
     var selectedRccFile by remember { mutableStateOf<String?>(null) }
+    var customizingSkin by remember { mutableStateOf<ClusterSkinId?>(null) }
 
     val availableRccFiles = state.rccCandidates
     val effectiveRccFile = when {
@@ -148,10 +158,378 @@ fun SecondaryDisplayScreen(
         orderClusterSkinsWithActiveFirst(appearanceConfig.skinId)
     }
 
+    customizingSkin?.let { skinToEdit ->
+        Dialog(
+            onDismissRequest = { customizingSkin = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth(0.76f)
+                    .widthIn(min = 360.dp, max = 760.dp)
+                    .heightIn(max = 620.dp)
+                    .testTag("cluster_customize_dialog"),
+                shape = RoundedCornerShape(24.dp),
+                color = cardBg,
+                border = BorderStroke(1.dp, dividerColor),
+                elevation = 16.dp,
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Cabeçalho fixo
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 18.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Personalizar ${skinToEdit.label}",
+                            color = textPrimary,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Fechar",
+                            color = textSecondary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { customizingSkin = null }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
+
+                    // Conteúdo rolável independente (evita bug de medição/scroll do AlertDialog Material 2)
+                    val dialogScrollState = rememberScrollState()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(dialogScrollState)
+                            .padding(horizontal = 24.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                    Text(
+                        text = "Aparência do mostrador",
+                        color = textSecondary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    ClusterSegmentedControl(
+                        options = listOf(
+                            ClusterThemeMode.AUTO to "Auto",
+                            ClusterThemeMode.DARK to "Escuro",
+                            ClusterThemeMode.LIGHT to "Claro",
+                        ),
+                        selected = effectiveThemeMode,
+                        enabled = true,
+                        containerColor = subtleBg,
+                        activeColor = ClusterSemanticColors.PositiveGreen,
+                        inactiveTextColor = textPrimary,
+                        testTagPrefix = "cluster_customize_theme_mode",
+                        onSelect = onSelectThemeMode,
+                    )
+                    Text(
+                        text = "Estilo de cores",
+                        color = textSecondary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    ClusterSegmentedControl(
+                        options = ClusterColorStyle.entries.map { it to it.label },
+                        selected = appearanceConfig.colorStyle,
+                        enabled = true,
+                        containerColor = subtleBg,
+                        activeColor = Color(0xFF2B82F6),
+                        inactiveTextColor = textPrimary,
+                        testTagPrefix = "cluster_customize_color_style",
+                        onSelect = onSelectColorStyle,
+                    )
+                    if (skinToEdit == ClusterSkinId.MINIMAL) {
+                        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(subtleBg)
+                                .clickable { onSetMinimalHideBottomBar(!appearanceConfig.minimalHideBottomBar) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .testTag("cluster_minimal_hide_bottom_bar_toggle"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Ocultar Barra Inferior",
+                                    color = textPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "Move bateria, gasolina e autonomia para a barra superior",
+                                    color = textSecondary,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (appearanceConfig.minimalHideBottomBar) "Ativo" else "Desligado",
+                                color = if (appearanceConfig.minimalHideBottomBar) ClusterSemanticColors.PositiveGreen else textSecondary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+
+                    if (skinToEdit == ClusterSkinId.DUAL) {
+                        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(subtleBg)
+                                .clickable { onSetDualCompactMode(!appearanceConfig.dualCompactMode) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .testTag("cluster_dual_compact_mode_toggle"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Modo Compacto",
+                                    color = textPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "Círculos laterais menores e cards/mapa em tela cheia",
+                                    color = textSecondary,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (appearanceConfig.dualCompactMode) "Ativo" else "Desligado",
+                                color = if (appearanceConfig.dualCompactMode) ClusterSemanticColors.PositiveGreen else textSecondary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+
+                        Text(
+                            text = "Cartões ativos (mínimo 1)",
+                            color = textSecondary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DualCardPage.entries.chunked(2).forEach { pair ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    pair.forEach { page ->
+                                        val selected = page in appearanceConfig.dualEnabledPages
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 44.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(
+                                                    if (selected) ClusterSemanticColors.PositiveGreen else subtleBg,
+                                                )
+                                                .clickable { onToggleDualEnabledPage(page) }
+                                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                                .testTag("cluster_dual_page_${page.id}"),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = page.label,
+                                                color = if (selected) Color.White else textPrimary,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+
+                    if (skinToEdit == ClusterSkinId.CARPLAY_HYBRID) {
+                        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
+                        Text(
+                            text = "Cartões ativos (mínimo 1)",
+                            color = textSecondary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            HybridCardPage.entries.chunked(2).forEach { pair ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    pair.forEach { page ->
+                                        val selected = page in appearanceConfig.hybridEnabledPages
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 44.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(
+                                                    if (selected) ClusterSemanticColors.PositiveGreen else subtleBg,
+                                                )
+                                                .clickable { onToggleHybridEnabledPage(page) }
+                                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                                .testTag("cluster_hybrid_page_${page.id}"),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = page.label,
+                                                color = if (selected) Color.White else textPrimary,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+
+                    if (skinToEdit == ClusterSkinId.CARPLAY_HYBRID || skinToEdit == ClusterSkinId.DUAL) {
+                        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
+                        Text(
+                            text = "Gráfico dos últimos 50 km",
+                            color = textSecondary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        ClusterSegmentedControl(
+                            options = listOf(
+                                HybridGraphMetric.ELECTRIC to "Energia",
+                                HybridGraphMetric.FUEL to "Gasolina",
+                            ),
+                            selected = appearanceConfig.hybridGraphMetric,
+                            enabled = true,
+                            containerColor = subtleBg,
+                            activeColor = ClusterSemanticColors.PositiveGreen,
+                            inactiveTextColor = textPrimary,
+                            testTagPrefix = "cluster_hybrid_graph_metric",
+                            onSelect = onSelectHybridGraphMetric,
+                        )
+                        Text(
+                            text = "Tela de Informações (até 4 itens)",
+                            color = textSecondary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            HybridCustomMetric.entries.chunked(2).forEach { pair ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    pair.forEach { metric ->
+                                        val selected = metric in appearanceConfig.hybridCustomMetrics
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 44.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(
+                                                    if (selected) Color(0xFF2B82F6) else subtleBg,
+                                                )
+                                                .clickable { onToggleHybridCustomMetric(metric) }
+                                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                                .testTag("cluster_hybrid_metric_${metric.id}"),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = metric.label,
+                                                color = if (selected) Color.White else textPrimary,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(subtleBg)
+                                .clickable { onSetWheelPageControlEnabled(!appearanceConfig.tripComputerWheelControlEnabled) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Usar botões do volante para trocar cards",
+                                color = textPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = if (appearanceConfig.tripComputerWheelControlEnabled) "Ativo" else "Desligado",
+                                color = if (appearanceConfig.tripComputerWheelControlEnabled) ClusterSemanticColors.PositiveGreen else textSecondary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    }
+
+                    // Rodapé fixo
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        Button(
+                            onClick = {
+                                onSelectSkin(skinToEdit)
+                                customizingSkin = null
+                            },
+                            modifier = Modifier
+                                .height(48.dp)
+                                .widthIn(min = 160.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                backgroundColor = ClusterSemanticColors.PositiveGreen,
+                                contentColor = Color.White,
+                            ),
+                        ) {
+                            Text("Concluir", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if (showRestoreConfirm) {
         AlertDialog(
             onDismissRequest = { showRestoreConfirm = false },
-            title = { Text("Restaurar Painel Original?", fontWeight = FontWeight.SemiBold) },
+            title = { Text("Desativar Mostrador Personalizado?", fontWeight = FontWeight.SemiBold) },
             text = {
                 Text("A projeção atual será encerrada e o painel original do veículo será restaurado imediatamente.")
             },
@@ -162,7 +540,7 @@ fun SecondaryDisplayScreen(
                         onRestoreOriginal()
                     },
                 ) {
-                    Text("Restaurar", color = ClusterSemanticColors.NegativeRed, fontWeight = FontWeight.Bold)
+                    Text("Desativar", color = ClusterSemanticColors.NegativeRed, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -456,9 +834,39 @@ fun SecondaryDisplayScreen(
                         textPrimary = textPrimary,
                         dividerColor = dividerColor,
                         onClick = { onSelectSkin(skin) },
+                        onCustomize = { customizingSkin = skin },
                     )
                 }
             }
+        }
+
+        // BLOCO 4: Aparência do Mostrador (Automático / Escuro / Claro)
+        ClusterSectionCard(
+            backgroundColor = cardBg,
+            borderColor = dividerColor,
+            modifier = Modifier.testTag("cluster_appearance_card"),
+        ) {
+            Text(
+                text = "Aparência do mostrador",
+                color = textPrimary,
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            ClusterSegmentedControl(
+                options = listOf(
+                    ClusterThemeMode.AUTO to "Automático",
+                    ClusterThemeMode.DARK to "Escuro",
+                    ClusterThemeMode.LIGHT to "Claro",
+                ),
+                selected = effectiveThemeMode,
+                enabled = true,
+                containerColor = subtleBg,
+                activeColor = ClusterSemanticColors.PositiveGreen,
+                inactiveTextColor = textPrimary,
+                testTagPrefix = "cluster_theme_mode",
+                onSelect = onSelectThemeMode,
+            )
         }
 
         // SEÇÃO RECOLHIDA: Avançado (fechada por padrão)
@@ -514,206 +922,29 @@ fun SecondaryDisplayScreen(
                                 .background(dividerColor),
                         )
 
-                        // 1. Aparência do mostrador (Tema Claro/Escuro/Auto + Cores + Página)
-                        AdvancedSubsectionTitle("Aparência do Mostrador", textPrimary)
-                        ClusterSegmentedControl(
-                            options = listOf(
-                                ClusterThemeMode.AUTO to "Automático",
-                                ClusterThemeMode.DARK to "Escuro",
-                                ClusterThemeMode.LIGHT to "Claro",
+                        // 1. Desativar Mostrador Personalizado
+                        OutlinedButton(
+                            onClick = { showRestoreConfirm = true },
+                            enabled = !state.transitioning,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .testTag("cluster_restore_button"),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, ClusterSemanticColors.NegativeRed.copy(alpha = 0.5f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                backgroundColor = ClusterSemanticColors.NegativeRed.copy(alpha = 0.14f),
+                                contentColor = ClusterSemanticColors.NegativeRed,
                             ),
-                            selected = effectiveThemeMode,
-                            enabled = true,
-                            containerColor = subtleBg,
-                            activeColor = ClusterSemanticColors.PositiveGreen,
-                            inactiveTextColor = textPrimary,
-                            testTagPrefix = "cluster_theme_mode",
-                            onSelect = onSelectThemeMode,
-                        )
-                        ClusterSegmentedControl(
-                            options = ClusterColorStyle.entries.map { it to it.label },
-                            selected = appearanceConfig.colorStyle,
-                            enabled = true,
-                            containerColor = subtleBg,
-                            activeColor = Color(0xFF2B82F6),
-                            inactiveTextColor = textPrimary,
-                            testTagPrefix = "cluster_color_style",
-                            onSelect = onSelectColorStyle,
-                        )
-                        ClusterSegmentedControl(
-                            options = listOf(
-                                0 to "Auto-ciclo Off",
-                                8 to "8 s",
-                                15 to "15 s",
-                            ),
-                            selected = appearanceConfig.centerAutoCycleSec,
-                            enabled = true,
-                            containerColor = subtleBg,
-                            activeColor = Color(0xFF2B82F6),
-                            inactiveTextColor = textPrimary,
-                            testTagPrefix = "cluster_auto_cycle",
-                            onSelect = onSelectAutoCycleSec,
-                        )
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            items(ClusterCenterPage.entries, key = { it.id }, contentType = { "center_page" }) { page ->
-                                val selected = page == appearanceConfig.centerPage
-                                Box(
-                                    modifier = Modifier
-                                        .heightIn(min = 56.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(
-                                            if (selected) Color(0xFF2B82F6) else subtleBg,
-                                        )
-                                        .clickable { onSelectCenterPage(page) }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = page.label,
-                                        color = if (selected) Color.White else textPrimary,
-                                        fontFamily = FontFamily.SansSerif,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                            }
-                        }
-
-                        // 2. Grade de Calibração
-                        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
-                        AdvancedSubsectionTitle("Grade de Calibração", textPrimary)
-                        ClusterSegmentedControl(
-                            options = CalibrationGridMode.entries.map { it to it.label },
-                            selected = appearanceConfig.calibrationGridMode,
-                            enabled = true,
-                            containerColor = subtleBg,
-                            activeColor = Color(0xFF2B82F6),
-                            inactiveTextColor = textPrimary,
-                            testTagPrefix = "cluster_calibration_grid",
-                            onSelect = onSelectCalibrationGrid,
-                        )
-
-                        // 3. Margens / Safe Area
-                        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
-                        val safe = appearanceConfig.safeAreaInsetsDp
-                        AdvancedSubsectionTitle("Margens / Safe Area (${safe.compactLabel()})", textPrimary)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = { onUpdateSafeArea(SafeAreaInsetsDp.ZERO) },
-                                modifier = Modifier.weight(1f).height(56.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, dividerColor),
-                            ) {
-                                Text("Zerar (0/0/0/0)", color = textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            OutlinedButton(
-                                onClick = { onUpdateSafeArea(SafeAreaInsetsDp.DEFAULT) },
-                                modifier = Modifier.weight(1f).height(56.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, dividerColor),
-                            ) {
-                                Text("Padrão BYD (60/0/70/0)", color = textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            SafeAreaStepper(
-                                label = "Topo",
-                                valueDp = safe.top,
-                                onDelta = { d -> onUpdateSafeArea(safe.copy(top = safe.top + d)) },
-                                bgColor = subtleBg,
-                                textPrimary = textPrimary,
-                                textSecondary = textSecondary,
-                                modifier = Modifier.weight(1f),
-                            )
-                            SafeAreaStepper(
-                                label = "Base",
-                                valueDp = safe.bottom,
-                                onDelta = { d -> onUpdateSafeArea(safe.copy(bottom = safe.bottom + d)) },
-                                bgColor = subtleBg,
-                                textPrimary = textPrimary,
-                                textSecondary = textSecondary,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            SafeAreaStepper(
-                                label = "Esquerda",
-                                valueDp = safe.left,
-                                onDelta = { d -> onUpdateSafeArea(safe.copy(left = safe.left + d)) },
-                                bgColor = subtleBg,
-                                textPrimary = textPrimary,
-                                textSecondary = textSecondary,
-                                modifier = Modifier.weight(1f),
-                            )
-                            SafeAreaStepper(
-                                label = "Direita",
-                                valueDp = safe.right,
-                                onDelta = { d -> onUpdateSafeArea(safe.copy(right = safe.right + d)) },
-                                bgColor = subtleBg,
-                                textPrimary = textPrimary,
-                                textSecondary = textSecondary,
-                                modifier = Modifier.weight(1f),
+                            Text(
+                                text = "Desativar Mostrador Personalizado",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
                             )
                         }
 
-                        // 4. Restaurar Painel Original + Ponte Apple CarPlay
-                        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
-                        AdvancedSubsectionTitle("Restauração e Pontes", textPrimary)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = { showRestoreConfirm = true },
-                                enabled = !state.transitioning,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(56.dp)
-                                    .testTag("cluster_restore_button"),
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, ClusterSemanticColors.NegativeRed.copy(alpha = 0.5f)),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    backgroundColor = ClusterSemanticColors.NegativeRed.copy(alpha = 0.14f),
-                                    contentColor = ClusterSemanticColors.NegativeRed,
-                                ),
-                            ) {
-                                Text(
-                                    text = "Restaurar Painel Original",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = onOpenCarPlayBridge,
-                                enabled = !state.transitioning,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(56.dp)
-                                    .testTag("cluster_open_carplay_bridge_button"),
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, dividerColor),
-                            ) {
-                                Text(
-                                    text = "Ponte Apple CarPlay",
-                                    color = textPrimary,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-
-                        // 5. Seletor de .rcc (Tela Cheia Sem Barras)
+                        // 2. Pacotes .rcc (Tela Cheia Sem Barras) — preservado integralmente
                         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
                         AdvancedSubsectionTitle("Pacotes .rcc (Tela Cheia Sem Barras)", textPrimary)
                         DiagnosticRow(
@@ -942,6 +1173,7 @@ private fun ClusterThemeSquareCard(
     textPrimary: Color,
     dividerColor: Color,
     onClick: () -> Unit,
+    onCustomize: () -> Unit = {},
 ) {
     val borderColor by animateColorAsState(
         targetValue = if (isActive) ClusterSemanticColors.PositiveGreen else dividerColor,
@@ -996,12 +1228,35 @@ private fun ClusterThemeSquareCard(
             )
         }
 
-        // Pequeno ícone de check verde no canto superior esquerdo quando ativo
+        // Ícone de lápis no canto superior esquerdo para personalizar o tema
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(8.dp)
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(if (isDarkApp) Color(0xD91A1F28) else Color(0xE8FFFFFF))
+                .border(
+                    1.dp,
+                    if (isDarkApp) Color(0x40FFFFFF) else Color(0x33111827),
+                    CircleShape,
+                )
+                .clickable(onClick = onCustomize)
+                .testTag("cluster_theme_edit_${skin.id}"),
+            contentAlignment = Alignment.Center,
+        ) {
+            EditPencilIcon(
+                color = if (isDarkApp) Color(0xFFF3F4F6) else ClusterSemanticColors.LightTextPrimary,
+                size = 14.dp,
+            )
+        }
+
+        // Pequeno ícone de check verde no canto superior direito quando ativo
         if (isActive) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(10.dp)
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
                     .size(24.dp)
                     .clip(CircleShape)
                     .background(ClusterSemanticColors.PositiveGreen)
@@ -1110,6 +1365,206 @@ private fun ThemeMiniaturePreview(
                             fontSize = 8.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = fg,
+                            fontFeatureSettings = "tnum",
+                        ),
+                    )
+                }
+            }
+        }
+        ClusterSkinId.CLASSIC_ARC -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(modifier = Modifier.size(64.dp)) {
+                    val strokePx = 4.dp.toPx()
+                    val inset = strokePx / 2f
+                    val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                    drawArc(
+                        color = track,
+                        startAngle = 140f,
+                        sweepAngle = 260f,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                    )
+                    drawArc(
+                        color = ClusterSemanticColors.PositiveGreen,
+                        startAngle = 140f,
+                        sweepAngle = 120f,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                    )
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "88",
+                        style = TextStyle(
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = fg,
+                            fontFeatureSettings = "tnum",
+                        ),
+                    )
+                    Text(
+                        text = "km/h",
+                        style = TextStyle(
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 7.sp,
+                            color = muted,
+                        ),
+                    )
+                }
+            }
+        }
+        ClusterSkinId.DUAL -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Mini círculo velocidade (azul)
+                Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val s = 3.dp.toPx()
+                        val sz = Size(size.width - s, size.height - s)
+                        drawArc(track, 150f, 240f, false, Offset(s / 2, s / 2), sz, style = Stroke(s, cap = StrokeCap.Round))
+                        drawArc(Color(0xFF2B82F6), 150f, 115f, false, Offset(s / 2, s / 2), sz, style = Stroke(s, cap = StrokeCap.Round))
+                    }
+                    Text("84", style = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = fg))
+                }
+                // Mini card central (mapa/computador)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp)
+                        .padding(horizontal = 4.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (isDark) Color(0xFF101826) else Color(0xFFE8EEF7))
+                        .border(0.75.dp, track, RoundedCornerShape(6.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+                        drawLine(Color(0xFF2B82F6), Offset(size.width * 0.45f, size.height), Offset(size.width * 0.55f, size.height * 0.25f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                    }
+                }
+                // Mini círculo consumo (verde/amarelo/vermelho)
+                Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val s = 3.dp.toPx()
+                        val sz = Size(size.width - s, size.height - s)
+                        drawArc(ClusterSemanticColors.PositiveGreen.copy(alpha = 0.5f), 150f, 60f, false, Offset(s / 2, s / 2), sz, style = Stroke(s, cap = StrokeCap.Round))
+                        drawArc(ClusterSemanticColors.WarningAmber, 210f, 75f, false, Offset(s / 2, s / 2), sz, style = Stroke(s, cap = StrokeCap.Round))
+                        drawArc(ClusterSemanticColors.NegativeRed.copy(alpha = 0.5f), 285f, 105f, false, Offset(s / 2, s / 2), sz, style = Stroke(s, cap = StrokeCap.Round))
+                    }
+                    Text("26", style = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = ClusterSemanticColors.WarningAmber))
+                }
+            }
+        }
+        ClusterSkinId.CARPLAY_HYBRID -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF101826))
+                    .padding(6.dp),
+            ) {
+                // Mini rota azul à direita
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawLine(
+                        color = Color(0xFF2B82F6),
+                        start = Offset(size.width * 0.68f, size.height),
+                        end = Offset(size.width * 0.72f, size.height * 0.30f),
+                        strokeWidth = 3.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = Color(0xFF2B82F6),
+                        start = Offset(size.width * 0.72f, size.height * 0.30f),
+                        end = Offset(size.width * 0.92f, size.height * 0.30f),
+                        strokeWidth = 3.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+                // Mini balão esquerdo com velocidade
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xD40B0F17))
+                        .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    Column(horizontalAlignment = Alignment.Start) {
+                        Text(
+                            text = "84",
+                            style = TextStyle(
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                fontFeatureSettings = "tnum",
+                            ),
+                        )
+                        Text(
+                            text = "⚡74%",
+                            style = TextStyle(
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 7.sp,
+                                color = ClusterSemanticColors.PositiveGreen,
+                                fontFeatureSettings = "tnum",
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        ClusterSkinId.CARPLAY_FULL -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF101826))
+                    .padding(6.dp),
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawLine(
+                        color = Color(0xFF2B82F6),
+                        start = Offset(size.width * 0.50f, size.height),
+                        end = Offset(size.width * 0.54f, size.height * 0.32f),
+                        strokeWidth = 3.5.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = Color(0xFF2B82F6),
+                        start = Offset(size.width * 0.54f, size.height * 0.32f),
+                        end = Offset(size.width * 0.84f, size.height * 0.32f),
+                        strokeWidth = 3.5.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xD40B0F17))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "84 · D",
+                        style = TextStyle(
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 7.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
                             fontFeatureSettings = "tnum",
                         ),
                     )
@@ -1267,6 +1722,35 @@ private fun ExpandChevronIcon(expanded: Boolean, color: Color, size: Dp) {
     }
 }
 
+@Composable
+private fun EditPencilIcon(color: Color, size: Dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = (w * 0.13f).coerceAtLeast(1.5f)
+        val body = Path().apply {
+            moveTo(w * 0.16f, h * 0.84f)
+            lineTo(w * 0.24f, h * 0.56f)
+            lineTo(w * 0.68f, h * 0.12f)
+            lineTo(w * 0.88f, h * 0.32f)
+            lineTo(w * 0.44f, h * 0.76f)
+            close()
+        }
+        drawPath(
+            path = body,
+            color = color,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        drawLine(
+            color = color,
+            start = Offset(w * 0.56f, h * 0.24f),
+            end = Offset(w * 0.76f, h * 0.44f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // @Preview — SecondaryDisplayScreen
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1316,6 +1800,49 @@ fun PreviewSecondaryDisplayScreenDark() {
             onStopCluster = {},
             onSelectMode = {},
             onSelectSkin = {},
+        )
+    }
+}
+
+@Preview(
+    name = "SecondaryDisplayScreen Avançado Expandido (Escuro)",
+    widthDp = 1280,
+    heightDp = 1780,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    showBackground = true,
+    backgroundColor = 0xFF000000,
+)
+@Preview(
+    name = "SecondaryDisplayScreen Avançado Expandido (Claro)",
+    widthDp = 1280,
+    heightDp = 1780,
+    uiMode = Configuration.UI_MODE_NIGHT_NO,
+    showBackground = true,
+    backgroundColor = 0xFFF2F4F7,
+)
+@Composable
+fun PreviewSecondaryDisplayAdvancedExpanded() {
+    DashboardTheme {
+        SecondaryDisplayScreen(
+            state = ClusterEngineState(
+                mode = EngineClusterMode.FULL_SCREEN,
+                supportsSplitScreen = true,
+                overlayTriggerActive = true,
+                rccCandidates = listOf(
+                    "DiLink100FZK_Translate_BYDMax07.rcc",
+                    "DiLink100FZK_Translate_OEMRestore01.rcc",
+                ),
+                rccStatusText = "Canal 8 pronto · Marcha P validada · Backup SHA-256 ativo",
+            ),
+            selectedMode = EngineClusterMode.FULL_SCREEN,
+            appearanceConfig = ClusterAppearanceConfig(skinId = ClusterSkinId.MINIMAL),
+            effectiveThemeMode = ClusterThemeMode.AUTO,
+            onBack = {},
+            onStartCluster = {},
+            onStopCluster = {},
+            onSelectMode = {},
+            onSelectSkin = {},
+            initialAdvancedExpanded = true,
         )
     }
 }

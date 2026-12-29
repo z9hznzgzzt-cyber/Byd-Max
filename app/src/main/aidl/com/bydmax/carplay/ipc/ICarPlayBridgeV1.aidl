@@ -1,6 +1,7 @@
 package com.bydmax.carplay.ipc;
 
 import android.os.Bundle;
+import android.view.Surface;
 import com.bydmax.carplay.ipc.ICarPlayBridgeCallbackV1;
 
 interface ICarPlayBridgeV1 {
@@ -18,4 +19,8 @@ interface ICarPlayBridgeV1 {
     boolean prepareHandoverToStock();
     boolean setClusterTarget(in Bundle target);
     boolean releaseClusterTarget();
+    boolean hasPendingReconnectChanges();
+    boolean reconnectSession();
+    boolean setClusterSurface(in Surface surface, int widthPx, int heightPx, int dpi);
+    boolean clearClusterSurface();
 }

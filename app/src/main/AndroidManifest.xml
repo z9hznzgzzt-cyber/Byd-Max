@@ -73,7 +73,11 @@
         tools:targetApi="s">
         <activity android:name=".EngineeringActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".adb.AdbBootstrapActivity" android:exported="false" android:launchMode="singleTop" />
-        <activity android:name=".carplay.CarPlayBridgeActivity" android:exported="false" android:launchMode="singleTop" />
+        <activity
+            android:name=".carplay.CarPlayBridgeActivity"
+            android:exported="true"
+            android:permission="com.bydmax.permission.CARPLAY_BRIDGE"
+            android:launchMode="singleTop" />
         <activity android:name=".cluster.SecondaryDisplayActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".cluster.engine.SecondaryClusterActivity" android:exported="false" android:launchMode="singleTop" android:resizeableActivity="true" />
         <service android:name=".cluster.engine.ClusterWatchdogService" android:exported="false" android:foregroundServiceType="specialUse">

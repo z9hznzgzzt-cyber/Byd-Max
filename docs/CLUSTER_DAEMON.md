@@ -1,6 +1,6 @@
 # Daemon Privilegiado de Cluster (`app_process64`), AutoContainer & `.rcc` Clean-Room
 
-Este documento descreve a arquitetura vigente (atualizada para **`0.7.8` · código `47`**) do **BYD Max** para controle seguro, 100% offline e idempotente do serviço nativo `AutoContainer` no DiLink 3.0+, do gatilho atômico `bydmax_mode.png` e da instalação/rollback clean-room de pacotes `.rcc` (Canal 8 / `IntercomSdk`).
+Este documento descreve a arquitetura vigente (atualizada para **`0.7.9` · código `48`**) do **BYD Max** para controle seguro, 100% offline e idempotente do serviço nativo `AutoContainer` no DiLink 3.0+, do gatilho atômico `bydmax_mode.png` e da instalação/rollback clean-room de pacotes `.rcc` (Canal 8 / `IntercomSdk`).
 
 ---
 

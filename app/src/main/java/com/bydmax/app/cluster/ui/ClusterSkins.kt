@@ -40,7 +40,7 @@ fun computePowerDialArc(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// SKIN ÚNICA: MINIMALISTA (MINIMAL)
+// SKINS DO CLUSTER (`0.7.9`): MINIMALISTA + CLÁSSICO DIGITAL
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
@@ -54,6 +54,7 @@ fun MinimalSkin(
     clockText: String,
     hideNativeDuplicateBars: Boolean = false,
     compactHeight: Boolean = false,
+    hideBottomBar: Boolean = false,
 ) {
     @Suppress("UNUSED_EXPRESSION")
     centerPage
@@ -65,6 +66,24 @@ fun MinimalSkin(
     compactHeight
 
     MinimalClusterDial(
+        telemetry = telemetry,
+        isDark = palette.isDark,
+        clockText = clockText,
+        animatedSpeed = animatedSpeed,
+        animatedPowerKw = animatedPowerKw,
+        hideBottomBar = hideBottomBar,
+    )
+}
+
+@Composable
+fun ClassicArcSkin(
+    telemetry: ClusterTelemetryState,
+    animatedSpeed: Float,
+    animatedPowerKw: Float,
+    palette: ClusterPalette,
+    clockText: String,
+) {
+    ClassicArcClusterDial(
         telemetry = telemetry,
         isDark = palette.isDark,
         clockText = clockText,

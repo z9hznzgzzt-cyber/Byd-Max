@@ -165,19 +165,19 @@ public final class MainActivity extends ComponentActivity implements LocationLis
     private static final int[] SECTIONS = {0, R.id.personalize, R.id.hidden_apps, R.id.gauge_settings,
             R.id.rail_settings, R.id.global_dock, R.id.about, R.id.open_diagnostics,
             R.id.signals,R.id.trip_options,R.id.units,R.id.connections,R.id.privacy,
-            R.id.automation,R.id.valet_mode,R.id.adb_bootstrap,R.id.secondary_display};
+            R.id.automation,R.id.valet_mode,R.id.adb_bootstrap,R.id.secondary_display,R.id.apple_carplay};
     private static final String[] TITLES = {"", "Tela e Tema", "Aplicativos", "Painel e Velocímetro",
             "Barra de Status", "Barra de Tarefas", "Sobre", "Diagnóstico",
             "Telemetria","Viagens e Consumo","Unidades","Conectividade","Privacidade",
-            "Automação","Modo Valet","ADB Local","Display Secundário"};
+            "Automação","Modo Valet","ADB Local","Tela Secundária","Apple CarPlay"};
     private static final String[] HINTS = {"", "Aparência, cor e fundo", "Apps ocultos", "Prévia e estilo",
             "Relógio e transparência", "Navegação, clima e mídia", "BYD Max", "Teste DiLink",
             "Sinais e cards","Gravação, tarifas e marcos","Medidas e consumo","Redes, GPS e Bluetooth","Trajetos e mapas",
-            "Regras offline e safe_zones","PIN local e bloqueio","Bootstrap 127.0.0.1:5555","Projeção no painel e automação"};
+            "Regras offline e safe_zones","PIN local e bloqueio","Bootstrap 127.0.0.1:5555","Cluster, modos e temas","Conexão, tela e ajustes"};
     private static final int[] ICONS = {0,R.drawable.dock_theme,R.drawable.rail_apps,R.drawable.rail_panel,
             R.drawable.dock_rail,R.drawable.dock_bar,R.drawable.dock_info,R.drawable.rail_settings,
             R.drawable.rail_panel,R.drawable.rail_trips,R.drawable.dock_rail,R.drawable.rail_wifi,R.drawable.dock_info,
-            R.drawable.rail_controls,R.drawable.rail_settings,R.drawable.rail_settings,R.drawable.rail_panel};
+            R.drawable.rail_controls,R.drawable.rail_settings,R.drawable.rail_settings,R.drawable.rail_panel,R.drawable.rail_wifi};
 
     private void paintCategories(ThemeManager.Palette p) {
         for (int i=1; i<SECTIONS.length; i++) {
@@ -391,12 +391,13 @@ public final class MainActivity extends ComponentActivity implements LocationLis
         setContentView(host);
         journal = new Journal(this);
         for (int i=1; i<SECTIONS.length; i++) {
-            if(i==7 || i==15 || i==16) continue;
+            if(i==7 || i==15 || i==16 || i==17) continue;
             int section = i;
             findViewById(SECTIONS[i]).setOnClickListener(v -> showDetail(section));
         }
         findViewById(R.id.adb_bootstrap).setOnClickListener(v -> openAdbBootstrap());
         findViewById(R.id.secondary_display).setOnClickListener(v -> openSecondaryDisplay());
+        findViewById(R.id.apple_carplay).setOnClickListener(v -> openAppleCarPlay());
         findViewById(R.id.settings_back).setOnClickListener(v -> settingsHome());
         QuickSettings quick = new QuickSettings(this, theme);
         findViewById(R.id.status_wifi).setOnClickListener(v -> quick.wifi());
@@ -503,6 +504,15 @@ public final class MainActivity extends ComponentActivity implements LocationLis
             return;
         }
         startActivity(new Intent(this, com.bydmax.app.cluster.SecondaryDisplayActivity.class));
+    }
+
+    private void openAppleCarPlay() {
+        if (ValetManager.shared(this).isActive()) {
+            ValetUi.requireUnlock(this, ValetManager.shared(this),
+                    () -> startActivity(new Intent(this, com.bydmax.app.carplay.CarPlayBridgeActivity.class)));
+            return;
+        }
+        startActivity(new Intent(this, com.bydmax.app.carplay.CarPlayBridgeActivity.class));
     }
 
     private void refreshGauge() {

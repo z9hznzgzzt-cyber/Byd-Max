@@ -8,7 +8,8 @@ import androidx.compose.runtime.getValue
 import com.bydmax.app.ui.theme.DashboardTheme
 
 /**
- * Tela isolada em Kotlin + Jetpack Compose para gerenciamento multi-provedor do Apple CarPlay (v0.7.7).
+ * Seção própria de Apple CarPlay em Kotlin + Jetpack Compose (`UI_SPEC.md`, fluxo em 2 telas).
+ * Acessível diretamente em `Configurações → Apple CarPlay`.
  */
 class CarPlayBridgeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -16,11 +17,14 @@ class CarPlayBridgeActivity : ComponentActivity() {
         val manager = CarPlayProviderManager.shared(this)
         manager.refresh()
 
+        val openSettings = intent?.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) == true
+
         setContent {
             DashboardTheme {
                 val state by manager.uiState.collectAsState()
                 CarPlayBridgeScreen(
                     state = state,
+                    initialOpenSettings = openSettings,
                     onBack = { finish() },
                     onRefresh = { manager.refresh() },
                     onSelectProvider = { manager.onSelectProvider(it) },
@@ -33,9 +37,8 @@ class CarPlayBridgeActivity : ComponentActivity() {
                     onDismissDialog = { manager.onDismissDialog() },
                     onOpenCarPlay = { manager.openSelectedCarPlay() },
                     onToggleConnection = { manager.toggleCompanionConnection() },
-                    onOpenCompanionSettings = { manager.openCompanionSettings() },
                     onApplyConfig = { manager.applyCompanionConfig(it) },
-                    onGrantWriteSettings = { manager.grantDiPlayWriteSettingsAsync() },
+                    onReconnectSession = { manager.reconnectCompanionSession() },
                     onRestoreOriginalCarPlay = { manager.restoreOriginalCarPlayAsync() },
                 )
             }
@@ -45,5 +48,9 @@ class CarPlayBridgeActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         CarPlayProviderManager.shared(this).refresh()
+    }
+
+    companion object {
+        const val EXTRA_OPEN_SETTINGS = "open_carplay_settings"
     }
 }

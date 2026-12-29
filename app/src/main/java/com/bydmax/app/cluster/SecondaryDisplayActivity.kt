@@ -1,6 +1,5 @@
 package com.bydmax.app.cluster
 
-import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -10,14 +9,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import com.bydmax.app.carplay.CarPlayBridgeActivity
 import com.bydmax.app.cluster.engine.ClusterEngineRuntime
 import com.bydmax.app.cluster.engine.ClusterMode as EngineClusterMode
 import com.bydmax.app.ui.theme.DashboardTheme
 
 /**
- * Activity de controle do Cluster (`SecondaryDisplayScreen`).
- * Mantém o ponto de entrada atual (Configurações → Display Secundário, máx. 2 toques).
+ * Activity de controle da Tela Secundária / Cluster (`SecondaryDisplayScreen`).
+ * Ajustes de Apple CarPlay vivem na seção própria `Apple CarPlay` (`CarPlayBridgeActivity`).
  */
 class SecondaryDisplayActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,6 +75,27 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     onSelectColorStyle = { colorStyle ->
                         clusterPrefs.setColorStyle(colorStyle)
                     },
+                    onSetMinimalHideBottomBar = { hidden ->
+                        clusterPrefs.setMinimalHideBottomBar(hidden)
+                    },
+                    onToggleHybridEnabledPage = { page ->
+                        clusterPrefs.toggleHybridEnabledPage(page)
+                    },
+                    onToggleDualEnabledPage = { page ->
+                        clusterPrefs.toggleDualEnabledPage(page)
+                    },
+                    onSetDualCompactMode = { compact ->
+                        clusterPrefs.setDualCompactMode(compact)
+                    },
+                    onSelectHybridGraphMetric = { metric ->
+                        clusterPrefs.setHybridGraphMetric(metric)
+                    },
+                    onToggleHybridCustomMetric = { metric ->
+                        clusterPrefs.toggleHybridCustomMetric(metric)
+                    },
+                    onSetWheelPageControlEnabled = { enabled ->
+                        clusterPrefs.setTripComputerWheelControlEnabled(enabled)
+                    },
                     onSelectCenterPage = { page ->
                         clusterPrefs.setCenterPage(page)
                     },
@@ -91,10 +110,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     },
                     onRestoreOriginal = {
                         runtime.restoreOriginalEmergencyAsync()
-                    },
-                    onOpenCarPlayBridge = {
-                        runtime.yieldForAppleCarPlayAsync("apple_carplay_handoff")
-                        startActivity(Intent(this, CarPlayBridgeActivity::class.java))
                     },
                     onQueryRccStatus = {
                         runtime.queryRccStatusAsync()

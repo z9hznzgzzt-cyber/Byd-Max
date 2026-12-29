@@ -253,6 +253,7 @@ fun MinimalClusterDial(
     modifier: Modifier = Modifier,
     animatedSpeed: Float = (telemetry.speedKmh ?: 0.0).toFloat(),
     animatedPowerKw: Float = (telemetry.powerKw ?: 0.0).toFloat(),
+    hideBottomBar: Boolean = false,
 ) {
     val bgColor = if (isDark) ClusterSemanticColors.DarkBackground else ClusterSemanticColors.LightBackground
     val textPrimary = if (isDark) ClusterSemanticColors.DarkTextPrimary else ClusterSemanticColors.LightTextPrimary
@@ -278,7 +279,7 @@ fun MinimalClusterDial(
     val energyCard = buildMinimalEnergyCardModel(telemetry = telemetry, isDark = isDark)
     val driveModeBadge = resolveMinimalDriveMode(telemetry.driveModeLabel)
     val energyModeBadge = resolveMinimalEnergyMode(telemetry)
-    val speedDisplay = if (telemetry.speedKmh != null) animatedSpeed.roundToInt().coerceAtLeast(0).toString() else "--"
+    val speedDisplay = animatedSpeed.roundToInt().coerceAtLeast(0).toString()
 
     BoxWithConstraints(
         modifier = modifier
@@ -305,6 +306,7 @@ fun MinimalClusterDial(
                 gearLabel = telemetry.gearLabel,
                 driveMode = driveModeBadge,
                 energyMode = energyModeBadge,
+                energyCard = if (hideBottomBar) energyCard else null,
                 outsideTempC = telemetry.outsideTempC,
                 doorOpen = telemetry.isAnyDoorOpen,
                 turnLeft = telemetry.turnSignalLeft,
@@ -369,15 +371,17 @@ fun MinimalClusterDial(
                 )
             }
 
-            // 3. Inferior: pequeno card vítreo centralizado
-            MinimalBottomGlassCard(
-                model = energyCard,
-                isDark = isDark,
-                textPrimary = textPrimary,
-                textSecondary = textSecondary,
-                dividerColor = dividerColor,
-                scale = scale,
-            )
+            // 3. Inferior: pequeno card vítreo centralizado (oculto quando o usuário ativa "Ocultar Barra Inferior")
+            if (!hideBottomBar) {
+                MinimalBottomGlassCard(
+                    model = energyCard,
+                    isDark = isDark,
+                    textPrimary = textPrimary,
+                    textSecondary = textSecondary,
+                    dividerColor = dividerColor,
+                    scale = scale,
+                )
+            }
         }
     }
 }
@@ -388,6 +392,7 @@ private fun MinimalStatusTopBar(
     gearLabel: String,
     driveMode: MinimalDriveModeBadge?,
     energyMode: MinimalEnergyModeBadge,
+    energyCard: MinimalEnergyCardModel?,
     outsideTempC: Int?,
     doorOpen: Boolean,
     turnLeft: Boolean,
@@ -409,11 +414,11 @@ private fun MinimalStatusTopBar(
             .height(barHeight)
             .padding(bottom = (4f * scale).dp),
     ) {
-        // Esquerda: seta esquerda + ícone de porta aberta (discreto/oculto quando todas fechadas)
+        // Esquerda: seta esq. + modo Eco/Sport + modo de energia (+ bateria, gasolina e autonomia quando barra inferior oculta)
         Row(
             modifier = Modifier.align(Alignment.CenterStart),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy((12f * scale).dp),
+            horizontalArrangement = Arrangement.spacedBy((7f * scale).dp),
         ) {
             TurnSignalArrowIcon(
                 pointingLeft = true,
@@ -421,38 +426,6 @@ private fun MinimalStatusTopBar(
                 inactiveColor = inactiveTurnColor,
                 size = arrowSize,
             )
-            if (doorOpen) {
-                OpenDoorStatusIcon(
-                    color = ClusterSemanticColors.NegativeRed,
-                    size = (18f * scale).dp,
-                )
-            }
-        }
-
-        // Centro: hora · marcha · modo Eco/Sport · modo energia (EV/EV azul/HEV) · temperatura externa
-        Row(
-            modifier = Modifier.align(Alignment.Center),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy((10f * scale).dp),
-        ) {
-            Text(
-                text = clockText,
-                style = minimalTabularStyle(statusFont, textSecondary, FontWeight.Medium),
-                maxLines = 1,
-            )
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape((6f * scale).dp))
-                    .background(if (isDark) Color(0xFF1A1F28) else Color(0xFFF2F4F7))
-                    .padding(horizontal = (8f * scale).dp, vertical = (1.5f * scale).dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = gearLabel.ifBlank { "P" },
-                    style = minimalTabularStyle(gearFont, textPrimary, FontWeight.Bold),
-                    maxLines = 1,
-                )
-            }
             if (driveMode != null) {
                 MinimalDriveModePill(
                     mode = driveMode,
@@ -470,6 +443,77 @@ private fun MinimalStatusTopBar(
                 maxLines = 1,
                 modifier = Modifier.testTag("minimal_energy_mode_badge"),
             )
+            if (energyCard != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy((3f * scale).dp),
+                ) {
+                    EnergyBoltIcon(color = ClusterSemanticColors.PositiveGreen, size = (13f * scale).dp)
+                    Text(
+                        text = energyCard.batteryPercentText,
+                        style = minimalTabularStyle((12.5f * scale).coerceAtLeast(12f), energyCard.batteryPercentColor, FontWeight.SemiBold),
+                        maxLines = 1,
+                    )
+                }
+                if (energyCard.showFuelRow) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy((3f * scale).dp),
+                    ) {
+                        FuelCanIcon(color = ClusterSemanticColors.WarningAmber, size = (13f * scale).dp)
+                        Text(
+                            text = energyCard.fuelPercentText.orEmpty(),
+                            style = minimalTabularStyle((12.5f * scale).coerceAtLeast(12f), energyCard.fuelPercentColor, FontWeight.SemiBold),
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Text(
+                    text = energyCard.highlightedRangeText,
+                    style = minimalTabularStyle((12.5f * scale).coerceAtLeast(12f), textSecondary, FontWeight.Medium),
+                    maxLines = 1,
+                    modifier = Modifier.testTag("minimal_topbar_promoted_range"),
+                )
+            }
+        }
+
+        // Centro: marcha centralizada
+        Row(
+            modifier = Modifier.align(Alignment.Center),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape((6f * scale).dp))
+                    .background(if (isDark) Color(0xFF1A1F28) else Color(0xFFF2F4F7))
+                    .padding(horizontal = (9f * scale).dp, vertical = (1.5f * scale).dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = gearLabel.ifBlank { "P" },
+                    style = minimalTabularStyle(gearFont, textPrimary, FontWeight.Bold),
+                    maxLines = 1,
+                )
+            }
+        }
+
+        // Direita: porta aberta (quando aberta) + hora + temperatura externa + seta direita
+        Row(
+            modifier = Modifier.align(Alignment.CenterEnd),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy((8f * scale).dp),
+        ) {
+            if (doorOpen) {
+                OpenDoorStatusIcon(
+                    color = ClusterSemanticColors.NegativeRed,
+                    size = (18f * scale).dp,
+                )
+            }
+            Text(
+                text = clockText,
+                style = minimalTabularStyle(statusFont, textSecondary, FontWeight.Medium),
+                maxLines = 1,
+            )
             if (outsideTempC != null) {
                 Text(
                     text = "${outsideTempC}°C",
@@ -477,14 +521,6 @@ private fun MinimalStatusTopBar(
                     maxLines = 1,
                 )
             }
-        }
-
-        // Direita: seta direita
-        Row(
-            modifier = Modifier.align(Alignment.CenterEnd),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End,
-        ) {
             TurnSignalArrowIcon(
                 pointingLeft = false,
                 active = turnRight,
@@ -981,6 +1017,29 @@ fun PreviewMinimalDialClusterSizes() {
             ),
             isDark = true,
             clockText = "14:32",
+        )
+    }
+}
+
+@BydClusterPreviews
+@Composable
+fun PreviewMinimalDialNoBottomBar() {
+    DashboardTheme {
+        MinimalClusterDial(
+            telemetry = ClusterTelemetryState.demoSample(speedKmh = 88.0, bevOnly = false).copy(
+                powerKw = -16.0,
+                socPercent = 74.0,
+                fuelPercent = 62.0,
+                fuelRangeKm = 608,
+                outsideTempC = 28,
+                gearLabel = "D",
+                driveModeLabel = "ECO",
+                energyModeLabel = "EV",
+                turnSignalLeft = true,
+            ),
+            isDark = true,
+            clockText = "14:32",
+            hideBottomBar = true,
         )
     }
 }

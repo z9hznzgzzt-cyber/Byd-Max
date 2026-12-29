@@ -20,6 +20,7 @@ import android.view.Display
 import android.view.Gravity
 import android.view.Window
 import android.view.WindowManager
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -36,12 +37,19 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.bydmax.app.ClusterTelemetryBridge
+import com.bydmax.app.carplay.CarPlayProviderManager
 import com.bydmax.app.cluster.ClusterDiagnosticLog
 import com.bydmax.app.cluster.ClusterDisplayMode
+import com.bydmax.app.cluster.ClusterExperienceStateMachine
 import com.bydmax.app.cluster.ClusterKartEngine
 import com.bydmax.app.cluster.ClusterPreferencesRepository
+import com.bydmax.app.cluster.ClusterSkinId
 import com.bydmax.app.cluster.ClusterVehicleSignalEnricher
+import com.bydmax.app.cluster.DualCardPage
+import com.bydmax.app.cluster.HybridCardPage
+import com.bydmax.app.cluster.SteeringProbeManager
 import com.bydmax.app.cluster.SecondaryDisplayInfo
+import com.bydmax.app.cluster.ui.CarPlayClusterBackgroundSurface
 import com.bydmax.app.cluster.ui.ClusterSkinHost
 import com.bydmax.app.ui.theme.DashboardTheme
 import kotlinx.coroutines.delay
@@ -299,6 +307,7 @@ class ClusterPresentationHost(
             applyFullscreenImmersive(targetDisplay, allowSetType = true)
 
             val preferences = ClusterPreferencesRepository.shared(context)
+            val carPlayManager = CarPlayProviderManager.shared(context)
             val kartEngine = ClusterKartEngine.shared
             val composeView = ComposeView(context).apply {
                 setViewTreeLifecycleOwner(this@EngineClusterPresentation)
@@ -307,6 +316,7 @@ class ClusterPresentationHost(
                     DashboardTheme {
                         val rawTelemetry by telemetryBridge.telemetry.collectAsState()
                         val config by preferences.config.collectAsState()
+                        val carPlayState by carPlayManager.uiState.collectAsState()
                         val mode by modeFlow.collectAsState()
                         val info by displayInfoFlow.collectAsState()
                         val kart by kartEngine.state.collectAsState()
@@ -325,6 +335,78 @@ class ClusterPresentationHost(
                         val effectiveConfig = config.copy(
                             themeMode = preferences.resolveEffectiveThemeMode(config),
                         )
+                        val cpSession = carPlayState.companionSession
+                        val carPlayLive = carPlayState.isIntegrated && cpSession.isConnected
+                        val carPlayStreamLive = carPlayLive && (cpSession.clusterStreamActive || cpSession.clusterActive || cpSession.clusterSurfaceAttached)
+
+                        // Garante que a ponte IPC CarPlay4BydMax esteja vinculada mesmo abrindo o cluster direto
+                        LaunchedEffect(config.skinId) {
+                            if (config.skinId.usesCarPlayBackground) {
+                                carPlayManager.refresh()
+                            }
+                        }
+
+                        // Sincroniza Safe Area real do CarPlay para não exibir rota/marcador atrás dos balões/círculos
+                        LaunchedEffect(config.skinId, config.dualCompactMode, info.width, info.height, carPlayLive) {
+                            val safeInsets = ClusterExperienceStateMachine.safeAreaForSkin(
+                                skin = config.skinId,
+                                dualCompactMode = config.dualCompactMode,
+                            )
+                            if (safeInsets != null && carPlayLive) {
+                                val wPx = info.width ?: 1280
+                                val hPx = info.height ?: 480
+                                carPlayManager.setClusterTarget(
+                                    safeInsets.toClusterTarget(wPx, hPx, info.displayId ?: -1),
+                                )
+                            }
+                        }
+
+                        // Botões do volante trocam as telas do Computador de Bordo nos temas Híbrido e Dual
+                        DisposableEffect(
+                            config.skinId,
+                            config.wheelPageControlEnabled,
+                            config.tripComputerWheelControlEnabled,
+                            config.steeringProbeEnabled,
+                            config.hybridEnabledPages,
+                            config.dualEnabledPages,
+                            telemetry.isBevOnly,
+                        ) {
+                            val activeWheelControl = when (config.skinId) {
+                                ClusterSkinId.CARPLAY_HYBRID,
+                                ClusterSkinId.DUAL,
+                                -> config.tripComputerWheelControlEnabled
+                                else -> config.wheelPageControlEnabled
+                            }
+                            val shouldListen = activeWheelControl || config.steeringProbeEnabled
+                            SteeringProbeManager.configureWheelControl(
+                                probeEnabled = config.steeringProbeEnabled,
+                                wheelPageControlEnabled = activeWheelControl,
+                                onStepPage = { delta ->
+                                    val cur = preferences.current()
+                                    when (cur.skinId) {
+                                        ClusterSkinId.CARPLAY_HYBRID -> preferences.stepHybridCardPage(
+                                            delta = delta,
+                                            availablePages = HybridCardPage.availablePages(
+                                                isBevOnly = telemetry.isBevOnly,
+                                                enabledPages = cur.hybridEnabledPages,
+                                            ),
+                                        )
+                                        ClusterSkinId.DUAL -> preferences.stepDualCardPage(
+                                            delta = delta,
+                                            availablePages = DualCardPage.availablePages(
+                                                isBevOnly = telemetry.isBevOnly,
+                                                enabledPages = cur.dualEnabledPages,
+                                            ),
+                                        )
+                                        else -> preferences.stepCenterPage(delta, telemetry.availableCenterPages())
+                                    }
+                                },
+                            )
+                            SteeringProbeManager.setBroadcastListening(context, shouldListen)
+                            onDispose {
+                                SteeringProbeManager.setBroadcastListening(context, false)
+                            }
+                        }
 
                         ClusterSkinHost(
                             telemetry = telemetry,
@@ -332,8 +414,50 @@ class ClusterPresentationHost(
                             activeDisplayMode = ClusterDisplayMode.fromClusterMode(mode.toLegacyMode()),
                             kartState = kart,
                             displayInfo = info,
+                            carPlayConnected = carPlayLive,
+                            carPlayStreamActive = carPlayStreamLive,
+                            turnMetadata = carPlayState.companionTurn,
+                            nowPlaying = carPlayState.companionNowPlaying,
                             onAutoCycleAdvance = {
-                                preferences.stepCenterPage(+1, telemetry.availableCenterPages())
+                                val cur = preferences.current()
+                                when (cur.skinId) {
+                                    ClusterSkinId.CARPLAY_HYBRID -> preferences.stepHybridCardPage(
+                                        delta = +1,
+                                        availablePages = HybridCardPage.availablePages(
+                                            isBevOnly = telemetry.isBevOnly,
+                                            enabledPages = cur.hybridEnabledPages,
+                                        ),
+                                    )
+                                    ClusterSkinId.DUAL -> preferences.stepDualCardPage(
+                                        delta = +1,
+                                        availablePages = DualCardPage.availablePages(
+                                            isBevOnly = telemetry.isBevOnly,
+                                            enabledPages = cur.dualEnabledPages,
+                                        ),
+                                    )
+                                    else -> preferences.stepCenterPage(+1, telemetry.availableCenterPages())
+                                }
+                            },
+                            backgroundLayer = {
+                                CarPlayClusterBackgroundSurface(
+                                    dpi = info.dpi ?: 320,
+                                    onSurfaceAvailable = { surface, w, h, dpi ->
+                                        val cur = preferences.current()
+                                        val safeInsets = ClusterExperienceStateMachine.safeAreaForSkin(
+                                            skin = cur.skinId,
+                                            dualCompactMode = cur.dualCompactMode,
+                                        )
+                                        if (safeInsets != null) {
+                                            carPlayManager.setClusterTarget(
+                                                safeInsets.toClusterTarget(w, h, info.displayId ?: -1),
+                                            )
+                                        }
+                                        carPlayManager.attachClusterBackgroundSurface(surface, w, h, dpi)
+                                    },
+                                    onSurfaceDestroyed = {
+                                        carPlayManager.detachClusterBackgroundSurface()
+                                    },
+                                )
                             },
                         )
                     }
